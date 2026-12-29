@@ -1081,6 +1081,35 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return true;
   }
+  /* ─── v6_116: قرارات المالك في أسماء الاجتماعات والورش. للمالك وحده، وتُقرأ عند فتح الصفحات التي تعرضها، ولا تدخل store.full ─── */
+  async personNames() {
+    const { data, error, truncated } = await fetchAll(() => this.client.from('wb_person_names').select('id, source, source_id, name_key, heard, individual_id, task_ids, created_at'));
+    if (error || truncated) throw error || new Error('قراءة ناقصة للأسماء');   /* الناقص يُظهر اسماً محسوماً كأنه ينتظر */
+    return data || [];
+  }
+  /* الصف المعروف يُعدَّل بمعرّفه (ومفتاحه المخزّن كما هو)؛ وما لا يُعرف أو حُذف من جهاز آخر يُكتب بقيد الاسم في الحدث */
+  async savePersonNames(rows) {
+    const out = [], fresh = [];
+    for (const r of rows || []) {
+      if (!r.id) { fresh.push(r); continue; }
+      const { data, error } = await this.client.from('wb_person_names').update({ individual_id: r.individual_id ?? null, task_ids: r.task_ids || [] }).eq('id', r.id).select();
+      if (error) throw error;
+      if (data?.length) out.push(data[0]); else fresh.push(r);
+    }
+    if (fresh.length) {
+      const { data, error } = await this.client.from('wb_person_names')
+        .upsert(fresh.map(r => ({ source: r.source, source_id: r.source_id, name_key: r.name_key, heard: r.heard, individual_id: r.individual_id ?? null, task_ids: r.task_ids || [] })), { onConflict: 'source,source_id,name_key' }).select();
+      if (error) throw error;
+      out.push(...(data || []));
+    }
+    return out;
+  }
+  async removePersonNames(ids) {
+    if (!ids?.length) return true;
+    const { error } = await this.client.from('wb_person_names').delete().in('id', ids);
+    if (error) throw error;
+    return true;
+  }
   async linkAccount(personId, userId) {
     const { data, error } = await this.client.from('wb_person_accounts').insert({ individual_id: personId, user_id: userId }).select().single();
     if (error) throw error;

@@ -9,6 +9,7 @@ import { uid } from './models.js';
 import { inOneOp } from './one-op.js';
 import { sharingOn, isWriter } from './task-core.js';
 import { canAddInside, addPersonInside } from './person-add.js';
+import { ensureNames, linkedTaskIds, moveNamesOnMerge } from './person-names-actions.js';
 import { keepAffiliation, seatBack } from './seat-affiliation.js';
 
 const nowIso = () => new Date().toISOString();
@@ -161,7 +162,8 @@ async function restoreRow(store, table, rec) {
 /* ما لا ينقله الدمج عن الفرد (v6_115). انتماء داخلي ومعه مقعد مثبت في الكيان لا يمنع: نقل المقعد ينقله.
    والمهمة المنجزة، والتي كتبها غيري، لا تمنعان وتبقيان على الاسم القديم (الثانية لا يغيّر مسؤولها إلا كاتبها).
    بيانات التواصل يراها المالك وصاحبها، فغيرهما يُقال له إنها لا تنتقل (contactsUnknown) */
-export async function mergeTies(store, from) {
+/* named (v6_116): معرّفات مهام وضعها ربط الاسم عليه؛ تنتقل مع أسمائه فلا تمنع */
+export async function mergeTies(store, from, named = []) {
   const full = store.full || {}, id = String(from.id), hit = (v) => v != null && String(v) === id, live = (r) => r && !r.deleted_at;
   const works = ['products', 'initiatives', 'projects'].flatMap(t => full[t] || []).filter(live);
   const seated = new Set((full.council_seats || []).filter(s => live(s) && s.status === 'confirmed' && hit(s.individual_id))
@@ -172,7 +174,7 @@ export async function mergeTies(store, from) {
     (full.resource_orgs || []).some(r => live(r) && hit(r.individual_id) && !(r.affiliation === 'internal' && seated.has(String(r.org_id)))) && 'انتماء إلى كيان',
     (full.person_accounts || []).some(a => hit(a.individual_id)) && 'حساب مرتبط',
     (contact?.phone || contact?.email) && 'بيانات التواصل',
-    (full.tasks || []).some(t => live(t) && !t.done && hit(t.assignee_individual_id) && isWriter(t, store.myUserId)) && 'مهام كتبتها أنت',
+    (full.tasks || []).some(t => live(t) && !t.done && hit(t.assignee_individual_id) && isWriter(t, store.myUserId) && !named.includes(String(t.id))) && 'مهام كتبتها أنت',
     works.some(w => hit(w.responsible_id)) && 'مسؤولية عن أعمال',
     works.some(w => (w.team_ids || []).some(hit)) && 'فريق أعمال',
     (full.brands || []).some(b => live(b) && hit(b.owner_individual_id)) && 'مسؤولية عن براند',
@@ -185,7 +187,8 @@ export const mergeResource = (store, ...a) => inOneOp(store, (s) => mergeResourc
 async function mergeResourceIn(store, kind, from, into, { after } = {}) {
   const k = kindKey(kind);
   if (k === 'ind' && sharingOn(store.full)) {
-    const ties = await mergeTies(store, from);
+    await ensureNames(store);
+    const ties = await mergeTies(store, from, linkedTaskIds(store, from.id));
     if (ties.length) { toastError(`انقل هذه أولاً أو أزلها: ${ties.join('، ')}.`); return false; }
   } else if (k === 'ind' && (store.full.resource_orgs?.some(r => !r.deleted_at && r.individual_id === from.id)
     || store.full.tasks?.some(t => t.assignee_individual_id === from.id))) {
@@ -222,6 +225,7 @@ async function mergeResourceIn(store, kind, from, into, { after } = {}) {
       await store.actUpdate(it.tb, it.id, { entity_id: String(into.id) });
       undos.push(() => store.actUpdate(it.tb, it.id, { entity_id: String(from.id) }));
     }
+    if (k === 'ind') await moveNamesOnMerge(store, from, into, undos);
     await store.actRemove(KIND[k].table, from.id);
     undos.push(() => restoreRow(store, KIND[k].table, from));
     await store.logAudit?.({ action: 'resource_merge', entity_type: KIND[k].subject, entity_id: String(into.id), summary_ar: `دمج «${from.name_ar}» في «${into.name_ar}» (${plan.line})` });

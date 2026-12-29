@@ -30,12 +30,14 @@ export function rowFromItem(it = {}) {
   return r;
 }
 /* التفاصيل ← حقول المستورد */
+/* الاسم قد يأتي نصاً أو كائناً فيه اسم؛ والفارغ يسقط (العقد مع MI كما هو) */
+const personText = (v) => { const t = String((v && typeof v === 'object' ? v.name ?? v.full_name ?? v.display_name : v) ?? '').trim(); return t === '[object Object]' ? '' : t; };
 export function fullFromDetail(d = {}) {
   const arr = (v) => Array.isArray(v) ? v : [];
   return { ...rowFromItem(d), summary: String(d.summary || ''), transcript: String(d.transcript || ''),
     decisions: arr(d.decisions).map(x => ({ text: String(x?.text || '') })).filter(x => x.text),
-    actions: arr(d.actions).map(x => ({ text: String(x?.text || ''), owner: x?.owner || null, due: /^\d{4}-\d{2}-\d{2}$/.test(x?.due || '') ? x.due : null })).filter(x => x.text),
-    participants: arr(d.participants).map(String) };
+    actions: arr(d.actions).map(x => ({ text: String(x?.text || ''), owner: personText(x?.owner) || null, due: /^\d{4}-\d{2}-\d{2}$/.test(x?.due || '') ? x.due : null })).filter(x => x.text),
+    participants: arr(d.participants).map(personText).filter(Boolean) };
 }
 
 export async function hmacHex(key, body) {

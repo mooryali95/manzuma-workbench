@@ -23,6 +23,7 @@ import { DataAdapter } from './adapter.js';
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { canTaskOrg } from '../task-pf-model.js';   /* N1 */
+import { nameText } from '../person-names-model.js';   /* v6_116 */
 import * as LS from './local-sharing.js';   /* v6_115: مرآة المشاركة والانتماء */
 import { sourcesOf } from '../tasks-model.js';
 import { councilOf } from '../trash-model.js';
@@ -263,7 +264,7 @@ export class LocalAdapter extends DataAdapter {
     /* v6.70: المحذوف من المخاطر خارج القراءة، والمبالغ تُحجب عمن لا يملك «المالية» (لا تُكتب المحجوبة للتخزين) */
     s.features.ruya = true;
     /* v6.85: اللقطات لا تُحمَّل عند الإقلاع (تُقرأ عند الطلب) */
-    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, ...live } = s;   /* بيانات التواصل لا تدخل store.full */
+    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, person_names: _pn, ...live } = s;   /* بيانات التواصل وقرارات الأسماء لا تدخل store.full */
     if (s.features.sharing) { const c = LS.localCtx(s, localAccess()); live.tasks = s.tasks.filter(t => LS.seesTask(t, c)); } else live.person_accounts = [];
     return applyLocalAccess({ ...live, risks: (s.risks || []).filter(r => !r.deleted_at),
       finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []),
@@ -836,6 +837,10 @@ export class LocalAdapter extends DataAdapter {
   _share(fn, write = true) { const s = readStore(), r = fn(s, LS.localCtx(s, localAccess())); if (write) writeStore(s); return r; }
   async personContact(id) { return this._share((s, c) => LS.readContact(s, id, c), false); }
   async savePersonContact(id, v) { return this._share((s, c) => LS.writeContact(s, id, v, c)); }
+  /* v6_116: مرآة wb_person_names */
+  async personNames() { return this._share((s, c) => LS.readNames(s, c), false); }
+  async savePersonNames(rows) { return this._share((s, c) => LS.writeNames(s, rows, c)); }
+  async removePersonNames(ids) { return this._share((s, c) => LS.dropNames(s, ids, c)); }
   async linkAccount(personId, userId) { return this._share((s, c) => LS.linkAccount(s, personId, userId, c)); }
   async unlinkAccount(personId) { return this._share((s, c) => LS.unlinkAccount(s, personId, c)); }
   async seatUndo(councilId, personId) { return this._share((s, c) => LS.seatUndo(s, councilId, personId, c)); }
@@ -1039,8 +1044,8 @@ export class LocalAdapter extends DataAdapter {
         let r = rows.find(x => String(x.id) === String(d.id));
         if (!r) { r = { id: String(d.id), created_at: now }; rows.push(r); }
         Object.assign(r, light(d), { title: String(d.title || ''), summary: d.summary || '', transcript: d.transcript || '',
-          decisions: (d.decisions || []).map(x => ({ text: x.text })), actions: (d.actions || []).map(x => ({ text: x.text, owner: x.owner || null, due: x.due || null })),
-          participants: d.participants || [], state: 'imported', entity_key: body.entity_key, council_id: body.council_id || null,
+          decisions: (d.decisions || []).map(x => ({ text: x.text })), actions: (d.actions || []).map(x => ({ text: x.text, owner: nameText(x.owner) || null, due: x.due || null })),
+          participants: (d.participants || []).map(nameText).filter(Boolean), state: 'imported', entity_key: body.entity_key, council_id: body.council_id || null,
           portfolio_id: body.portfolio_id || null, item_id: body.item_id || null, imported_at: now, ignored_at: null, applied: r.applied || {}, updated_at: now });
         ack(d.id, 'imported', body.entity_key); out = { ok: true, row: { ...r }, acked: true };
       } else if (op === 'state') {

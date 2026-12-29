@@ -1,6 +1,6 @@
 /**
  * components/mi-inbox.js · «📥 الوارد من MI» داخل «الإدارة ← الأرشيف والمحذوفات» (المالك وحده)
- * القائمة بحالاتها (جديد / مستورد / متجاهَل)، وفلاتر في الرابط (mq/me/ms/mf/mt)، والقارئ و«استماع»،
+ * القائمة بحالاتها (جديد / مستورد / متجاهَل)، وفلاتر في الرابط (mq/me/ms/mf/mt، وmid لاجتماع واحد)، والقارئ و«استماع»،
  * و«استورد…» بالجهة والربط بمعاينة و«تراجع»، و«تجاهل»/«أرجِع» والتحديد المتعدد،
  * وبعد الاستيراد: اعتماد القرارات المقترحة (على عمل) والتكليفات (إلى المهام).
  * دون اتصال: القراءة من المحفوظ، والأفعال تُرفض برسالة (لا تُجدول).
@@ -16,7 +16,10 @@ import { offerUndo } from './undo.js';
 import { dualDate, dateTime } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { MI_STATES, GENERAL, miParams, miQuery, miEntities, miBadge, defaultEntity, entityName, filterMi, miCounts, durationAr, pending } from '../mi-model.js';
-import { miClearCache, miCached, miCacheAt, miRefresh, miDetail, miAudio, miImport, miSetState, miUndoImport, miApproveDecision, miApproveActions, miUndoActions, miPushEntities } from '../mi-actions.js';
+import { nameText } from '../person-names-model.js';
+import { miClearCache, miCached, miCacheAt, miRefresh, miDetail, miAudio, miImport, miSetState, miUndoImport, miApproveDecision, miUndoActions, miPushEntities } from '../mi-actions.js';
+import { namesNow, namesPhase, namesOn, ensureNames, openNames, approveMiActions, ownerIn, NOT_KEPT } from '../person-names-actions.js';   /* v6_116 */
+import { miNamesHtml, bindMiNames, NAMES_SETUP } from './person-names.js';
 import { readerHtml } from './library-panel.js';
 import { inOneOp } from '../one-op.js';
 
@@ -42,10 +45,13 @@ export function renderMiInbox(panel, store, router, params = {}, scope = {}) {
   const all = miCached();
   const counts = miCounts(all);
   const rows = filterMi(all, f, full);
+  if (f.mid && rows[0]) f.state = rows[0].state || 'new';   /* اجتماع واحد: تبويب حالته */
+  openNames(store, () => router.softRefresh?.());
+  const now = namesNow(store);
   const ents = miEntities(full);
   const online = store.online;
   const at = miCacheAt();
-  const go = (patch) => router.navigate('workshops', { ...scope, sub: 'mi', ...miQuery({ ...f, ...patch }) })   /* N4: في قسم «الورش» */;
+  const go = (patch) => router.navigate('workshops', { ...scope, sub: 'mi', ...miQuery({ ...f, mid: '', ...patch }) })   /* N4: في قسم «الورش» */;
   const again = () => {
     renderMiInbox(panel, store, router, params, scope);
     const n = document.querySelector('[data-tab="mi"] .hub-n'); if (n) n.textContent = String(miCounts(miCached()).new);
@@ -68,14 +74,18 @@ export function renderMiInbox(panel, store, router, params = {}, scope = {}) {
       <label class="sx-search lib-search"><span aria-hidden="true">🔍</span><input type="search" data-mi="q" placeholder="ابحث في العناوين والملخصات" value="${attr(f.q)}" aria-label="ابحث في الاجتماعات"></label>
       <div class="lib-chips" role="group" aria-label="الجهة">${ents.map(e => `<button type="button" class="chip${f.entities.includes(e.key) ? ' on' : ''}" aria-pressed="${f.entities.includes(e.key)}" data-mi-ent="${attr(e.key)}">${esc(nm(e.name))}</button>`).join('')}</div>
       <div class="lib-dates"><label>من <input type="date" data-mi="from" value="${attr(f.from)}"></label><label>إلى <input type="date" data-mi="to" value="${attr(f.to)}"></label></div>
-      <span class="lib-count muted" data-mi="count">${rows.length} من ${counts[f.state]}</span>
+      <span class="lib-count muted" data-mi="count">${f.mid ? 'اجتماع واحد · <button type="button" class="wp-link" data-mi="show-all">اعرض الكل</button>' : `${rows.length} من ${counts[f.state]}`}</span>
       ${active ? '<button type="button" class="btn sm ghost" data-mi="clear">مسح</button>' : ''}
     </div>
-    ${f.state === 'new' && rows.length ? `<div class="lib-bulk"><label><input type="checkbox" data-mi="all"> تحديد الكل</label>
+    ${namesPhase(store) === 'off' ? `<p class="muted pn-setup" data-names="off">${NAMES_SETUP}</p>` : ''}
+    ${f.state === 'new' && rows.length && !f.mid ? `<div class="lib-bulk"><label><input type="checkbox" data-mi="all"> تحديد الكل</label>
       <button type="button" class="btn sm" data-mi="ignore-many" disabled>تجاهل المحدد</button></div>` : ''}
     <div class="mi-list">${!all.length ? `<div class="tk-empty" data-mi="empty">${online ? 'لا اجتماعات بعد. اضغط «تحديث» لجلب اجتماعاتك من MI.' : 'لا اجتماعات محفوظة على هذا الجهاز.'}</div>`
+      : !rows.length && f.mid ? '<div class="tk-empty" data-mi="gone">هذا الاجتماع ليس في القائمة. <button type="button" class="wp-link" data-mi="show-all">اعرض الكل</button></div>'
       : !rows.length ? `<div class="tk-empty">لا اجتماع ${esc(MI_STATES[f.state])} يطابق الفلاتر.</div>`
-      : rows.map(r => cardHtml(r, full, online)).join('')}</div>`;
+      : rows.map(r => cardHtml(r, full, online, { store, now })).join('')}</div>`;
+  bindMiNames(panel, store, now, again);
+  panel.querySelectorAll('[data-mi="show-all"]').forEach(b => b.addEventListener('click', () => go({})));
 
   /* الفلاتر */
   const qi = panel.querySelector('[data-mi="q"]');
@@ -129,7 +139,10 @@ export function renderMiInbox(panel, store, router, params = {}, scope = {}) {
   panel.querySelectorAll('[data-mi-act]').forEach(b => b.addEventListener('click', () => {
     const r = byId(b.dataset.id); if (!r) return;
     const act = b.dataset.miAct;
-    if (act === 'import') return importFlow(store, r, again);
+    if (act === 'import') return importFlow(store, r, () => {
+      /* v6_116: بعد الاستيراد إلى بطاقته وأسئلتها؛ وبلا الميزة كما كان */
+      if (namesOn(store) && byId(r.id)?.state === 'imported') router.navigate('workshops', { ...scope, sub: 'mi', mid: S(r.id) }); else again();
+    }, again);
     if (act === 'ignore') return setState(store, r, 'ignored', again);
     if (act === 'restore') return setState(store, r, 'new', again);
     if (act === 'unimport') return unimport(store, r, again);
@@ -161,7 +174,7 @@ function detailHtml(d = {}) {
     ${d.transcript ? `<details class="mi-tr"><summary>النص الكامل</summary>${readerHtml(d.transcript)}</details>` : ''}
     ${!d.summary && !(d.decisions || []).length && !d.transcript ? '<p class="muted">لا ملخص لهذا الاجتماع بعد.</p>' : ''}`;
 }
-function cardHtml(r, full, online) {
+function cardHtml(r, full, online, names) {
   const off = online ? '' : 'disabled';
   const meta = [r.started_at ? dualDate(r.started_at) : '', durationAr(r.duration_min), r.provider].filter(Boolean).join(' · ');
   const p = r.state === 'imported' ? pending(r) : null;
@@ -174,7 +187,7 @@ function cardHtml(r, full, online) {
     ${where ? `<p class="lib-meta mi-where">🔗 ${esc(where)}</p>` : ''}
     ${(r.summary_preview || r.summary) ? `<p class="lib-ex">${esc(S(r.summary_preview || r.summary).slice(0, 220))}</p>` : ''}
     <details class="lib-reader" data-mi="reader" data-id="${attr(r.id)}"><summary>اقرأ</summary><div class="lib-doc" data-mi="doc">${r.state === 'imported' ? detailHtml(r) : ''}</div></details>
-    ${p ? proposalsHtml(r, p, online) : ''}
+    ${p ? miNamesHtml(names.store, names.now, r) + proposalsHtml(r, p, online, names.now) : ''}
     <div class="mi-acts">
       <button type="button" class="btn sm ghost" data-mi-act="listen" data-id="${attr(r.id)}" ${off}>🎧 استماع</button>
       ${(r.state || 'new') === 'new' ? `<button type="button" class="btn sm primary" data-mi-act="import" data-id="${attr(r.id)}" ${off}>استورد…</button>
@@ -185,7 +198,13 @@ function cardHtml(r, full, online) {
     </div>
   </article>`;
 }
-function proposalsHtml(r, p, online) {
+/* المنفّذ: الفرد المربوط وما ورد به، وإلا الاسم كما ورد */
+function ownerText(now, r, a) {
+  if (!a.owner) return '';
+  const o = now ? ownerIn(now, `mi:${r.id}`, a.owner) : null;
+  return o?.person ? (o.heard === o.person.name_ar ? nm(o.heard) : `${nm(o.person.name_ar)} (ورد «${o.heard}»)`) : nameText(a.owner);
+}
+function proposalsHtml(r, p, online, now) {
   const off = online ? '' : 'disabled';
   if (!p.decisions.length && !p.actions.length) return '';
   const openA = p.actions.filter(a => !a.done);
@@ -193,7 +212,7 @@ function proposalsHtml(r, p, online) {
     ${p.decisions.length ? `<h6>قرارات مقترحة</h6><ul class="mi-plist">${p.decisions.map(d => `<li data-mi-dec="${d.i}">${esc(d.text)}
       ${d.done ? '<span class="mi-done">✓ في سجل القرارات</span>' : `<button type="button" class="btn sm" data-mi-act="decide" data-id="${attr(r.id)}" data-i="${d.i}" ${off}>اعتمد…</button>`}</li>`).join('')}</ul>` : ''}
     ${p.actions.length ? `<h6>تكليفات مقترحة</h6><ul class="mi-plist">${p.actions.map(a => `<li data-mi-task="${a.i}">${a.done ? '<span class="mi-done">✓ في المهام</span>' : `<input type="checkbox" data-mi="tpick" value="${a.i}" checked aria-label="اختر التكليف">`}
-      ${esc(a.text)}${a.owner ? ` · ${esc(a.owner)}` : ''}${a.due ? ` · ${esc(dualDate(a.due))}` : ''}</li>`).join('')}</ul>
+      ${esc(a.text)}${a.owner ? ` · ${esc(ownerText(now, r, a))}` : ''}${a.due ? ` · ${esc(dualDate(a.due))}` : ''}</li>`).join('')}</ul>
       ${openA.length ? `<button type="button" class="btn sm primary" data-mi-act="tasks" data-id="${attr(r.id)}" ${off}>اعتمد المحدد إلى المهام</button>` : ''}` : ''}
   </div>`;
 }
@@ -222,7 +241,7 @@ async function listen(store, r, btn) {
   } catch (e) { toastError(e?.message || String(e)); }
 }
 
-function importFlow(store, r, again) {
+function importFlow(store, r, landed, again) {
   const full = store.full || {};
   const ents = miEntities(full);
   const def = defaultEntity(r, full);
@@ -245,7 +264,7 @@ function importFlow(store, r, again) {
     confirm: (d) => {
       if (!d.ent) { toastError('اختر الجهة'); return false; }
       if (d.council && !d.pf && pfOpts(d.council).fits.length > 1) { if (!fieldError('pf', 'في المجلس أكثر من محفظة: اختر واحدة')) toastError(PICK_PF); return false; }
-      setTimeout(() => runImport(store, r, d, again), 60); return true;
+      setTimeout(() => runImport(store, r, d, landed, again), 60); return true;
     } });
   const sel = (n) => document.querySelector(`#modal-body select[data-name="${n}"]`);
   const fill = (el, { options, value = '' }) => {
@@ -262,7 +281,7 @@ function importFlow(store, r, again) {
   });
   sel('council')?.addEventListener('change', syncPf);
 }
-async function runImport(store, r, d, again) {
+async function runImport(store, r, d, landed, again) {
   const full = store.full || {};
   const c = (full.councils || []).find(x => S(x.id) === S(d.council));
   const pf = c ? portfoliosOf(full, c.id).find(p => S(p.id) === S(d.pf)) : null;
@@ -272,7 +291,7 @@ async function runImport(store, r, d, again) {
   if (!ok) return;
   try { await miImport(store, r, { entity: d.ent, councilId: c ? S(c.id) : null, portfolioId: pf ? S(pf.id) : null, itemId: d.item || null }); }
   catch (e) { toastError(e?.message || String(e)); return; }
-  again();
+  landed();
   offerUndo(`استُورد «${r.title}»`, async () => { await miUndoImport(store, r); }, again);
 }
 
@@ -300,18 +319,24 @@ function decide(store, r, i, again) {
       again();
     }, 60); return true; } });
 }
+/* قبل الاعتماد: مجلس لا يقرأ اسماً لم يؤكَّد */
+export const unsureNote = (names) => (names.length ? `أسماء لم تؤكدها: ${names.map(n => `«${n}»`).join('، ')}. إن اخترت مجلساً فلن يظهر له الاسم.` : '');
 async function approveTasks(store, r, panel, again) {
   const card = panel.querySelector(`[data-mi-card="${CSS.escape(S(r.id))}"]`);
   const idxs = [...card.querySelectorAll('[data-mi="tpick"]:checked')].map(x => Number(x.value));
   if (!idxs.length) { toastInfo('اختر تكليفاً واحداً على الأقل'); return; }
-  const p = pending(r).actions.filter(a => idxs.includes(a.i));
+  await ensureNames(store);
+  const p = pending(r).actions.filter(a => idxs.includes(a.i)), now = namesNow(store);
+  const own = p.map(a => (now ? ownerIn(now, `mi:${r.id}`, a.owner) : null)), unsure = [...new Set(own.flatMap(o => o?.unconfirmed || []))];
+  const same = own.length && own.every(o => o?.person && o.person.id === own[0]?.person?.id) ? own[0].person : null;   /* «أرسلها إلى…» حين تصح على الكل وحده */
   const wait = confirmDiff({ title: 'معاينة التكليفات', summary: `ستُضاف ${p.length} مهمة${r.item_id ? ' مرتبطة بالعمل' : ''}.`,
-    items: p.map(a => ({ head: a.text, plus: [a.owner, a.due && dualDate(a.due)].filter(Boolean) })), confirmLabel: 'أضف إلى المهام' });
-  const sf = shareInModal(store, () => (r.item_id ? { link_level: 'item', link_id: S(r.item_id) } : {}));
+    items: p.map(a => ({ head: a.text, plus: [ownerText(now, r, a), a.due && dualDate(a.due)].filter(Boolean) })), confirmLabel: 'أضف إلى المهام',
+    note: unsureNote(unsure) });
+  const sf = shareInModal(store, () => ({ ...(r.item_id ? { link_level: 'item', link_id: S(r.item_id) } : {}), ...(same ? { assignee: same.name_ar, assignee_individual_id: S(same.id) } : {}) }));
   if (!(await wait)) return;
   let res;
-  try { res = await miApproveActions(store, r, idxs, r.item_id || null, sf?.patch() || {}); }
+  try { res = await approveMiActions(store, r, idxs, r.item_id || null, sf?.patch() || {}); }
   catch (e) { toastError(e?.message || String(e)); res = e?.created?.length ? { row: e.row, created: e.created } : null; if (!res) { again(); return; } }
   again();
-  if (res.created.length) offerUndo(`أُضيفت ${res.created.length} مهمة`, async () => { await miUndoActions(store, res.row, res.created); }, again);
+  if (res.created.length) offerUndo(`أُضيفت ${res.created.length} مهمة${res.kept === false ? `.${NOT_KEPT}` : ''}`, async () => { await miUndoActions(store, res.row, res.created); }, again);
 }

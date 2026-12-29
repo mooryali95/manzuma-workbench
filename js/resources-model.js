@@ -52,7 +52,9 @@ function formationCouncil(full, f) {
 
 /* سجلات المهام القديمة تحمل نصاً فقط. نطابقه مرة لكل عرض، قبل تصفية القائمة
    حتى لا يجعل إخفاء أحد المتشابهين اسم الآخر فريداً بالخطأ. */
-export function resourceTaskIndex(full) {
+/* held (v6_116، للمالك وحده): مهام نصية من اجتماع أو ورشة حية: 'ask' اسمها ينتظر جوابه، و'off' أجاب ولم تُنقل.
+   تغيب عن ملف الفرد الذي طابق اسمها، وما ينتظر الجواب في index.unconfirmed. الجهات كما هي */
+export function resourceTaskIndex(full, { held = null } = {}) {
   const index = new Map();
   for (const t of full?.tasks || []) {
     if (t.deleted_at) continue;
@@ -71,7 +73,12 @@ export function resourceTaskIndex(full) {
   for (const table of ['individuals', 'entities']) for (const r of full?.[table] || []) {
     if (r.deleted_at) continue;
     const match = index.get(normName(r.name_ar));
-    if (match) match.candidates++;
+    if (match) { match.candidates++; if (table === 'individuals') match.person = S(r.id); }
+  }
+  if (held?.size) for (const m of index.values()) if (m.candidates === 1 && m.person) {
+    const ask = m.tasks.filter(t => held.get(S(t.id)) === 'ask');
+    if (ask.length) (index.unconfirmed ??= new Map()).set(m.person, ask);
+    m.tasks = m.tasks.filter(t => !held.has(S(t.id)));
   }
   /* v6_115: مكان كل مهمة مرة واحدة: مجلسها (ولو كانت على عمل أو محفظة) وكيانها */
   if (full?.features?.sharing) index.places = new Map((full.tasks || []).filter(t => !t.deleted_at)

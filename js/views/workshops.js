@@ -14,6 +14,7 @@ import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { uid } from '../models.js';
+import { count } from '../ar.js';
 import { affLabel } from '../resources-model.js';   /* G */
 import { targetOptions, readerHtml } from '../components/library-panel.js';
 import { homeChoices, worksWithin } from '../home-choices.js';   /* P1b */
@@ -22,7 +23,9 @@ import { WS_COLS, COL_KEYS, colOf, CARD_STATES, newCard, cardsIn, moveCard, patc
 import { workshops, workshopById, wsCreate, wsSave, wsMutate, wsDelete, wsUpload, wsFileUrl, approveCard, unapproveCard, tagOf, matchedTarget } from '../workshop-actions.js';
 import { miCached } from '../mi-actions.js';
 import { miCounts } from '../mi-model.js';   /* N4 */
-import { renderMiInbox } from '../components/mi-inbox.js';   /* N4 */
+import { renderMiInbox, unsureNote } from '../components/mi-inbox.js';   /* N4 */
+import { renderNamesPanel, askCardPerson } from '../components/person-names.js';   /* v6_116 */
+import { namesOn, openCount, openNames, ensureNames, namesNow, cardQuestion, ownerIn, eventKeyOf, approvePersonCard, approveTaskCard, NOT_KEPT } from '../person-names-actions.js';
 import { aiProbe, aiAnalyze, aiUndo, aiSetMatch, aiLastBatch, matchSources } from '../workshop-ai-actions.js';
 import { matchKindOf, confidenceLabel } from '../workshop-match-model.js';
 import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';
@@ -55,11 +58,12 @@ function wsTabs(store, tab) {
   return `<div class="it-tabs ws-tabs" role="tablist" aria-label="الورش">
     <button type="button" class="it-tab${tab === 'list' ? ' on' : ''}" role="tab" aria-selected="${tab === 'list'}" data-tab="list">🧩 ورش العمل</button>
     <button type="button" class="it-tab${tab === 'mi' ? ' on' : ''}" role="tab" aria-selected="${tab === 'mi'}" data-tab="mi">📥 الوارد من MI <i class="hub-n tnum">${miCounts(miCached()).new}</i></button>
+    ${namesOn(store) ? `<button type="button" class="it-tab${tab === 'names' ? ' on' : ''}" role="tab" aria-selected="${tab === 'names'}" data-tab="names">👤 أسماء بلا مورد <i class="hub-n tnum">${openCount(store)}</i></button>` : ''}
   </div>`;
 }
 function bindWsTabs(root, router, scope) {
   root.querySelectorAll('.ws-tabs [data-tab]').forEach(b => b.addEventListener('click', () =>
-    router.navigate('workshops', b.dataset.tab === 'mi' ? { ...scope, sub: 'mi' } : { ...scope })));
+    router.navigate('workshops', b.dataset.tab === 'list' ? { ...scope } : { ...scope, sub: b.dataset.tab })));
 }
 const MI_SCOPE = ['c', 'council', 'pf', 'brand', 'entity'];
 function renderMiTab(root, store, router, params) {
@@ -74,7 +78,20 @@ function renderMiTab(root, store, router, params) {
   renderMiInbox(panel, store, router, params, scope);
 }
 
+/* v6_116: «أسماء بلا مورد»: للمالك وحده */
+function renderNamesTab(root, store, router, params) {
+  const scope = {}, again = () => router.softRefresh();
+  for (const k of MI_SCOPE) if (params[k]) scope[k] = params[k];
+  root.innerHTML = `${crumbs('أسماء بلا مورد')}
+    <header class="app-header ws-head"><div class="lhs"><h1>👤 أسماء بلا مورد</h1></div></header>
+    ${wsTabs(store, 'names')}<div class="ws-names-panel"></div>`;
+  bindWsTabs(root, router, scope);
+  renderNamesPanel(root.querySelector('.ws-names-panel'), store, again);
+}
+
 export function renderWorkshops(root, store, router, params = {}) {
+  openNames(store, () => router.softRefresh());
+  if (params.sub === 'names' && !params.id) return renderNamesTab(root, store, router, params);
   if (params.sub === 'mi' && !params.id) return renderMiTab(root, store, router, params);
   if (!store.full?.features?.workshops) {
     root.innerHTML = `${crumbs()}<div class="tk-setup">لتفعيل ورش العمل طبّق ترحيل <code>v6_98_workshops.sql</code> ثم أعد التحميل.</div>`;
@@ -159,7 +176,7 @@ function renderOne(root, store, router, params) {
     <header class="app-header ws-head"><div class="lhs"><h1>🧩 ${esc(ws.title)}</h1>
       <p class="tk-sub" data-ws="meta">${esc([ws.held_on ? dualDate(ws.held_on) : 'بلا تاريخ', orgName(full, ws.org_id) || 'بلا جهة', ws.source === 'mi' ? '📥 من اجتماع MI' : ''].filter(Boolean).join(' · '))}
         · <span class="ws-st ${ws.status}">${ws.status === 'done' ? 'منتهية' : 'جارية'}</span></p>
-      <p class="ws-tag" title="يُختم على كل ما يولد من الورشة">🏷 ${esc(tag)}</p></div>
+      <p class="ws-tag" title="${ws.mi_meeting_id ? 'ورشة من اجتماع MI: ما يولد منها لا يحمل اسمها' : 'يُختم على كل ما يولد من الورشة'}">🏷 ${esc(tag)}</p></div>
       <div class="rhs ws-acts">
         ${edit ? '<span class="ws-ai-slot" data-ws="ai-slot"></span>' : ''}
         <a class="btn sm" href="#workshop?id=${attr(encodeURIComponent(ws.id))}&view=summary" data-ws="summary">📄 الملخص</a>
@@ -338,43 +355,58 @@ function cardForm(store, ws, col, card = {}, setCards) {
     } });
 }
 
-function approveFlow(store, router, ws, card, again, setWs) {
-  const full = store.full;
+async function approveFlow(store, router, ws, card, again, setWs) {
+  if (card.col === 'people' || card.col === 'tasks') await ensureNames(store);
+  const full = store.full, isMi = !!ws.mi_meeting_id;   /* ما يولد من اجتماع MI لا يحمل اسم الورشة (workshop-actions.js) */
   const works = liveWorks(full);
   /* P1b (task-03): الموطن والاقتراح من كيان الورشة ومجلسها، ولا يُختار أول عمل أو محفظة في القائمة */
   const at = { orgId: ws.org_id || null, councilId: ws.council_id || null };
   const near = worksWithin(full, works, { orgId: at.orgId });
   const run = async (opts, preview) => {
-    const wait = confirmDiff({ title: 'معاينة الاعتماد', summary: preview.summary, items: preview.items || [], confirmLabel: 'اعتمد' });
-    const sf = card.col === 'tasks' ? shareInModal(store, () => ({ ...(opts.itemId ? { link_level: 'item', link_id: S(opts.itemId) } : {}), assignee: card.owner || null })) : null;
+    const wait = confirmDiff({ title: 'معاينة الاعتماد', summary: preview.summary, items: preview.items || [], note: preview.note || '', confirmLabel: 'اعتمد' });
+    const who = card.col === 'tasks' && namesOn(store) ? ownerIn(namesNow(store), eventKeyOf(ws), card.owner).person : null;
+    const sf = card.col === 'tasks' ? shareInModal(store, () => ({ ...(opts.itemId ? { link_level: 'item', link_id: S(opts.itemId) } : {}), assignee: who?.name_ar || card.owner || null, ...(who ? { assignee_individual_id: S(who.id) } : {}) })) : null;
     if (!(await wait)) return;
     let res;
-    try { res = await approveCard(store, ws, card, { ...opts, ...(sf ? { share: sf.patch() } : {}) }); } catch (e) { toastError(e?.message || String(e)); return; }
+    try { res = card.col === 'tasks' ? await approveTaskCard(store, ws, card, opts, sf?.patch() || {}) : await approveCard(store, ws, card, opts); } catch (e) { toastError(e?.message || String(e)); return; }
     setWs(res.ws); again();
-    const msg = card.col === 'decisions' ? 'سُجّل القرار (السجل لا يُحذف منه؛ يُصحَّح بـ«تصحيح»)' : 'اعتُمدت البطاقة';
+    const msg = card.col === 'decisions' ? 'سُجّل القرار (السجل لا يُحذف منه؛ يُصحَّح بـ«تصحيح»)' : `اعتُمدت البطاقة${res.kept === false ? `.${NOT_KEPT}` : ''}`;
     if (card.col === 'decisions') toastSuccess(msg);
     else offerUndo(msg, async () => { setWs(await unapproveCard(store, res.ws, card, res.created)); }, again);
   };
   if (card.col === 'people') {
+    const q = cardQuestion(store, ws, card), linked = q?.x.state === 'linked' ? q.now.people.find(p => S(p.id) === S(q.x.row.individual_id)) : null;
+    if (q) {
+      const pick = linked ? (await confirmDiff({ title: 'معاينة الاعتماد', summary: `«${card.title}» في الموارد هو «${linked.name_ar}» كما أكدت، فيُربط به ولا يُكرَّر.`,
+        items: [{ head: card.title, plus: [linked.name_ar] }], confirmLabel: 'اعتمد' }) ? { personId: linked.id } : null) : await askCardPerson(store, q, card);
+      if (!pick) return;
+      let res;
+      try { res = await approvePersonCard(store, ws, card, pick); } catch (e) { toastError(e?.message || String(e)); return; }
+      setWs(res.ws); again();
+      return offerUndo(!res.linked ? 'اعتُمدت البطاقة، ولم يُحفظ الاسم. اربطه من «أسماء بلا مورد».'
+        : `اعتُمدت البطاقة، ورُبط «${card.title}» بـ«${res.person.name_ar}»${res.moved ? `، ${res.moved === 2 ? 'وانتقلت مهمتان' : `وانتقلت ${count(res.moved, 'task')}`} إلى ملفه` : ''}.`, async () => { setWs(await res.undo(store)); }, again);
+    }
     const hit = matchedTarget(card, full.individuals || [], 'individual');
     return run({}, hit ? { summary: `«${card.title}» موجود في الموارد باسم «${hit.name_ar}»، فيُربط به ولا يُكرَّر.` }
-      : { summary: `سيُضاف فرد خارجي جديد «${card.title}» إلى الموارد، موسوماً بالورشة.`, items: [{ head: card.title, plus: ['فرد خارجي جديد'] }] });
+      : { summary: `سيُضاف فرد خارجي جديد «${card.title}» إلى الموارد${isMi ? '' : '، موسوماً بالورشة'}.`, items: [{ head: card.title, plus: ['فرد خارجي جديد'] }] });
   }
   if (card.col === 'entities') {
     const hit = matchedTarget(card, full.entities || [], 'entity');
     return run({}, hit ? { summary: `«${card.title}» موجودة في الجهات باسم «${hit.name_ar}»، فتُربط بها ولا تُكرَّر.` }
-      : { summary: `ستُضاف جهة جديدة «${card.title}» إلى الجهات (مجمّع الورشة)، موسومة بالورشة.`, items: [{ head: card.title, plus: ['جهة جديدة'] }] });
+      : { summary: `ستُضاف جهة جديدة «${card.title}» إلى الجهات (مجمّع الورشة)${isMi ? '' : '، موسومة بالورشة'}.`, items: [{ head: card.title, plus: ['جهة جديدة'] }] });
   }
   if (card.col === 'tasks' || card.col === 'decisions') {
     const guess = aiWork(card, works) || matchWork(near.map(w => ({ id: w.value, name: w.label })), card.title);
     if (card.col === 'decisions' && !works.length) { toastError('لا عمل حياً يُسجَّل عليه القرار'); return; }
+    const own = card.col === 'tasks' && namesOn(store) ? ownerIn(namesNow(store), eventKeyOf(ws), card.owner) : null;
+    const owner = own?.person ? (own.heard === own.person.name_ar ? own.heard : `${own.person.name_ar} (ورد «${own.heard}»)`) : card.owner;
     return openForm({ title: card.col === 'tasks' ? 'اعتماد مهمة' : 'اعتماد قرار', confirmLabel: 'معاينة…',
       intro: `<p class="ws-q">«${esc(card.title)}»</p>`,
       fields: [{ name: 'item', label: card.col === 'tasks' ? 'العمل المرتبط (اختياري)' : 'على أي عمل؟', type: 'select', required: card.col === 'decisions',
         value: S(guess?.id || ''), options: [{ value: '', label: card.col === 'tasks' ? '— بلا —' : 'اختر العمل…' }, ...works] }],
       confirm: (d) => { setTimeout(() => run({ itemId: d.item || null }, { summary: card.col === 'tasks'
-        ? `ستُضاف مهمة «${card.title}»${d.item ? ` مرتبطة بـ«${works.find(w => w.value === d.item)?.label}»` : ''}${card.owner ? ` للمسؤول ${card.owner}` : ''}.`
-        : `سيُسجَّل القرار على «${works.find(w => w.value === d.item)?.label}».` }), 60); return true; } });
+        ? `ستُضاف مهمة «${card.title}»${d.item ? ` مرتبطة بـ«${works.find(w => w.value === d.item)?.label}»` : ''}${owner ? ` للمسؤول ${owner}` : ''}.`
+        : `سيُسجَّل القرار على «${works.find(w => w.value === d.item)?.label}».`, note: unsureNote(own?.unconfirmed || []) }), 60); return true; } });
   }
   /* الأعمال والأفكار: اربط بالموجود أو أنشئ مبادرة/مشروعاً */
   const pfs = targetOptions(full);
@@ -394,7 +426,7 @@ function approveFlow(store, router, ws, card, again, setWs) {
       const where = pfs.find(p => p.value === d.pf)?.label;
       setTimeout(() => run(d.mode === 'link' ? { mode: 'link', itemId: d.item } : { mode: 'create', table: d.table, portfolioId: d.pf },
         d.mode === 'link' ? { summary: `تُربط البطاقة بالعمل «${works.find(w => w.value === d.item)?.label}» ولا يُنشأ جديد.` }
-          : { summary: `ستُنشأ ${d.table === 'projects' ? 'مشروعاً' : 'مبادرة'} «${card.title}» في ${where}، وتحمل «📍 وُلد في ${tagOf(store, ws)}».`,
+          : { summary: `ستُنشأ ${d.table === 'projects' ? 'مشروعاً' : 'مبادرة'} «${card.title}» في ${where}${isMi ? '' : `، وتحمل «📍 وُلد في ${tagOf(store, ws)}»`}.`,
             items: [{ head: card.title, plus: [d.table === 'projects' ? 'مشروع جديد' : 'مبادرة جديدة', where] }] }), 60);
       return true;
     } });
