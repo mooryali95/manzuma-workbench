@@ -134,7 +134,7 @@ function formHtml(c, ctx) {
 const headChip = (r, gate) => (waitingOf(r) ? chip('gold', 'بانتظارك') : r.kind === 'members' && (!r.known || !reqComplete(r)) ? '' : chip(reqComplete(r) ? 'good' : 'mute', reqStatus(r, gate)));
 function cardHtml(c, ctx) {
   const g = c.now.gate, u = c.pending, open = ui.forms.has(c.id) && c.write, act = c.write;
-  const shown = c.reqs.map(r => { const body = panelOf(r.kind)(c, r, ctx), gate = c.gates.find(x => x.id === r.gate) || null, near = !g || !gate || c.gates.indexOf(gate) <= c.gates.indexOf(g);
+  const shown = c.reqs.map(r => { const body = panelOf(r.kind)(c, r, ctx), gate = c.gates.find(x => x.id === r.gate) || null, near = c.now.due.includes(r) || !g || !gate || c.gates.indexOf(gate) <= c.gates.indexOf(g);
     return { r, body, near, html: `<section class="plc-req" data-req="${attr(r.id)}" data-kind="${attr(r.kind)}"><h4>${esc(r.title)} ${headChip(r, gate)}</h4>${body}</section>` }; });
   const now = shown.filter(x => x.body || x.near), later = shown.filter(x => !x.body && !x.near);
   const last = c.last ? `<b>${esc(whenText(c.last.at, ctx.today))}</b> · ${c.lastRow.channel === 'office' ? 'المكتب' : 'من الرابط'} · ${esc(c.last.text)}` : 'لم يصل تحديث بعد';

@@ -20,7 +20,7 @@ jobs:
       - name: الاختبارات
         run: node --test 'tests/*.test.mjs'
       - name: اختبار الترحيلات والصلاحيات في PostgreSQL معزول
-        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3 && node tests/sql/governance.mjs && node tests/sql/plan-deck.mjs && node tests/sql/activity-log.mjs && node tests/sql/people-sharing.mjs && node tests/sql/person-names.mjs
+        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3 && node tests/sql/governance.mjs && node tests/sql/plan-deck.mjs && node tests/sql/activity-log.mjs && node tests/sql/people-sharing.mjs && node tests/sql/person-names.mjs && node tests/sql/plan-cards.mjs
   quality:
     # WP9: بوابات الجودة — ميزانية الفحص (lint ratchet)، سجل الترحيلات، النسخ التوأم
     runs-on: ubuntu-latest
@@ -307,6 +307,9 @@ jobs:
       - name: "البطاقات: تأكيد البوابة والأعضاء والأيام المقترحة بحكم واحد في كل الصفحات (e2e، خطة 2027)"
         if: matrix.group == 'consistency'
         run: node tests/e2e/cards.e2e.mjs
+      - name: "صفحة الجوال «بطاقاتي»: رسّام لكل نوع، والمسودة، والإرسال (e2e، خطة 2027)"
+        if: matrix.group == 'consistency'
+        run: node tests/e2e/card-link.e2e.mjs
       - name: فحص الإتاحة (axe، WCAG A/AA) وعرض 390px
         if: matrix.group == 'consistency'
         run: node tests/e2e/a11y.e2e.mjs
