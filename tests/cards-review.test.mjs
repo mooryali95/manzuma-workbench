@@ -17,7 +17,7 @@ const said = () => toasts.map(t => t.textContent || t.querySelector('.tu-msg').t
 const undoBtn = () => toasts.filter(t => /toast-undo/.test(t.className)).at(-1).querySelector('.tu-btn');
 const press = async (b = undoBtn()) => { const n = said().length; await b.click(); return said().slice(n).join(' | '); };
 
-const { peopleDiff, sendLink, setPeople, chooseCouncil, newFlow, stopLink } = await import('../js/cards-actions.js');
+const { peopleDiff, sendLink, setPeople, chooseCouncil, chooseMain, newFlow, flowKept, undoFlow, stopLink } = await import('../js/cards-actions.js');
 const { membersPanel, cardView, officeModel, reqCouncil, reportedOpen, updaterOf } = await import('../js/cards-model.js');
 const { runCard, reqLock } = await import('../js/cards-local.js');
 const { cardTies, TIES_UNKNOWN } = await import('../js/resources-actions.js');
@@ -68,6 +68,11 @@ test('نافذة «من يحدّثها» تطبّق ما غيّرته أنت ف�
   s.card_people[0].role = 'contributor'; s.card_people[2].role = 'main';   /* وغيّر الزميل الأساس */
   assert.equal(got({ main: 'p2', helpers: ['p2'] }), null, 'غيّر الاثنان الأساس'); assert.match(got({ main: 'p1', helpers: ['p2', 'p4'] }), /p3:main/, 'ومن لم يلمسه لا يعيده');
 });
+test('«اختر من يحدّث» لا يرفع من وضعه زميل والنافذة مفتوحة', async () => {
+  const s = base(), st = shop(s), c = { ...card(s, 'x'), main: null, contributors: [] }; s.card_people.push({ id: 'c9', item_id: 'x', individual_id: 'p3', role: 'main' }); const n = said().length;
+  assert.equal(await chooseMain(st, c, 'p4', null), false); assert.equal(live(s, 'x'), 'p3:main'); assert.match(said().slice(n).join(), /تغيّر من يحدّث البطاقة/);
+  s.card_people.pop(); assert.equal(await chooseMain(st, c, 'p4', null), true); assert.equal(live(s, 'x'), 'p4:main');
+});
 test('«رابط لشخص»: «تراجع» واحد يعيد البطاقات، ويوقف رابطه، ويزيل من أضافه إن لم يُستعمل', async () => {
   const s = base(), st = shop(s), spec = { name: 'زياد المضاف', picks: [{ card: card(s), role: 'main' }, { card: card(s, 'x'), role: 'main' }], until: '2027-03-31', today };
   const RealDate = Date; globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : ['2027-01-11T08:00:00Z'])); } static now() { return RealDate.parse('2027-01-11T08:00:00Z'); } };
@@ -79,9 +84,16 @@ test('«رابط لشخص»: «تراجع» واحد يعيد البطاقات،
     const k = await sendLink(st, { ...spec, name: 'ثابت المضاف' }); s.brands.push({ id: 'b', owner_individual_id: k.person.id }); assert.match(await press(), /بقي ثابت المضاف في الموارد/); assert.ok(s.individuals.some(p => p.id === k.person.id));
     /* فشل الرابط بعد الإضافة: يُقال ما بقي، والمحاولة الثانية بلا شخص ثانٍ، و«تراجع» يعيد الاثنتين */
     const flow = newFlow(); st.fail((fn) => { if (fn === 'link') throw new Error('انقطع'); }); const n = s.individuals.length, m = said().length;
-    const f = await sendLink(st, { ...spec, name: 'راكان المضاف', flow }); assert.equal(f.ok, false); assert.match(said().slice(m).join(' '), /أُضيف راكان المضاف إلى الموارد، وحُفظت بطاقاته، ولم يُنشأ الرابط/);
+    const f = await sendLink(st, { ...spec, name: 'راكان المضاف', flow }); assert.equal(f.ok, false); assert.match(f.error, /انقطع/); assert.equal(flowKept(flow), 'أُضيف راكان المضاف إلى الموارد، وحُفظت بطاقاته'); assert.equal(said().length, m, 'الفشل يُقال في النافذة، لا برسالة فوقها');
     st.fail(null); const g = await sendLink(st, { ...spec, person: f.person, name: '', picks: [], flow }); assert.equal(g.ok, true); assert.equal(s.individuals.length, n + 1);
     await press(); assert.equal(s.individuals.length, n); assert.equal(live(s), 'p1:main p2:contributor');
+    /* كل خطوة تحمل صاحبها: رابط لغير من أُضيف يقف هو، ومن أُضيف هو من يُزال */
+    const mix = newFlow(); st.fail((fn) => { if (fn === 'link') throw new Error('انقطع'); }); const a = await sendLink(st, { ...spec, name: 'مضاف بالخطأ', flow: mix }); st.fail(null);
+    const c = s.individuals.length; assert.equal((await sendLink(st, { ...spec, person: s.individuals.find(p => p.id === 'p3'), picks: [{ card: card(s, 'x'), role: 'contributor' }], flow: mix })).ok, true);
+    assert.match(said().at(-1), /ويزيل مضاف بالخطأ من الموارد/); assert.match(await press(), /تم التراجع/); assert.ok(s.individuals.some(p => p.id === 'p3')); assert.ok(!s.individuals.some(p => p.id === a.person.id)); assert.equal(s.individuals.length, c - 1); assert.ok(s.card_links.every(l => l.stopped_at));
+    /* من أُزيل من الموارد لا يوضع على بطاقة */
+    const d = await sendLink(st, { ...spec, person: a.person, name: '' }); assert.equal(d.ok, false); assert.match(d.error, /لم يعد في الموارد/); assert.equal(live(s), 'p1:main p2:contributor');
+    assert.equal(await undoFlow(st, newFlow()), '', 'ولا شيء للتراجع: لا خطأ');
   } finally { globalThis.Date = RealDate; }
 });
 test('من رُفع من آخر بطاقاته: غير المالك يُقال له ما يعرفه، والمالك يوقف الجميع', async () => {
@@ -108,7 +120,8 @@ test('قفل مجلس القائمة محلياً: القائم المؤكد ف�
   const s = base(), q = s.card_reqs[0], to = { council_id: 'd' }; reqLock(s, q, to, OWNER);
   Object.assign(s.card_entries[0], { state: 'confirmed', seat_id: 's1', individual_id: 'p3' }); s.council_seats.push({ id: 's1', council_id: 'c', seat_no: 1, individual_id: 'p3', status: 'proposed' });
   assert.throws(() => reqLock(s, q, to, OWNER), /أُكد أعضاء/); s.councils[0].deleted_at = AT; reqLock(s, q, to, OWNER); reqLock(s, { ...q, council_id: 'd' }, { council_id: 'c' }, OWNER);
-  delete s.councils[0].deleted_at; assert.throws(() => reqLock(s, q, to, { owner: false, see: () => false }), /خارج صلاحيتك/);
+  delete s.councils[0].deleted_at; s.council_seats[0].status = 'vacant'; reqLock(s, q, to, OWNER); Object.assign(s.council_seats[0], { status: 'proposed', individual_id: 'p4' }); reqLock(s, q, to, OWNER); s.council_seats[0].individual_id = 'p3';
+  assert.throws(() => reqLock(s, q, to, { owner: false, see: () => false }), /خارج صلاحيتك/);
 });
 test('قبل الدمج والحذف: الخادم يجيب، وتعذّر السؤال يوقف الفعل', async () => {
   const s = base(); s.card_links = [{ id: 'l', person_id: 'p1', token: 't', until: '2099-01-01' }]; const st = shop(s);

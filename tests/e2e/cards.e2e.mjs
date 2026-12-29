@@ -73,7 +73,7 @@ const LS = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('manzum
 const go = async (page, h) => { await page.evaluate(x => { location.hash = x; }, h); await page.waitForTimeout(600); };
 const card = (page, id) => page.locator(`[data-card="${id}"]`);
 const req = (page, id) => page.locator(`[data-req="${id}"]`);
-const undo = async (page) => { await page.locator('.toast-undo .tu-btn').last().click(); await page.waitForTimeout(700); };
+const undo = async (page) => { await page.locator('.toast-undo .tu-btn:not([data-tu-close])').last().click(); await page.waitForTimeout(700); };
 const text = async (l) => (await l.innerText()).replace(/\s+/g, ' ').trim();
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 const reason = async (page, t) => { await page.locator('#modal-reason').fill(t); await page.locator('#modal-confirm').click(); await page.waitForTimeout(700); };
@@ -404,6 +404,55 @@ steps.l = async () => {
   await page.locator('#modal-cancel').click(); await page.waitForTimeout(300); check(await f.count() === 1, '«ارجع» يبقي النموذج');
   await f.locator('[data-d="done"]').fill('كتابة'); await cards(page, 'office_send', 'fail', 600); await f.locator('[type=submit]').click(); await page.waitForTimeout(200); check(await f.evaluate(e => e.inert) && (await text(f.locator('[type=submit]'))) === 'جارٍ الحفظ…', 'النموذج مقفل حتى يصل الرد');
   await page.waitForTimeout(900); check(!(await f.evaluate(e => e.inert)) && await f.locator('[data-d="done"]').inputValue() === 'كتابة', 'وإن فشل بقي ما كُتب وفُتح'); await ctx.close();
+};
+/* «رابط لشخص» إن فشل بعد أن حفظ: يُقال داخل النافذة ومعه «تراجع»، ولا رسالة فوقها؛ والإغلاق يسلّمه لرسالة واحدة */
+steps.s = async () => {
+  for (const [w, touch] of [[1280, false], [390, true]]) {
+    TAG = `(s ${w})`; const { page, ctx } = await open({ data: ORG, w, touch }), q = page.locator('#plk-q'), kept = page.locator('[data-plk-kept]'), box = page.locator('.modal[data-open="true"]'), toasts = page.locator('.toast-undo');
+    const start = async (name, fresh = true) => { await page.locator('[data-a="link-any"]').click(); await q.waitFor(); await q.fill(name); await page.locator(`[data-plk-found] [data-k="${fresh ? 'new' : 'pick'}"]`).first().click(); };
+    const mark = (name) => page.locator('.plk-card', { hasText: name }).locator('input').check(), had = async (n) => (await LS(page)).individuals.find(p => p.name_ar === n && !p.deleted_at), live = async () => (await LS(page)).card_links.filter(l => !l.stopped_at);
+    await cards(page, 'link', 'fail'); await start('زياد الخطأ'); await mark('مبادرة بلا مسؤول'); await pressOk(page);
+    check((await text(kept)).includes('أُضيف زياد الخطأ إلى الموارد، وحُفظت بطاقاته') && (await text(page.locator('[data-plk-err]'))).includes('لم يُنشأ الرابط: انقطع') && await toasts.count() === 0 && await page.locator('[data-plk] [data-k="again"]').count() === 0, 'الفشل داخل النافذة: ما حُفظ وما لم يُحفظ، بلا رسالة فوقها', await text(box));
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, `link-failed-${w}.png`) });
+    check(await kept.locator('button').evaluate(e => e.getBoundingClientRect().height >= 43.5) && await overflow(page) <= 0, 'والزر بمقاس الإصبع');
+    await kept.locator('button').click(); await page.waitForTimeout(700);
+    check(!(await had('زياد الخطأ')) && await peopleOf(page, 'w4') === '' && await toasts.count() === 0 && (await text(page.locator('[data-plk-who]'))).includes('زياد الخطأ جديد، يُضاف') && (await text(kept)) === '', '«تراجع» في النافذة: عاد كل شيء، والاسم «جديد» من أوله', await text(box));
+    await pressOk(page); check(await peopleOf(page, 'w4') === `${(await had('زياد الخطأ')).id}:main`, 'والمحاولة بعده تضيفه من جديد، لا شخصاً محذوفاً');
+    await cards(page, 'link', 'ok'); await pressOk(page); check(await modalOpen(page) === 0 && (await live()).length === 1 && await toasts.count() === 1 && !(await toastsOf(page)).includes('ولم يُنشأ') && (await text(toasts)).includes('الرابط جاهز'), 'نجحت الإعادة: رسالة واحدة، للنجاح', await toastsOf(page));
+    await undo(page); check(!(await live()).length && !(await had('زياد الخطأ')) && await peopleOf(page, 'w4') === '', 'و«تراجع» فيها يعيد المحاولتين معاً');
+    /* تغيير الشخص بعد التراجع */
+    await cards(page, 'link', 'fail'); await start('زياد الخطأ'); await mark('مبادرة بلا مسؤول'); await pressOk(page); await kept.locator('button').click(); await page.waitForTimeout(700);
+    await page.locator('[data-plk] [data-k="again"]').click(); await q.fill('ماجد'); await page.locator('[data-plk-found] [data-k="pick"]').first().click(); await mark('مبادرة بلا مسؤول'); await cards(page, 'link', 'ok'); await pressOk(page);
+    check(!(await toastsOf(page)).includes('يزيل') && (await live())[0].person_id === 'p3', 'اختار غيره: الرسالة لا تعد بإزالة أحد', await toastsOf(page)); await undo(page); check(!!(await had('ماجد التجربة')) && !(await live()).length, 'و«تراجع» لا يمس من كان في الموارد');
+    /* الإغلاق بعد حفظ جزئي، ثم إكماله من نافذة جديدة */
+    await cards(page, 'link', 'fail'); await start('ضيف الإغلاق'); await mark('مبادرة بلا مسؤول'); await pressOk(page); await page.locator('#modal-cancel').click(); if (await modalOpen(page)) await page.locator('#modal-cancel').click(); await page.waitForTimeout(400);
+    check(await toasts.count() === 1 && (await text(toasts)).includes('أُضيف ضيف الإغلاق إلى الموارد، وحُفظت بطاقاته، ولم يُنشأ الرابط'), 'الإغلاق يسلّم ما حُفظ إلى رسالة واحدة باقية', await toastsOf(page));
+    await cards(page, 'link', 'ok'); await start('ضيف الإغلاق', false); await pressOk(page); check(await toasts.count() === 1 && !(await toastsOf(page)).includes('ولم يُنشأ') && (await text(toasts)).includes('ويزيل ضيف الإغلاق'), 'ومن أكمله: تُغلق القديمة ويبقى «تراجع» واحد صحيح', await toastsOf(page));
+    await undo(page); check(!(await had('ضيف الإغلاق')) && await peopleOf(page, 'w4') === '' && !(await live()).length, 'يعيد كل ما تم'); 
+    await cards(page, 'link', 'fail'); await start('ضيف الإغلاق'); await mark('مبادرة بلا مسؤول'); await pressOk(page); await page.locator('#modal-cancel').click(); if (await modalOpen(page)) await page.locator('#modal-cancel').click(); await page.waitForTimeout(400); await undo(page);
+    check(!(await had('ضيف الإغلاق')) && await peopleOf(page, 'w4') === '', 'و«تراجع» من رسالة الإغلاق', `${await toastsOf(page)} · ${await peopleOf(page, 'w4')} · ${J(await had('ضيف الإغلاق'))}`); await ctx.close();
+  }
+};
+/* اسم مكتوب لم يُختر · رد ضاع والبوابة وصلت · «أعد المحاولة» في «القيادة» */
+steps.t = async () => {
+  { const { page, ctx } = await open({ w: 390, touch: true }), typed = async (name, t) => { const b = page.locator(`.modal [data-picker="${name}"]`); if (await b.locator('[data-k="again"]').count()) await b.locator('[data-k="again"]').click(); await b.locator('input[type="text"]').fill(t); };
+    await card(page, 'w3').locator('[data-a="people"]').click(); await typed('main', 'نورة الاختبار'); await pressOk(page, 500);
+    check(await modalOpen(page) === 1 && await peopleOf(page, 'w3') === 'p2:main' && (await toastsOf(page)).includes('اختر الاسم من النتائج') && await page.evaluate(() => document.activeElement?.id) === 'plk-q-main', 'اسم مكتوب بلا اختيار: لا يُحفظ «بلا أساس»', await peopleOf(page, 'w3'));
+    await page.locator('.modal [data-k="pick"][data-id="p4"]').click(); await pressOk(page); check(await peopleOf(page, 'w3') === 'p4:main', 'ثم يختاره');
+    await card(page, 'w1').locator('[data-a="people"]').click(); await typed('add', 'نورة'); await pressOk(page, 500); check(await modalOpen(page) === 1, 'ولو لم يتغير غيره: لا «لا تغييرات»');
+    await page.locator('.modal [data-checks="keep"] input[value="p2"]').uncheck(); await pressOk(page, 500); check(await modalOpen(page) === 1 && await peopleOf(page, 'w1') === 'p1:main p2:contributor', 'ومعه تغيير آخر: لا يُحفظ أحدهما ويضيع الآخر');
+    await typed('add', ''); await pressOk(page); check(await peopleOf(page, 'w1') === 'p1:main', 'مسح ما كتبه: يُحفظ الباقي'); await ctx.close(); }
+};
+steps.u = async () => {
+  { const { page, ctx } = await open(), f = page.locator('[data-form="w3"]'); await card(page, 'w3').locator('[data-a="form"]').click(); await f.locator('[data-d="done"]').fill('أنهينا'); await f.locator('[data-d="gate"]').check();
+    await page.evaluate(() => { const a = window.__manzuma.store.adapter, was = a.cardCall; let n = 0; a.cardCall = async function (fn, x) { const r = await was.call(a, fn, x); if (fn === 'office_send' && !n++) throw new Error('انقطع'); return r; }; });
+    await f.locator('[type=submit]').click(); await page.waitForTimeout(700); await page.evaluate(() => window.__manzuma.store.reload()); await page.waitForTimeout(600);
+    check(await f.locator('[data-d="gate"]').isChecked() && await f.locator('[data-gate-note]').count() === 0, 'ضاع الرد ووصل البلاغ: علامتك باقية'); await f.locator('[type=submit]').click(); await page.waitForTimeout(900);
+    check((await LS(page)).card_updates.filter(u => u.item_id === 'w3').length === 1 && await f.count() === 0, 'والإعادة لا تسجّل التحديث مرتين', J((await LS(page)).card_updates.filter(u => u.item_id === 'w3').map(u => u.send_key))); await ctx.close(); }
+};
+steps.v = async () => {
+  for (const [w, touch] of [[1280, false], [390, true]]) { const { page, ctx } = await open({ mode: 'lead', w, touch }); await cards(page, 'links_state', 'fail'); await go(page, '#councils'); await go(page, PV); await page.waitForTimeout(400); const b = page.locator('[data-links-off] button');
+    check(await b.isVisible(), `«القيادة» ${w}: «أعد المحاولة» ظاهرة`); if (await b.isVisible()) { await cards(page, 'links_state', 'ok'); await b.click(); await page.waitForTimeout(500); check(await page.locator('[data-links-off]').count() === 0, 'وتعيد القراءة'); } await ctx.close(); }
 };
 steps.r = async () => {
   const { page, ctx } = await open(), f = page.locator('[data-form="w3"]'), start = () => card(page, 'w3').locator('[data-a="form"]').click();

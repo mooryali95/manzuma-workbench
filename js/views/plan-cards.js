@@ -124,15 +124,16 @@ function formHtml(c, ctx) {
   const area = (k, label, v, hint = '') => `<div class="plc-f"><label for="${id(k)}">${label}</label><textarea id="${id(k)}" rows="2" maxlength="${LIMITS.text}" data-d="${k}" data-c="${attr(c.id)}">${esc(v)}</textarea>${hint ? `<small>${hint}</small>` : ''}${err(k)}</div>`;
   /* العلامة على البوابة التي وُضعت عليها، ولو تغيّرت بوابة البطاقة. وإن أُبلغ بها أو أُغلقت بعد ذلك أُزيلت وقيل */
   const marked = d.gate && c.gates.find(x => x.id === d.gate.id);
-  if (d.gate && (!marked || marked.reported_on || marked.status === 'completed')) { form.note = `وصل إغلاق «${marked?.name || 'البوابة'}» من قبل، فأُزيلت علامتك هنا.`; d.gate = null; }
-  const g = d.gate ? marked : c.now.gate, radio = (v, t) => `<label class="plc-check"><input type="radio" name="${id('block')}" value="${v}" data-d="block" data-c="${attr(c.id)}"${d.block === v ? ' checked' : ''}> ${t}</label>`;
+  const sent = d.gate && form.last?.body?.cards?.[0]?.gate?.id === d.gate.id;   /* أُرسلت ولم يصل الرد: قد يكون البلاغ بلاغك. تبقى، فتُعاد المحاولة بمفتاحها ولا يتكرر التحديث */
+  if (d.gate && !sent && (!marked || marked.reported_on || marked.status === 'completed')) { form.note = `وصل إغلاق «${marked?.name || 'البوابة'}» من قبل، فأُزيلت علامتك هنا.`; d.gate = null; }
+  const g = d.gate ? marked || d.gate : c.now.gate, radio = (v, t) => `<label class="plc-check"><input type="radio" name="${id('block')}" value="${v}" data-d="block" data-c="${attr(c.id)}"${d.block === v ? ' checked' : ''}> ${t}</label>`;
   return `<form class="plc-form" data-form="${attr(c.id)}"${form.sending ? ' inert aria-busy="true"' : ''} aria-label="${attr(`تحديث ${c.name}`)}">
     ${area('done', 'تم', d.done)}${area('next', 'القادم', d.next ?? d.plan, d.plan && d.next == null ? 'مأخوذ من الخطة. عدّله إن اختلف.' : '')}
     <fieldset class="plc-fs"><legend>العائق</legend>${radio('no', 'لا عائق')}${radio('yes', 'يوجد عائق')}
       ${d.block === 'yes' ? `${area('blocker', 'ما العائق؟', d.blocker)}<div class="plc-f"><label for="${id('with')}">عند من؟</label><select id="${id('with')}" data-d="with" data-c="${attr(c.id)}"><option value="">غير محدد</option>${Object.entries(BLOCKER_WITH).map(([k, t]) => `<option value="${k}"${d.with === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}</fieldset>
     ${c.reqs.map(r => reqForm(c, r, form, ctx)).join('')}
     ${form.note ? `<p class="plc-err" role="alert" data-gate-note>${esc(form.note)}</p>` : ''}
-    ${g && !g.reported_on ? `<fieldset class="plc-fs"><legend>البوابة</legend><label class="plc-check"><input type="checkbox" data-d="gate" data-c="${attr(c.id)}"${d.gate ? ' checked' : ''}> أُغلقت «${esc(g.name)}»</label>
+    ${g && (d.gate || !g.reported_on) ? `<fieldset class="plc-fs"><legend>البوابة</legend><label class="plc-check"><input type="checkbox" data-d="gate" data-c="${attr(c.id)}"${d.gate ? ' checked' : ''}> أُغلقت «${esc(g.name)}»</label>
       ${d.gate ? `<div class="plc-f"><label for="${id('gate_on')}">تاريخ الإغلاق</label><input type="date" id="${id('gate_on')}" max="${ctx.today}" data-d="gate_on" data-c="${attr(c.id)}" value="${attr(d.gate.on)}">${err('gate_on')}</div>${area('evidence', 'الدليل (اختياري)', d.gate.evidence)}<small>تظهر «بانتظار التأكيد» حتى تؤكدها.</small>` : ''}</fieldset>` : ''}
     ${err('entries')}
     <div class="plc-acts"><button type="submit" class="btn primary" data-mut>احفظ التحديث</button>${btn('form-close', 'إلغاء', { data: { c: c.id } })}</div>
@@ -202,7 +203,7 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
   body.innerHTML = `<datalist id="plc-titles">${['رئيس', 'نائب', 'أمين', 'عضو'].map(t => `<option value="${t}">`).join('')}</datalist><div class="plc" data-plc${lead ? ' data-lead' : ''}><div class="plc-main">
       ${lead && full.projects ? editInOpsHtml(m.cards.some(c => can(c.item))) : ''}
       ${m.cards.length ? sumHtml(m) : ''}
-      ${links.off && (owner || m.cards.some(c => can(c.item))) ? `<div class="plc-acts" data-links-off role="status"><span>${LINKS_OFF}.</span>${btn('links-retry', 'أعد المحاولة')}</div>` : ''}
+      ${links.off && (owner || m.cards.some(c => can(c.item))) ? `<div class="plc-acts" data-links-off role="status"><span>${LINKS_OFF}.</span>${btn('links-retry', 'أعد المحاولة', { mut: false })}</div>` : ''}
       ${owner && act && m.total ? `<div class="plc-acts" data-link-any>${btn('link-any', '＋ رابط لشخص')}</div>` : ''}
       ${m.outside ? `<p class="plc-soft" data-plc-outside>${count(m.outside, 'بطاقة واحدة', 'بطاقتان', 'بطاقات', 'بطاقة')} خارج هذا النطاق</p>` : ''}
       ${m.blocks.map(b => blockHtml(b, ctx)).join('')}

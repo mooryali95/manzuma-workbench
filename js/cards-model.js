@@ -35,7 +35,7 @@ const updatesOf = (full, itemId) => (full?.card_updates || []).filter(u => same(
 
 /* ─── المقاعد ─── */
 /* السطر المؤكد يتبع مقعده: إن فُرّغ أو شغله غيره اختفى (إلا أن يكون مورده دُمج في غيره) */
-const seatOfEntry = (full, e) => {
+export const seatOfEntry = (full, e) => {
   const s = (full.council_seats || []).find(x => same(x.id, e.seat_id) && !x.deleted_at && x.status !== 'vacant');
   if (!s) return null;
   if (same(s.individual_id, e.individual_id)) return s;

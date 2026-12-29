@@ -7,7 +7,7 @@ import { addDays, riyadhToday } from './dates.js';
 import { resolveHome } from './hierarchy-model.js';
 import { reflectSeatCompletion, seatCount } from './seats-model.js';
 import { cleanText, sameName, textError } from './card-rules.js';
-import { cardItem, dayWhere } from './cards-model.js';
+import { cardItem, seatOfEntry, dayWhere } from './cards-model.js';
 import { addPersonIn } from './data/local-sharing.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -31,11 +31,11 @@ export function visibleCards(s, c) {
 }
 const text = (v, max, label) => { const e = textError(v, label, max); if (e) deny(e); return cleanText(v) || null; };
 
-/* مرآة wb_card_req_lock: مجلس القائمة يثبت ما دام فيه مقعد أكده هذا المطلوب، ومن لا يراه لا يستبدله */
+/* مرآة wb_card_req_lock: مجلس القائمة يثبت ما دام فيه مقعد حي أكده هذا المطلوب، ومن لا يراه لا يستبدله */
 export function reqLock(s, before, patch, c) {
   if (!('council_id' in patch) || same(patch.council_id, before.council_id) || !(s.councils || []).some(x => same(x.id, before.council_id) && !x.deleted_at)) return;
   if (!c.owner && !c.see(before.council_id)) deny('المجلس الحالي لهذه القائمة خارج صلاحيتك، فلا تغيّره', '42501');
-  if ((s.card_entries || []).some(e => same(e.req_id, before.id) && e.state === 'confirmed' && (s.council_seats || []).some(x => same(x.id, e.seat_id) && same(x.council_id, before.council_id)))) deny('أُكد أعضاء في هذا المجلس، فلا يتغير من هنا');
+  if ((s.card_entries || []).some(e => same(e.req_id, before.id) && e.state === 'confirmed' && same(seatOfEntry(s, e)?.council_id, before.council_id))) deny('أُكد أعضاء في هذا المجلس، فلا يتغير من هنا');
 }
 /* مرآة wb_card_ties: جوابان بلا أسماء، ولو كانت البطاقة أو الرابط خارج ما يراه السائل */
 const ties = (s, id) => ({ cards: (s.card_people || []).some(p => same(p.individual_id, id) && !p.deleted_at && cardItem(s, p.item_id)),

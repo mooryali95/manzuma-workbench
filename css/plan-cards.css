@@ -101,6 +101,9 @@
 .plk [data-k="new"]{ justify-self:start; }
 .plk .btn b, .plk .btn, .plk-who{ overflow-wrap:anywhere; min-width:0; }
 .plk-who{ margin:0; }
+.plk-kept{ display:grid; gap:var(--s-2); justify-items:start; font-size:14px; }
+.plk-kept:empty{ display:none; }
+.plk-kept p{ margin:0; overflow-wrap:anywhere; }
 .plk-cards{ border:1px solid var(--line); border-radius:var(--r-md); margin:0; padding:0 var(--s-3); min-width:0; max-height:min(40vh, 340px); overflow:auto; }
 .plk-cards legend{ font-weight:700; padding:0 4px; }
 .plk-card{ display:flex; flex-wrap:wrap; align-items:center; gap:4px var(--s-2); padding:4px 0; border-bottom:1px solid var(--line); }

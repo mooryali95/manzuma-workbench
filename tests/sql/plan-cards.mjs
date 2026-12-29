@@ -313,6 +313,14 @@ for (const t of cases.refused) await no(db.query(`select wb_card_text($1,300,'x'
   await as(1, `select wb_merge_councils('m1','m2')`); await to(1, 'rm1', 'm2'); assert.equal(await at('rm1'), 'm2'); await to(1, 'rm1', 'm1'); assert.equal(await at('rm1'), 'm1', 'والتراجع يمر');
   await no(to(2, 'rb', 'a'), /42501.*خارج صلاحيتك/); assert.equal(await at('rb'), 'b'); await to(1, 'rb', 'a'); assert.equal(await at('rb'), 'a'); ok('مجلس القائمة: المدموج يُستبدل ولو أُكد فيه، والقائم يثبت، والمخفي لا يُستبدل');
 
+  /* مقعد أُكد منها ثم فُرّغ أو أُعطي لغيره لا يقفلها، والقائم يقفلها */
+  await db.exec(`insert into wb_councils(id,name_ar,org_id) values('n1','مجلس يؤرشف','oa'),('n2','مجلس بديل','oa'); insert into wb_card_reqs(id,item_id,kind,title,council_id) values('rv','k2','members','قائمة فُرّغت','n1');
+    insert into wb_card_entries(id,req_id,item_id,channel,state,name) values('${U(902)}','rv','k2','office','proposed','عضو مفرَّغ');`);
+  await as(1, `select wb_card_members('rv',$1)`, [JSON.stringify([{ entry: U(902), name: 'عضو مفرَّغ', title: null }])]);
+  const held = await val(`select individual_id from wb_council_seats where council_id='n1' and individual_id is not null and deleted_at is null`); assert.ok(held); await no(to(1, 'rv', 'n2'), /أُكد أعضاء/);
+  await db.exec(`update wb_council_seats set status='vacant', individual_id=null where council_id='n1'; update wb_councils set status='archived' where id='n1'`); await to(1, 'rv', 'n2'); assert.equal(await at('rv'), 'n2'); await to(1, 'rv', 'n1');
+  await db.exec(`update wb_council_seats set status='proposed', individual_id='tie2' where council_id='n1' and seat_no=1`); await to(1, 'rv', 'n2'); await to(1, 'rv', 'n1'); await db.query(`update wb_council_seats set individual_id=$1 where council_id='n1' and seat_no=1`, [held]); await no(to(1, 'rv', 'n2'), /أُكد أعضاء/); ok('مجلس القائمة: مقعد فُرّغ أو أُعطي لغيره لا يقفله');
+
   /* اللقطة: البلاغ في موعده ليس تأخراً */
   await db.exec(`insert into wb_items(id,name,entity_type,parent_id) values('ks','عمل اللقطة','مشروع','ca'); insert into wb_project_phases(id,item_id,name_ar,start_date,end_date,status,reported_on) values
     ('s1','ks','في موعدها',current_date-9,current_date-2,'in_progress',current_date-3),('s2','ks','بعد موعدها',current_date-9,current_date-4,'in_progress',current_date-3),('s3','ks','بلا بلاغ',current_date-9,current_date-2,'in_progress',null)`);

@@ -205,7 +205,7 @@ CREATE TRIGGER trg_wb_phases_done_on BEFORE UPDATE OF status ON public.wb_projec
   FOR EACH ROW EXECUTE FUNCTION public.wb_phase_done_on();
 
 -- المطلوب بعد أن سُجّل فيه: لا ينتقل إلى بطاقة أخرى ولا يتغير نوعه
--- ومجلسه يثبت ما دام فيه مقعد حي أكده هذا المطلوب؛ فإن حُذف المجلس أو دُمج في غيره اختير غيره (و«تراجع» يمر)
+-- ومجلسه يثبت ما دام فيه مقعد حي أكده هذا المطلوب (لم يُفرّغ ولم يُعطَ لغيره، كما في seatOfEntry)؛ فإن حُذف المجلس أو دُمج في غيره اختير غيره (و«تراجع» يمر)
 -- ومن لا يرى المجلس الحالي لا يستبدله: قد يكون مجلساً قائماً خارج صلاحيته
 CREATE OR REPLACE FUNCTION public.wb_card_req_lock()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -215,7 +215,8 @@ BEGIN
   IF NEW.council_id IS DISTINCT FROM OLD.council_id AND EXISTS (SELECT 1 FROM wb_councils WHERE id = OLD.council_id AND deleted_at IS NULL) THEN
     IF auth.uid() IS NOT NULL AND NOT coalesce(wb_can_see_council(OLD.council_id), false) THEN
       RAISE EXCEPTION 'المجلس الحالي لهذه القائمة خارج صلاحيتك، فلا تغيّره' USING ERRCODE = '42501'; END IF;
-    IF EXISTS (SELECT 1 FROM wb_card_entries e JOIN wb_council_seats s ON s.id = e.seat_id WHERE e.req_id = OLD.id AND e.state = 'confirmed' AND s.council_id = OLD.council_id) THEN
+    IF EXISTS (SELECT 1 FROM wb_card_entries e JOIN wb_council_seats s ON s.id = e.seat_id WHERE e.req_id = OLD.id AND e.state = 'confirmed' AND s.council_id = OLD.council_id
+               AND s.deleted_at IS NULL AND s.status <> 'vacant' AND (s.individual_id = e.individual_id OR NOT EXISTS (SELECT 1 FROM wb_individuals i WHERE i.id = e.individual_id AND i.deleted_at IS NULL))) THEN
       RAISE EXCEPTION 'أُكد أعضاء في هذا المجلس، فلا يتغير من هنا'; END IF;
   END IF;
   NEW.updated_at := now();
