@@ -82,6 +82,10 @@
     "v6_110_org_tasks.sql": "71e97a6419b230421dd080d8251f5e8f0af2e1f9f78ac6ec9ddd0c8e92501b45",
     "v6_111_graduation.sql": "4635d9dfbce6de1f69aa8ee7b3f628fec3d18fbdd97edc58642c20e04bb8807c",
     "v6_112_work_close.sql": "ef4dd67eeaed4d31c6a17c948b6d445eb349e8b49e38e4be14a699a4e87db6dd",
-    "v6_113_work_tags.sql": "322698ed71fa4afce576d32033094745055f0b1934da21a69b0ae32f59bdc22c"
+    "v6_113_work_tags.sql": "322698ed71fa4afce576d32033094745055f0b1934da21a69b0ae32f59bdc22c",
+    "v6_114_activity_log.sql": "c7cfb487f932e262332a6d90a2720377d8ebb4b57493b9ee71a35f6e2e4c987b",
+    "v6_115_people_sharing.sql": "1f30cff9a2f0c0413d0a4ef66d2595da5f555f48136ec99f7c98a567a4c35836",
+    "v6_116_person_names.sql": "da77ddd2c2dc79325e3550640ae24dc85233584f1b3a00d07561894cecf8ff22",
+    "v6_117_mi_workshops_owner.sql": "f7738b3fbcf92b2ab93bd37e43e3eeffadada70e099385c415a99347a2738edd"
   }
 }
