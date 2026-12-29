@@ -14,6 +14,12 @@ import { count } from './ar.js';
 
 const S = (v) => (v == null ? '' : String(v));
 
+/* اسم الكيان يُذكر حين لا يحمله اسم المجلس («المجلس التنفيذي» في كيانين) */
+export function orgBeside(full = {}, c = {}) {
+  const o = (full.orgs || []).find(x => S(x.id) === S(c?.org_id)), n = S(o?.name_ar || o?.name);
+  return n && !S(c?.name_ar || c?.name).includes(n) ? n : '';
+}
+
 /**
  * plansWaiting(full, { level, access, year, only }) → { year, councils: [{ id, name, orgId, items, plan }], n, items, phases, milestones, blocked, empty }
  *  only: مجالس وسم السياق (اختياري). blocked: أعمال مقترحة لا تدخل الاعتماد بعد.
@@ -39,9 +45,7 @@ export function plansWaiting(full = {}, { level, access = null, year = null, onl
     for (const k of Object.keys(sum)) sum[k] += plan.counts[k];
   }
   const orgAt = new Map((full.orgs || []).map(o => [S(o.id), o.sort_order ?? 0]));
-  /* اسم الكيان يُذكر حين لا يحمله اسم المجلس («المجلس التنفيذي» في كيانين) */
-  const orgName = new Map((full.orgs || []).map(o => [S(o.id), S(o.name_ar || o.name)]));
-  for (const r of rows) { const n = orgName.get(r.orgId) || ''; r.org = n && !r.name.includes(n) ? n : ''; }
+  for (const r of rows) r.org = orgBeside(full, councils.get(r.id));
   rows.sort((a, b) => (orgAt.get(a.orgId) ?? 1e9) - (orgAt.get(b.orgId) ?? 1e9)
     || (councils.get(a.id).sort_order ?? 0) - (councils.get(b.id).sort_order ?? 0) || a.name.localeCompare(b.name, 'ar'));
   return { year, councils: rows, n: rows.length, counts: sum, blocked, empty: !rows.length };
@@ -54,6 +58,8 @@ export function waitingText(c = {}) {
 }
 /* بعد حرف الجر: «في مجلسين» */
 export const inCouncils = (n) => (n === 2 ? 'مجلسين' : count(n, 'council'));
+/* مجالس تنتظر ولا يعرضها وسم المجلس في شريط السياق */
+export const hiddenText = (n) => `${n === 1 ? 'مجلس ينتظر' : n === 2 ? 'مجلسان ينتظران' : `${count(n, 'council')} ${n <= 10 ? 'تنتظر' : 'ينتظر'}`} الاعتماد خارج وسم المجلس المختار.`;
 /* الجملة الواحدة لما لا يدخل الاعتماد؛ '' إن لم يكن منه شيء */
 export function blockedText(n) {
   if (!n) return '';

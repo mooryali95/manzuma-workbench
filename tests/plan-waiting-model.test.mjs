@@ -1,7 +1,7 @@
 /* tests/plan-waiting-model.test.mjs (S4): المجالس المنتظرة لاعتماد الخطة، من مصدر واحد مع زر الاعتماد */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plansWaiting, waitingText, waitingHref, blockedText, inCouncils } from '../js/plan-waiting-model.js';
+import { plansWaiting, waitingText, waitingHref, blockedText, hiddenText, inCouncils, orgBeside } from '../js/plan-waiting-model.js';
 import { buildCockpit } from '../js/cockpit-model.js';
 import { setWriteGate, writeOpen } from '../js/write-gate.js';
 
@@ -64,6 +64,10 @@ test('الرابط والصياغة', () => {
   assert.equal(waitingHref(2027, { orgId: 'o1', brandId: 'b1' }, 'c_a'), '#roadmap?view=board&year=2027&f_o=o1&f_b=b1&f_c=c_a&ap=1');
   assert.equal(waitingHref(2027), '#roadmap?view=board&year=2027&f_o=&ap=1');
   assert.equal(inCouncils(2), 'مجلسين'); assert.equal(inCouncils(3), '3 مجالس');
+  assert.deepEqual([1, 2, 3, 11].map(n => hiddenText(n).split(' الاعتماد')[0]), ['مجلس ينتظر', 'مجلسان ينتظران', '3 مجالس تنتظر', '11 مجلساً ينتظر']);
+  const full = { orgs: [{ id: 'o', name_ar: 'منظومة' }] };
+  assert.equal(orgBeside(full, { org_id: 'o', name_ar: 'المجلس التنفيذي' }), 'منظومة');
+  assert.equal(orgBeside(full, { org_id: 'o', name_ar: 'المجلس التنفيذي لمنظومة' }), ''); assert.equal(orgBeside(full, { name_ar: 'مجلس' }), '');
 });
 test('writeOpen يسأل البوابة بلا تنبيه', () => {
   let told = 0;

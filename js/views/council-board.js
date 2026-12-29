@@ -23,14 +23,14 @@ import { PHASE_STATUSES } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday, dualDate, hijri, MONTHS } from '../dates.js';
 import { count, beside } from '../ar.js';
-import { activeFilter } from '../context-model.js';
+import { activeFilter, withCtx } from '../context-model.js';
 import { boardCsv, boardCsvName, scopeStamp, printScale } from '../board-export-model.js';
 import { APP } from '../../config.js';
 import { isDone, outsidePeriod } from '../health-model.js';
 import { basisNote } from '../kpi-model.js';
 import { basisChip } from '../components/kpi-glossary.js';
 import { hubTabsHtml, editInOpsHtml } from '../components/hub-tabs.js';
-import { plansWaiting, waitingText, waitingHref, blockedText, inCouncils } from '../plan-waiting-model.js';   /* S4 */
+import { plansWaiting, waitingText, waitingHref, blockedText, hiddenText, inCouncils, orgBeside } from '../plan-waiting-model.js';   /* S4 */
 import { resolveLevel } from '../level-model.js';
 import { writeOpen } from '../write-gate.js';
 import { viewAccess } from '../components/cockpit.js';
@@ -85,8 +85,14 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   /* الاختيار: مجلس صريح، أو محفظة واحدة (مجلسها هو store.councilId، والاعتماد يبقى لما تُظهره اللوحة) */
   const picked = f.c.length === 1 && !f._cFromO ? String(f.c[0])
     : f.pf.length === 1 && store.councils.some(c => String(c.id) === String(store.councilId)) ? String(store.councilId) : '';
-  const others = (wait?.councils || []).filter(c => c.id !== (picked || String(store.councilId)));
-  const canApprove = !!wait && !proposedCount.empty && (picked || !others.length);
+  const here = String(store.councilId);
+  const others = (wait?.councils || []).filter(c => c.id !== (picked || here));
+  /* الزر يعتمد خطة store.councilId: فلا يظهر إلا وهو المجلس المختار، أو المنتظر الوحيد المعروض */
+  const canApprove = !!wait && !proposedCount.empty && (picked ? picked === here : !others.length && wait.councils.some(c => c.id === here));
+  /* ما يخفيه وسم المجلس من المنتظر: يُقال بعدده ورابط القائمة كاملة (بلا الوسم وحده) */
+  const cx = activeFilter()?.ctx;
+  const hidden = wait && cx?.tags?.c?.length ? plansWaiting(store.full, { level, access: viewAccess(store), year: s.year }).councils
+    .filter(c => c.id !== picked && !wait.councils.some(x => x.id === c.id)).length : 0;
 
   const idNames = (ids, rows, key = 'name_ar') => ids.map(id => { const x = (rows || []).find(r => String(r.id) === String(id)); return x?.[key] || x?.name || x?.name_ar || id; });
   const stampOf = (on = '') => scopeStamp({ year: s.year, zoom: s.zoom, q: s.q, lanes: s.lanes, kinds: s.kinds, states: s.states, health: s.health, search: s.bq,
@@ -165,12 +171,13 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   const waitingHtml = () => {
     const note = blockedText(wait.blocked);
     const list = !picked && others.length ? wait.councils : [];
-    if (!list.length && !(picked && others.length) && !note) return '';
+    if (!list.length && !(picked && others.length) && !hidden && !note) return '';
     return `<section class="card cb-wait" data-cb-wait aria-label="خطط بانتظار الاعتماد">
       ${list.length ? `<h3>خطة ${s.year} بانتظار الاعتماد في ${inCouncils(list.length)}</h3>
         <p class="muted">يُعتمد كل مجلس وحده. اختر مجلساً لتراجع خطته وتعتمدها.</p>
         <ul>${list.map(c => `<li><a href="${attr(waitingHref(s.year, level, c.id))}" data-cb-wait-c="${attr(c.id)}"><b>${esc(nm(c.name))}${c.org ? ` <small>${esc(c.org)}</small>` : ''}</b><span class="tnum">${esc(waitingText(c.plan.counts))}</span><i aria-hidden="true">←</i></a></li>`).join('')}</ul>` : ''}
       ${picked && others.length ? `<p><a href="${attr(waitingHref(s.year, level))}" data-cb-wait-more>${others.length === 1 ? 'مجلس آخر ينتظر' : others.length === 2 ? 'مجلسان آخران ينتظران' : `${count(others.length, 'council')} أخرى تنتظر`} اعتماد الخطة ←</a></p>` : ''}
+      ${hidden ? `<p data-cb-wait-hidden>${esc(hiddenText(hidden))} <a href="${attr(withCtx(waitingHref(s.year, level), { ...cx, tags: { ...cx.tags, c: [] } }))}">اعرض القائمة كاملة ←</a></p>` : ''}
       ${note ? `<p class="muted" data-cb-wait-blocked>${esc(note)}</p>` : ''}
     </section>`;
   };
@@ -412,8 +419,11 @@ async function approvePlan(root, store, router, params, ids, year, full) {
     import('../components/impact-dialog.js'), import('../components/toast.js'), import('../components/undo.js')]);
   const lanes = LANES.filter(l => !approvalPlan(full, { lane: l.key, itemIds: ids, year }).empty);
   const all = approvalPlan(full, { itemIds: ids, year });
+  /* المجلس الذي تُعتمد خطته يُسمّى في النموذج والمعاينة */
+  const cn = (full.councils || []).find(c => String(c.id) === String(store.councilId)), org = orgBeside(full, cn);
+  const who = nm(cn?.name_ar || cn?.name || '') + (org ? ` — ${org}` : '');
   openForm({ title: `اعتماد خطة ${year}`, confirmLabel: 'معاينة الأثر…',
-    intro: `<p class="muted">«مقترح» يصير «معتمداً»، ثم تُلتقط لقطة للمجلس وتُعتمد خط أساس يُقاس عليه انزياح المعالم. ${esc(approvalSummary(all))}</p>`,
+    intro: `<p><b data-cb-who>${esc(who)}</b></p><p class="muted">«مقترح» يصير «معتمداً»، ثم تُلتقط لقطة للمجلس وتُعتمد خط أساس يُقاس عليه انزياح المعالم. ${esc(approvalSummary(all))}</p>`,
     fields: [
       { name: 'scope', label: 'النطاق', type: 'select', value: APPROVE_SCOPE_ALL,
         options: [{ value: APPROVE_SCOPE_ALL, label: 'الخطة كاملة' }, ...lanes.map(l => ({ value: l.key, label: l.name }))] },
@@ -424,7 +434,7 @@ async function approvePlan(root, store, router, params, ids, year, full) {
     if (reason.length < 3) { toast.toastError('اكتب سبب الاعتماد'); return; }
     const plan = approvalPlan(full, { lane, itemIds: ids, year });
     const laneLabel = lane === APPROVE_SCOPE_ALL ? null : LANES.find(l => l.key === lane)?.name;
-    const ok = await confirmDiff({ title: `أثر اعتماد ${laneLabel ? '«' + laneLabel + '»' : 'الخطة كاملة'}`, summary: approvalSummary(plan), confirmLabel: 'اعتمد',
+    const ok = await confirmDiff({ title: `أثر اعتماد ${laneLabel ? '«' + laneLabel + '»' : 'الخطة كاملة'}`, head: who, summary: approvalSummary(plan), confirmLabel: 'اعتمد',
       items: [...plan.items.map(r => ({ head: r.name || r.name_ar || r.id, plus: ['معتمد'], minus: ['مقترح'] })),
         ...plan.phases.slice(0, PREVIEW_MAX).map(p => ({ head: `${p.is_milestone ? '◆ ' : ''}${p.name_ar || p.name || p.id}`, plus: ['معتمد'], minus: ['مقترح'] })),
         ...(plan.phases.length > PREVIEW_MAX ? [{ head: moreText(plan.phases.slice(PREVIEW_MAX)) }] : [])],

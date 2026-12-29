@@ -66,9 +66,11 @@ const seen = (page, sel) => page.evaluate(q => {
 const card = '[data-td-plan-dec]';
 const openCard = async (page) => { await gotoHash(page, '#today?f_o='); await page.locator(card).click(); await page.waitForTimeout(700); };
 
+let formSays = '';
 async function preview(page, reason) {
   await page.locator('[data-cb-approve]').click();
   await page.waitForSelector('.modal[data-open="true"] [data-name="scope"]', { timeout: 3000 });
+  formSays = short(await page.locator('.modal[data-open="true"]').innerText(), 2000);
   await page.locator('.modal [data-name="reason"]').fill(reason);
   await page.locator('#modal-confirm').click();
   await page.waitForSelector('.modal[data-open="true"] [data-imp="diff"]', { timeout: 3000 });
@@ -100,6 +102,13 @@ async function run(page, md) {
   await gotoHash(page, '#roadmap?view=board&year=2027&f_o=&xc=c_b,c_d');
   const tagged = await page.locator('[data-cb-wait-c]').evaluateAll(a => a.map(x => x.dataset.cbWaitC));
   check(!tagged.includes('c_a') && !/في مجلسين/.test(await page.locator('#app-root').innerText()), 'بوسم مجلسين: القائمة لا تعدّ مجلساً خارج الوسم', JSON.stringify(tagged));
+  /* ووسم مجلس معتمد وحده: لا زر يعتمد خطة مجلس غيره، والمنتظر خارج الوسم يُقال ورابطه يعيد القائمة */
+  await gotoHash(page, '#roadmap?view=board&year=2027&f_o=&xc=c_d');
+  check(await page.locator('[data-cb-approve], .cb-hero [data-to-ops], [data-cb-wait-c]').count() === 0, 'بوسم مجلس لا ينتظر: لا زر اعتماد لمجلس آخر');
+  const hid = page.locator('[data-cb-wait-hidden]');
+  check(await hid.count() === 1 && /مجلسان ينتظران الاعتماد خارج وسم المجلس المختار/.test(await hid.innerText()), 'ويُقال إن مجلسين ينتظران خارج الوسم');
+  await hid.locator('a').click(); await page.waitForTimeout(700);
+  check(await page.locator('[data-cb-wait-c]').count() === 2 && !(await params(page)).xc && await page.locator('[data-cb-wait-hidden]').count() === 0, 'ورابطه يفتح القائمة كاملة بلا الوسم', JSON.stringify(await params(page)));
   await gotoHash(page, '#home?f_o=&per=');   /* يزيل الوسم */
   await gotoHash(page, '#roadmap?view=board&year=2027&f_o=&f_pf=pf_a');
   check(await page.locator('[data-cb-approve]').count() === 1 && await page.locator('[data-cb-wait-c]').count() === 0, 'فلتر محفظة واحدة وحده: زر الاعتماد ظاهر بلا قائمة');
@@ -111,6 +120,7 @@ async function run(page, md) {
   check(p.f_c === 'c_b' && p.year === '2027' && await seen(page, '[data-cb-approve]'), 'زر «✓ اعتماد الخطة…» ظاهر في مجلسه بالسنة نفسها', JSON.stringify(p));
   const pv = await approve(page, 'اعتمده المجلس');
   check(pv.includes('عمل التأسيس') && !pv.includes('عمل النمو'), 'المعاينة لهذا المجلس وحده', short(pv));
+  check(/المجلس التأسيسي/.test(formSays) && /الأهلية للأيتام/.test(formSays) && /المجلس التأسيسي/.test(pv) && /الأهلية للأيتام/.test(pv) && !/المجلس التنفيذي/.test(formSays + pv), 'النموذج والمعاينة يسمّيان المجلس وكيانه', formSays.slice(0, 160) + ' ‖ ' + short(pv));
   check(pv.includes('سيُعتمد عمل واحد ومرحلة واحدة.') && !/أيضاً/.test(pv), 'بعدد عربي سليم', short(pv));
   let s = await LS(page);
   check(rowOf(s, 'projects', 'w_b').plan_state === 'approved' && rowOf(s, 'project_phases', 'pb').plan_state === 'approved' && rowOf(s, 'projects', 'w_a').plan_state === 'proposed', 'اعتُمد هذا المجلس وحده');
@@ -130,7 +140,8 @@ async function run(page, md) {
   await openCard(page);
   p = await params(page);
   check(p.f_c === 'c_a' && p.year === '2027' && await seen(page, '[data-cb-approve]') && await page.locator('[data-cb-wait-c]').count() === 0, 'مجلس واحد ينتظر: لوحته مباشرة وفيها الزر', JSON.stringify(p));
-  await approve(page, 'اعتمده المجلس التنفيذي');
+  const pvA = await approve(page, 'اعتمده المجلس');
+  check(/المجلس التنفيذي/.test(formSays) && /المجلس التنفيذي/.test(pvA), 'وكذلك المجلس الأخير باسمه', short(pvA));
   s = await LS(page);
   check(['w_a', 'w_b'].every(id => rowOf(s, 'projects', id).plan_state === 'approved') && rowOf(s, 'project_phases', 'pa28').plan_state === 'proposed', 'كل المنتظر معتمد، ومرحلة 2028 باقية مقترحة');
   check((s.baselines_v2 || []).some(b => b.scope_id === 'c_a' && b.state === 'approved'), 'وخط أساس للمجلس التنفيذي');

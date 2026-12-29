@@ -241,7 +241,7 @@ async function execute(store, kind, objs, ims, { mode = 'all', target = null }) 
  *  items: [{ head, plus: [نص], minus: [نص] }] — كل النصوص تُهرَّب هنا.
  */
 /* R5: fields (اختياري) حقول تُطلب داخل المعاينة نفسها (مثل المُسنَد إليه)؛ عندها تعيد قيمها بدل true */
-export function confirmDiff({ title = 'أثر التغيير', summary = '', items = [], note = '', confirmLabel = 'طبّق', danger = false, fields = [] }) {
+export function confirmDiff({ title = 'أثر التغيير', head = '', summary = '', items = [], note = '', confirmLabel = 'طبّق', danger = false, fields = [] }) {
   const list = items.length ? `<ul class="imp-diff">${items.map(it => `<li><b>${esc(it.head)}</b>
       ${(it.plus || []).length ? `<span class="imp-plus">＋ ${it.plus.map(esc).join('، ')}</span>` : ''}
       ${(it.minus || []).length ? `<span class="imp-minus">－ ${it.minus.map(esc).join('، ')}</span>` : ''}</li>`).join('')}</ul>`
@@ -250,7 +250,7 @@ export function confirmDiff({ title = 'أثر التغيير', summary = '', ite
     let done = false;
     const fin = (v) => { if (!done) { done = true; resolve(v); } };
     openForm({ title, confirmLabel, danger,
-      intro: `<div class="imp-preview" data-imp="diff">${summary ? `<p class="imp-sum">${esc(summary)}</p>` : ''}${list}${note ? `<p class="imp-note muted">${esc(note)}</p>` : ''}</div>`,
+      intro: `<div class="imp-preview" data-imp="diff">${head ? `<p class="imp-sum"><b data-imp-head>${esc(head)}</b></p>` : ''}${summary ? `<p class="imp-sum">${esc(summary)}</p>` : ''}${list}${note ? `<p class="imp-note muted">${esc(note)}</p>` : ''}</div>`,
       fields, confirm: (d) => fin(fields.length ? (d || {}) : true), cancel: () => fin(false) });
   });
 }
