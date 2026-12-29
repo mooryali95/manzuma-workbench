@@ -1,0 +1,196 @@
+{
+ "ok": true,
+ "cards": [
+  {
+   "id": "k1",
+   "name": "براند أ",
+   "reqs": [
+    {
+     "id": "r1",
+     "gate": "g1",
+     "kind": "members",
+     "fixed": 0,
+     "title": "قائمة الأعضاء",
+     "filled": 3,
+     "needed": 3,
+     "entries": [
+      {
+       "id": "10000000-0000-4000-8000-000000000001",
+       "mine": true,
+       "name": "عضو أول",
+       "seat": "invited",
+       "stage": "agreed",
+       "state": "confirmed",
+       "title": "عضو"
+      },
+      {
+       "id": "10000000-0000-4000-8000-000000000002",
+       "mine": true,
+       "name": "سالم",
+       "seat": "proposed",
+       "stage": "named",
+       "state": "confirmed"
+      },
+      {
+       "id": "10000000-0000-4000-8000-000000000003",
+       "mine": true,
+       "name": "عضو ثالث",
+       "seat": "invited",
+       "stage": "approached",
+       "state": "confirmed"
+      },
+      {
+       "id": "10000000-0000-4000-8000-000000000004",
+       "mine": true,
+       "name": "رابع",
+       "stage": "named",
+       "state": "proposed"
+      }
+     ]
+    },
+    {
+     "id": "r2",
+     "gate": "g2",
+     "kind": "date",
+     "fixed": null,
+     "title": "موعد الانعقاد",
+     "filled": null,
+     "needed": null,
+     "entries": [
+      {
+       "id": "10000000-0000-4000-8000-000000000009",
+       "on": "2030-02-10",
+       "mine": true,
+       "state": "recorded"
+      }
+     ]
+    },
+    {
+     "id": "r3",
+     "gate": null,
+     "kind": "text",
+     "fixed": null,
+     "title": "وثيقة",
+     "filled": null,
+     "needed": null,
+     "entries": [
+      {
+       "id": "10000000-0000-4000-8000-000000000010",
+       "mine": true,
+       "text": "https://example.com/0512345678",
+       "state": "recorded"
+      }
+     ]
+    }
+   ],
+   "role": "main",
+   "type": "brand",
+   "gates": [
+    {
+     "id": "g1",
+     "end": "2026-12-31",
+     "name": "تجهيز",
+     "when": null,
+     "start": "2026-12-01",
+     "status": "not_started",
+     "done_on": null,
+     "reported_on": "2026-12-29"
+    },
+    {
+     "id": "g2",
+     "end": "2030-02-28",
+     "name": "تأسيسي",
+     "when": null,
+     "start": "2030-02-01",
+     "status": "not_started",
+     "done_on": null,
+     "reported_on": null
+    }
+   ],
+   "owner": null,
+   "carries": [],
+   "mine_at": "2026-12-29T19:30:08.331+00:00",
+   "updates": [
+    {
+     "at": "2026-12-29T19:30:08.316+00:00",
+     "by": "سالم",
+     "mine": true,
+     "recs": [
+      {
+       "n": 2,
+       "req": "r1",
+       "kind": "members",
+       "title": "قائمة الأعضاء"
+      }
+     ],
+     "channel": "link",
+     "nothing": false,
+     "no_blocker": false
+    },
+    {
+     "at": "2026-12-29T19:30:08.177+00:00",
+     "by": "سالم",
+     "done": "أُرسلت الدعوة",
+     "gate": "تجهيز",
+     "mine": true,
+     "next": "الانعقاد",
+     "recs": [
+      {
+       "on": "2030-02-10",
+       "req": "r2",
+       "kind": "date",
+       "title": "موعد الانعقاد"
+      },
+      {
+       "req": "r3",
+       "kind": "text",
+       "title": "وثيقة"
+      },
+      {
+       "n": 3,
+       "req": "r1",
+       "kind": "members",
+       "title": "قائمة الأعضاء"
+      }
+     ],
+     "with": "manager",
+     "blocker": "لا مالك",
+     "channel": "link",
+     "gate_on": "2026-12-29",
+     "nothing": false,
+     "evidence": "محضر",
+     "gate_state": "pending",
+     "no_blocker": false
+    }
+   ],
+   "portfolio": "محفظة أ"
+  },
+  {
+   "id": "k2",
+   "name": "خطة أ2",
+   "reqs": [
+    {
+     "id": "r4",
+     "gate": null,
+     "kind": "members",
+     "fixed": 0,
+     "title": "أعضاء بلا مجلس",
+     "filled": 0,
+     "needed": 6,
+     "entries": []
+    }
+   ],
+   "role": "main",
+   "type": "project",
+   "gates": [],
+   "owner": null,
+   "carries": [],
+   "mine_at": "2026-12-29T19:30:08.177+00:00",
+   "updates": [],
+   "portfolio": "محفظة أ"
+  }
+ ],
+ "today": "2026-12-29",
+ "until": "2027-01-28",
+ "person": "سالم"
+}
