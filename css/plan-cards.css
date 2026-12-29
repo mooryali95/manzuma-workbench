@@ -14,6 +14,7 @@
 
 .plc .btn, .plc-form .btn{ min-height:44px; font-size:14px; justify-content:center; white-space:normal; }
 .plc .btn.plc-link{ border-color:transparent; background:transparent; text-decoration:underline; text-underline-offset:4px; padding-inline:8px; }
+.plc-main > .btn{ justify-self:start; }
 .plc-soft{ color:var(--ink-3); font-size:13px; margin:0; }
 .plc-acts{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2); }
 .plc-chip{ display:inline-flex; align-items:center; border-radius:var(--r-pill); padding:2px 10px; font-size:12px; font-weight:700; background:var(--soft); color:var(--ink-2); }

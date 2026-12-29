@@ -109,7 +109,7 @@ function reqForm(c, r, form, ctx) {
   if (!list.length && !F.many) list.push({ id: form.ids[r.id] ||= crypto.randomUUID() });
   const row = (e) => `<div class="plc-fr">${e.state === 'returned' ? quote(e.reason) : ''}${F.f.map(f => fieldHtml(f, f[0] === 'ok' ? e.state === 'recorded' || e.ok : e[f[0]], { c: c.id, r: r.id, e: e.id, min: r.kind === 'dates' }, ctx.today)).join('')}${F.many ? btn('f-del', 'احذف السطر', { cls: 'plc-link', data: { c: c.id, r: r.id, e: e.id } }) : ''}</div>`;
   const close = Object.values(form.draft.entries).find(e => e.req === r.id && 'closed' in e);
-  return `<fieldset class="plc-fs"><legend>${esc(r.title)} <span class="plc-soft">${esc(kindOf(r.kind).fills)}</span></legend>${list.map(row).join('')}
+  return `<fieldset class="plc-fs"><legend>${esc(r.title)}</legend><small>${esc(kindOf(r.kind).fills)}</small>${list.map(row).join('')}
     ${F.many && rows.length < F.max ? btn('f-add', `＋ ${F.many}`, { data: { c: c.id, r: r.id } }) : ''}
     ${F.close && !r.needed ? `<label class="plc-check"><input type="checkbox" data-close="${attr(r.id)}" data-c="${attr(c.id)}"${(close ? close.closed : r.closed) ? ' checked' : ''}> اكتملت القائمة</label>` : ''}
     ${err ? `<p class="plc-err" role="alert">${esc(err)}</p>` : ''}</fieldset>`;
