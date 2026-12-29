@@ -27,3 +27,17 @@
   Cache-Control: no-cache
 /manifest.webmanifest
   Cache-Control: no-cache
+
+# v6.118: رابط صاحب البطاقة. الرمز بعد # لا يصل إلى الخادم؛ والصفحة لا تُحفظ ولا تُفهرس ولا يُذكر عنوانها لغيرها.
+# السطر «! …» يرفع قاعدة أعم (/* و/*.html) قبل وضع البديل، وإلا جُمعت القيمتان.
+/card
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
+/card.html
+  ! Referrer-Policy
+  ! Cache-Control
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
