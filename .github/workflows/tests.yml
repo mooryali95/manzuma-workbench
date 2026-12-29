@@ -202,6 +202,9 @@ jobs:
       - name: "فحص المعالم كبوابات واعتماد الخطة (S6)"
         if: matrix.group == 'planning'
         run: node tests/e2e/gates.e2e.mjs
+      - name: "فحص اعتماد الخطة من «اليوم» (S4)"
+        if: matrix.group == 'planning'
+        run: node tests/e2e/plan-approval.e2e.mjs
       - name: "فحص البداية الجديدة ومكتبة الأرشيف (H0)"
         if: matrix.group == 'planning'
         run: node tests/e2e/fresh-start.e2e.mjs

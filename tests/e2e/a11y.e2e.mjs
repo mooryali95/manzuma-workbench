@@ -6,6 +6,8 @@
  *  (b) 390px: لا تمرير أفقي (scrollWidth <= innerWidth) بعد زيارة العمل والمفهوم والمحفظة والإدارة واليوم.
  *  (c) P1b: التباين فوق التدرجات والطبقات الشفافة (axe يتركها «غير محسومة»): نص ≥ 4.5 (والكبير 3) على أسوأ محطة في التدرج،
  *      ولا رابط بأزرق المتصفح، ولا شريحة شفافة في أشرطة الصحة، وحلقة التركيز ≥ 3 على ما حولها.
+ *  (d) S4 جوال باللمس 390: لا هدف لمس دون 44×44 (إلا TAP_ALLOW بسبب كل بند)، ولا حقل نصه دون 16px (تكبير آيفون)،
+ *      وآخر أزرار الدرج فوق الشريط السفلي، والرسالة فوقه لا على الترويسة.
  *  قائمة الاستثناءات ALLOW أدناه صغيرة وموثّقة بسبب كل بند.
  *   node tests/e2e/a11y.e2e.mjs      (يحتاج playwright و axe-core؛ PW_CHROMIUM لمسار متصفح محلي)
  * مثل admin.e2e.mjs: خادم ثابت، و config.js يُقدَّم بالوضع المحلي داخل الفحص فقط.
@@ -105,6 +107,27 @@ if (!AXE_PATH) { console.error('axe-core غير مثبت (node_modules/axe-core)
 /* استثناءات موثّقة: [القاعدة، جزء من محدد العنصر، السبب]. اجعلها أصغر ما يمكن. */
 const ALLOW = [];   /* فارغة حالياً: كل المخالفات المكتشفة أُصلحت */
 const allowed = (id, target) => ALLOW.some(([r, sel]) => r === id && (!sel || target.includes(sel)));
+
+/* S4: ما يجوز أن يقل عن 44 على الجوال، بسبب كل بند. ما عداه يفشل. */
+const TAP_ALLOW = [
+  ['.cb-wrap *, .rm-wrap *, .gantt-wrap *, .tl-wrap *, .mg *', 'علامات داخل رسم زمني: موضعها وعرضها هما البيانات (استثناء Essential في WCAG 2.5.8)'],
+  ['svg *', 'نقاط المدار والمصفوفة: موضعها هو البيانات، وقائمة الأعمال تحتها بأهداف كاملة'],
+  ['.ph-bar *', 'شريط نسب الصحة: عرضه هو النسبة، والمفتاح تحته بالأزرار نفسها كاملة'],
+  ['label input[type=checkbox], label input[type=radio]', 'الهدف هو التسمية كلها، وتُقاس هي'],
+  ['.wb-hint a', 'رابط وسط جملة (استثناء Inline في WCAG 2.5.8)']];
+const TAP_PAGES = ['#today', '#today?dk=tasks', '#today?dk=queue', '#home?f_o=', '#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=tree&f_o=', '#councils?gv=councils&cv=reqs&f_o=', '#org?o=org_a11y&f_o=org_a11y',
+  '#council?id=council_manzuma', '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1', '#item?id=w1&tab=plan', '#board', '#resources', '#roadmap?view=plan&year=2027', '#roadmap?view=board&year=2027', '#roadmap?view=annual&year=2031',
+  '#structure', '#map', '#map?mt=rel', '#matrix', '#orbit', '#risks', '#workshops', '#workshops?sub=names', '#workshops?sub=mi', '#workshop?id=ws_a11y', '#workbench', '#build', '#tags', '#admin?tab=works', '#admin?tab=archive', '#admin?tab=data', '#admin?tab=access', '#admin?tab=governance', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live'];
+/* الأهداف الظاهرة دون 44 والحقول دون 16px في الصفحة الحالية */
+function tapsInPage(allow) {
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[hidden]'); };
+  const id = (e) => `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).split(' ').slice(0, 2).join('.')} «${(e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 18)}» ${Math.round(e.getBoundingClientRect().width)}×${Math.round(e.getBoundingClientRect().height)}`;
+  const all = [...document.querySelectorAll('button, a[href], summary, select, textarea, input:not([type=hidden]), [role=button], [role=tab]')].filter(vis);
+  const small = all.filter(e => !e.matches(allow)).map(e => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width < 43.5 || r.height < 43.5).map(([e]) => id(e));
+  const labels = [...document.querySelectorAll('label')].filter(l => vis(l) && l.querySelector('input[type=checkbox], input[type=radio]') && l.getBoundingClientRect().height < 43.5).map(id);
+  const zoom = all.filter(e => e.matches('select, textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])') && parseFloat(getComputedStyle(e).fontSize) < 16).map(id);
+  return { n: all.length, small: [...small, ...labels], zoom };
+}
 
 const PAGES = ['#council?id=council_manzuma', '#council?id=council_manzuma&sec=terms', '#home?per=y2027&xs=late&xt=project', '#queue', '#roadmap?view=executive&year=2031', '#roadmap?view=formation&year=2031', '#roadmap?view=annual&year=2031', '#roadmap?view=overview&year=2027', '#roadmap?view=plan&year=2027', '#today', '#home', '#councils?gv=tree&f_o=', '#map?mt=graph', '#orbit', '#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=councils&cv=reqs&ql=kind&f_o=', '#councils?gv=pf&f_o=', '#councils?gv=brands&f_o=', '#reqs?tpl=1', '#org?o=org_a11y&f_o=org_a11y', '#tasks', '#structure', '#map', '#relations', '#relations?rl_a=1&rl_v=tree', '#seats?council=council_manzuma', '#reqs?council=council_manzuma', '#resources', '#resources?rt=ent', '#board', '#brands?b=b_a11y', '#roadmap', '#roadmap?view=board&year=2027&z=year', '#matrix',
   '#workbench', '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1',
@@ -348,6 +371,50 @@ try {
     check(!errs.length, 'لا أخطاء JavaScript', short(errs.join(' | '), 400));
     await ctx.close();
   }
+  /* ─── (d) S4: جوال باللمس ─── */
+  TAG = '[390px باللمس]';
+  console.log(`${TAG} (d) أهداف اللمس والحقول والدرج والرسائل`);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await ctx.route(u => !u.href.startsWith(base), r => r.abort());
+  await ctx.addInitScript(f => {
+    if (sessionStorage.getItem('e2e_seeded')) return;
+    localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1');
+    localStorage.setItem('wb_nav_mode', 'ops'); sessionStorage.setItem('e2e_seeded', '1');
+  }, FIXTURE);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/index.html#today`);
+  await page.waitForSelector('#app-root > *', { timeout: 15000 });
+  check(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'المتصفح يعمل باللمس');
+  const allow = TAP_ALLOW.map(x => x[0]).join(', ');
+  for (const mode of ['ops', 'lead']) {
+    await page.evaluate(m => localStorage.setItem('wb_nav_mode', m), mode); await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
+    for (const h of TAP_PAGES) {
+      await gotoHash(page, h);
+      const t = await page.evaluate(tapsInPage, allow);
+      check(t.n > 4 && !t.small.length, `${mode} ${h}: كل أهداف اللمس 44 فأكثر (${t.n})`, `${t.small.length}: ${t.small.slice(0, 8).join(' | ')}`);
+      if (t.zoom.length) fail(`${mode} ${h}: حقول دون 16px — ${t.zoom.slice(0, 5).join(' | ')}`);
+    }
+  }
+  await gotoHash(page, '#home?f_o=&dr=n:noplan');   /* درج العمل في «القيادة» */
+  await page.waitForSelector('.dd', { timeout: 4000 }).catch(() => {});
+  const dd = await page.evaluate(() => {
+    const d = document.querySelector('.dd'); if (!d) return null;
+    for (const e of [d, ...d.querySelectorAll('*')]) if (e.scrollHeight > e.clientHeight + 1) e.scrollTop = e.scrollHeight;
+    const b = [...d.querySelectorAll('a[href], button')].filter(e => e.getClientRects().length).at(-1), r = b.getBoundingClientRect();
+    const nav = document.querySelector('.main-nav').getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return { name: b.textContent.trim().slice(0, 30), bottom: Math.round(r.bottom), nav: Math.round(nav.top), hit: b === hit || b.contains(hit) };
+  });
+  check(dd && dd.bottom <= dd.nav && dd.hit, 'آخر زر في الدرج فوق الشريط السفلي ويُضغط', JSON.stringify(dd));
+  const dt = await page.evaluate(tapsInPage, allow);
+  check(!dt.small.length, 'وأهداف الدرج 44 فأكثر', dt.small.slice(0, 6).join(' | '));
+  await page.keyboard.press('Escape');
+  const ts = await page.evaluate(async () => {
+    (await import('./js/components/toast.js')).toastInfo('رسالة الفحص'); await new Promise(r => setTimeout(r, 500));
+    const t = [...document.querySelectorAll('.toast')].at(-1).getBoundingClientRect();
+    return { top: Math.round(t.top), bottom: Math.round(t.bottom), head: Math.round(document.querySelector('.app-header').getBoundingClientRect().bottom), nav: Math.round(document.querySelector('.main-nav').getBoundingClientRect().top) };
+  });
+  check(ts.bottom <= ts.nav && ts.top > ts.head, 'الرسالة فوق الشريط السفلي ولا تغطي الترويسة', JSON.stringify(ts));
+  await ctx.close();
 } finally { await browser.close(); server.close(); }
 if (failures.length) { console.error(`\nفشل فحص الإتاحة (${failures.length}):\n` + failures.join('\n')); process.exit(1); }
 console.log('\nفحص الإتاحة وعرض 390px سليم.');
