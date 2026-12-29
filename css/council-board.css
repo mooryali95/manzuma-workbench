@@ -167,7 +167,7 @@
   .cb-mode{ margin:0 0 6px; }
   /* item.css يخفي أزرار رأس الخطة على الجوال؛ مبدّل الوضع والطباعة والتصدير تبقى */
   .rm-hero.cb-hero .sx-actions{ display:flex; }   /* Q3: المبدّل في ترويسة «الخطة»؛ أفعال اللوحة تبقى على الجوال */
-  .rm-hero.cb-hero .sx-actions > :not([data-overview], [data-cb-print], [data-cb-csv], [data-cb-approve]){ display:none; }
+  .rm-hero.cb-hero .sx-actions > :not([data-overview], [data-cb-print], [data-cb-csv], [data-cb-approve], [data-to-ops]){ display:none; }
 }
 
 /* ─── نسخة المجلس (S4): رأس وتذييل وأسماء المعالم تظهر في الطباعة وحدها ─── */

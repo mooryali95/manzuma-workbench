@@ -31,7 +31,7 @@
   .ws-head .lhs{ flex:1 1 100%; }
 
   /* القوائم المنسدلة من الترويسة تنتهي قبل الشريط السفلي وتُمرَّر */
-  .tools-pop{ max-height:calc(100dvh - var(--nav-h) - 132px); overflow-y:auto; overscroll-behavior:contain; }
+  #tools-pop, .tools-pop{ max-height:calc(100dvh - var(--nav-h) - 132px); overflow-y:auto; overscroll-behavior:contain; }
 
   /* الخريطة «تحتاج خطة»: الاسم كاملاً في سطره، ثم النوع والأزرار */
   .mp-miss li{ flex-wrap:wrap; }
@@ -50,7 +50,8 @@
   }
   /* العرض: للأزرار الأيقونية والقصيرة وحدها؛ الأزرار بنصّها تأخذ عرض نصّها ولا تنكمش عنه */
   .gear-btn, .lv-drop, .lv-more, .lv-home, .lv-crumb, .scope-x, .drag-handle, .hl-x, .gv-tick, .rq-st, .wp-ico, .wp-chipb, .wp-link, .chip, .cx-chip, .tk-act, button.pc-c, .it-kpi-n, .it-sub-n, .sx-n,
-  .hint-trigger, .modal-close, .btn-icon, .eb-num, .td-close, .kpi-gl-btn, .user-chip, .tl-fold, .gt-tg, .oc-toggle{ min-width:var(--tap) !important; }
+  .hint-trigger, .modal-close, .btn-icon, .eb-num, .td-close, .kpi-gl-btn, .user-chip, .tl-fold, .gt-tg, .oc-toggle,
+  .ds-x, [data-tagin-x], .ci-gear, .card-ind [data-remove], .card-ent [data-remove]{ min-width:var(--tap) !important; }
   .it-tab, .hub-tab, .rs-tab{ flex-shrink:0; }
   .btn, .user-chip{ justify-content:center; }
   summary{ align-content:center; }
@@ -67,14 +68,18 @@
   /* روابط النص (اسم عمل، «الكل ←»، مسار): تبقى نصاً يلتفّ، وحولها هامش لمس يكمل السطر إلى 44 */
   .adm-name, .ck-act, .ck-link, .tk-path, .cc-works, .td-sh-link, .td-more, .gv-all, .shell-footer a, .mw-crumbs.mw-crumbs.mw-crumbs a, #page-crumbs a, .breadcrumb a, .rs-crumbs a, a.wt-in,
   :is(th, td) > a:not([class]), :is(.ap-line, .ov-group) h3 > a, .ap-grid > .card > a:not([class]), .pd-work > a, .eb-name > a, .eg-org-h > a, .wp-name > a, .vs-stats a,
-  .pl-name > a, .hl-home > a, .hl-link > a, .sx-name > a, .td-plan-dec > a, .gv-sub > a, .gv-more-l > a, .og-overview p > a, .og-org-link, .card:not(.cb-wait) > ul > li > a:not([class]){
+  [data-ph-outside] a, .pl-name > a, .hl-home > a, .hl-link > a, .sx-name > a, .td-plan-dec > a, .gv-sub > a, .gv-more-l > a, .og-overview p > a, .og-org-link, .ds-banner a, .eg-move, .pn-ev-t, .cmp-crumbs a, .cmp-groups a, .dd h3 > a, .dd li a:not([class]), .ck-need-title, .card:not(.cb-wait) > ul > li > a:not([class]){
     display:inline-block; min-width:var(--tap); padding-block:max(0px, (var(--tap) - 1lh) / 2);
   }
   /* الهامش يأكل من حشو الصف نفسه لا من الصف المجاور */
   :is(th, td) > a:not([class]), .adm-name, a.wt-in, .eg-org-h > a, .eb-name > a, .hl-home > a, .hl-link > a, .cc-works, .tk-path{ margin-block:-6px; }
   .mw-crumbs.mw-crumbs a, #page-crumbs a, .breadcrumb a, .rs-crumbs a{ margin-block:-8px; }
-  .vs-cta a{ min-height:var(--tap); }
+  .ds-banner{ padding-block:0; }
+  .vs-cta a, [data-ph-outside] a{ min-height:var(--tap); }
   .empty-guide{ margin-block-end:16px; }
+  input[type=date]{ min-width:10.5em; }   /* السنة كاملة بعد خط 16 */
+  .it-chip{ align-content:center; }
+  .ob-actions{ margin-block-end:8px; }
   #entity-bar > *{ line-height:44px; }
 
   /* خانات الاختيار: الخانة 44 والمربع المرسوم 20. وداخل عنوانها (label) العنوان كله هو الهدف */

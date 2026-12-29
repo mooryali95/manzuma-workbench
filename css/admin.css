@@ -109,7 +109,7 @@
 .adm-seg { display: inline-flex; flex-wrap: wrap; padding: 3px; border-radius: var(--r-pill); background: var(--soft); }
 .adm-seg-b { border: 0; border-radius: var(--r-pill); background: none; color: var(--ink-2); padding: 7px 10px; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .adm-seg-b.on { background: var(--paper); color: var(--brand-green); font-weight: 700; box-shadow: var(--shadow-1); }
-.adm-seg-b i { font-style: normal; opacity: .75; }
+.adm-seg-b i { font-style: normal; color: var(--ink-3); }
 .adm-sum { margin: 0 0 var(--s-2); font-size: var(--fs-sm); }
 .adm-sec { margin: var(--s-4) 0; }
 .adm-h { font-size: var(--fs-lg); margin: 0 0 var(--s-2); }

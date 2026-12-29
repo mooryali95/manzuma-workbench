@@ -37,7 +37,7 @@ export function execSummaryHtml(m, { scopeName = '', queueHref = '' } = {}) {
   const blocks = execBlocks({ kinds: !!m.portfolios, needs: true, targets: true });
   const html = {
     verdict: `<header class="ex-block ex-verdict tone-${attr(v.tone)}" data-exec-block="verdict">
-        <p class="ex-eyebrow">الملخص التنفيذي · ${esc(nm(m.name))} · <span>${esc(pageDate(m.today))}</span></p>
+        <p class="ex-eyebrow">الملخص التنفيذي · <bdi>${esc(nm(m.name))}</bdi> · <span>${esc(pageDate(m.today))}</span></p>
         <h2 class="ex-sentence" data-exec-verdict="${attr(v.tone)}">${esc(v.text)}</h2>
       </header>`,
     numbers: `<section class="ex-block ex-numbers" data-exec-block="numbers" data-ck-pulse aria-label="الأرقام الثلاثة">
