@@ -1,5 +1,5 @@
 import { executiveFile } from '../executive-file-model.js';
-import { nameText as nm, countsLine } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, countsLine, TOP_NAME } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { measurement } from '../annual-model.js';
 import { planParams } from '../council-data.js';
 import { filterBarHtml, bindFilterBar } from '../filters.js';
@@ -38,7 +38,7 @@ export function renderExecutiveFile(root,store,router,params={}) {
   const here=(section,patch={})=>path('roadmap',{...base,view:'executive',part:section,...patch});
   const other=(view,extra={})=>path('roadmap',{...base,view,...extra});
   const org=store.orgs.find(o=>o.id===f.o[0]);
-  const title=org?name(org):'منظومة قيمة';
+  const title=org?name(org):TOP_NAME;
   const all=path('roadmap',{view:'executive',part,year,f_o:''});
   const focus=(o)=>path('roadmap',{view:'executive',year,f_o:o.id,part:'brief'});
   const planLink=s=>{

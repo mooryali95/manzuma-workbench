@@ -176,8 +176,8 @@ export function renderPool(store, router, viewRoot) {
       const isInit = p.entity_type === 'مبادرة';
       el.className = 'card-item';
       el.dataset.kind = isInit ? 'initiative' : 'product';
-      el.style.cssText = 'padding:7px 10px;font-size:11.5px;text-align:right;display:flex;justify-content:space-between;align-items:center;gap:6px;';
-      el.innerHTML = `<span style="flex:1">${escapeText(nm(p.name))}</span><span style="font-size:10px;color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
+      el.style.cssText = 'padding:7px 10px;font-size:var(--m-sm, 11.5px);text-align:right;display:flex;justify-content:space-between;align-items:center;gap:6px;';
+      el.innerHTML = `<span style="flex:1">${escapeText(nm(p.name))}</span><span style="font-size:var(--m-sm, 10px);color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
       wireDraggable(el, { type:'product', id:p.id, kind: isInit ? 'initiative' : 'product' });
       el.title = 'اسحبه إلى تشكيل، أو اضغط لفتح صفحته';
       el.addEventListener('click', () => router.navigate('item', { id: p.id }));   /* v6.33 */
@@ -197,8 +197,8 @@ export function renderPool(store, router, viewRoot) {
       const el = document.createElement('button');
       el.className = 'card-item';
       el.dataset.kind = 'project';
-      el.style.cssText = 'padding:7px 10px;font-size:11.5px;text-align:right;display:flex;justify-content:space-between;align-items:center;gap:6px;';
-      el.innerHTML = `<span style="flex:1">${escapeText(nm(p.name))}</span><span style="font-size:10px;color:var(--ink-3);">مشروع</span>`;
+      el.style.cssText = 'padding:7px 10px;font-size:var(--m-sm, 11.5px);text-align:right;display:flex;justify-content:space-between;align-items:center;gap:6px;';
+      el.innerHTML = `<span style="flex:1">${escapeText(nm(p.name))}</span><span style="font-size:var(--m-sm, 10px);color:var(--ink-3);">مشروع</span>`;
       wireDraggable(el, { type:'product', id:p.id, kind:'project' });
       el.title = 'اسحبه إلى تشكيل، أو اضغط لفتح صفحته';
       el.addEventListener('click', () => router.navigate('item', { id: p.id }));   /* v6.33 */
@@ -216,7 +216,7 @@ function renderPoolInd(ind, store, viewRoot, router) {
   el.tabIndex = 0;
   el.setAttribute('role', 'group');
   el.setAttribute('aria-label', ind.name_ar || 'فرد');
-  el.style.cssText = 'justify-content:space-between;width:100%;font-size:11.5px;';
+  el.style.cssText = 'justify-content:space-between;width:100%;font-size:var(--m-sm, 11.5px);';
   el.innerHTML = `
     <span style="display:inline-flex;align-items:center;gap:5px;">
       ${svgPerson()}
@@ -289,7 +289,7 @@ function renderPoolEnt(ent, store, viewRoot, router) {
   el.tabIndex = 0;
   el.setAttribute('role', 'group');
   el.setAttribute('aria-label', ent.name_ar || 'كيان');
-  el.style.cssText = 'justify-content:space-between;width:100%;font-size:11.5px;';
+  el.style.cssText = 'justify-content:space-between;width:100%;font-size:var(--m-sm, 11.5px);';
   el.innerHTML = `
     <span style="display:inline-flex;align-items:center;gap:5px;">
       ${svgBuilding()}

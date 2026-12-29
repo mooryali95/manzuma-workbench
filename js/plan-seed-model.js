@@ -7,6 +7,7 @@
  * الرمز على العمل (ref_code، v6_109). الدفعة في import_batch و ref_code_batch.
  */
 import { normName } from './ruya-model.js';
+import { TOP_NAME } from './terms.js';
 import { dayOf } from './plan-import-model.js';
 
 const WORK_TABLES = ['products', 'initiatives', 'projects'];
@@ -59,7 +60,7 @@ export function seedPreview(seed, full = {}, { orgOfCouncil = () => null } = {})
   const ref = org ? { org_id: sid(org.id) } : {};
   const same = (p) => ['org_id', 'council_id', 'portfolio_id'].every(k => sid(p[k] || '') === sid(ref[k] || ''));
   const existing = (full.annual_plans || []).find(p => Number(p.year) === seed.year && same(p)) || null;
-  const plan = { status: existing ? 'exists' : 'add', ref, existing, scopeName: org ? (org.name_ar || org.name) : 'منظومة قيمة' };
+  const plan = { status: existing ? 'exists' : 'add', ref, existing, scopeName: org ? (org.name_ar || org.name) : TOP_NAME };
   const mine = existing ? (full.annual_targets || []).filter(t => sid(t.plan_id) === sid(existing.id)) : [];
   const targets = seed.targets.map(([title, note, unit, goal, state, code], i) => {
     const dup = mine.find(t => n(t.title) === n(title));

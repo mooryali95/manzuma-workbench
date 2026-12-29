@@ -1,6 +1,6 @@
 /**
  * cockpit-model.js (Q1 «لوحة القيادة»)
- * «نظرة» صفحة الهبوط: ثلاث طبقات تتبع شريط المستوى (منظومة قيمة › الكيان › البراند):
+ * «نظرة» صفحة الهبوط: ثلاث طبقات تتبع شريط المستوى (Value › الكيان › البراند):
  *   1. العام: هدف السنة والمستهدفات (من deckTargets) بحلقات تقدّم وحالة اعتماد.
  *   2. المحافظ: تأسيس · نمو · رؤية (resolveKind + resolveHome): العدد، شريط الصحة، معالم 30 يوماً،
  *      وفي القمة توزيع على الكيانات.
@@ -14,7 +14,7 @@ import { resolveKind } from './kind-model.js';
 import { resolveHome } from './hierarchy-model.js';
 import { seatsOf, seatSummary } from './seats-model.js';
 import { reqsOf } from './reqs-model.js';
-import { approvalPlan } from './gates-model.js';
+import { plansWaiting, waitingText, waitingHref, inCouncils } from './plan-waiting-model.js';
 import { dayDiff, addDays } from './dates.js';
 import { isRedOpen } from './finance-model.js';
 import { DONE } from './scope-model.js';
@@ -182,15 +182,13 @@ export function buildCockpit(full = {}, opts = {}) {
   }
   /* ⚖ الخطة المقترحة: للمالك وحده (الاعتماد من لوحة المجلس) */
   if (owner) {
-    const plan = approvalPlan(full, { itemIds: works.map(w => S(w.id)), year });
-    if (!plan.empty) {
-      const parts = [];
-      if (plan.counts.items) parts.push(count(plan.counts.items, 'work'));
-      if (plan.counts.phases) parts.push(count(plan.counts.phases, 'phase'));
-      if (plan.counts.milestones) parts.push(count(plan.counts.milestones, ['معلم', 'معلمان', 'معالم', 'معلماً']));
-      needs.push({ type: 'approval', key: 'approval', weight: plan.items.length + plan.phases.length, title: `خطة ${year} المقترحة`,
-        sub: parts.join(' و') + ' بانتظار الاعتماد', cids: [],
-        href: '#roadmap?' + new URLSearchParams({ view: 'board', year: String(year), ...lv }).toString() });
+    /* S4: المجالس المنتظرة من plan-waiting-model (مصدر «لوحة المجلس» نفسه). مجلس واحد ← لوحته مباشرة، وأكثر ← قائمتها */
+    const wait = plansWaiting(full, { level: L, access, year, only: onlyCouncils });
+    if (!wait.empty) {
+      needs.push({ type: 'approval', key: 'approval', weight: wait.counts.items + wait.counts.phases + wait.counts.milestones, title: `خطة ${year} المقترحة`,
+        sub: waitingText(wait.counts) + (wait.n > 1 ? ` في ${inCouncils(wait.n)}` : '') + ' بانتظار الاعتماد', cids: wait.councils.map(c => c.id),   /* فلتر «المجلس» في «الطابور» يبقيه لمجلس منتظر */
+       
+        href: waitingHref(year, L, wait.n === 1 ? wait.councils[0].id : '') });
     }
   }
   /* 📥 اجتماعات MI الجديدة: للمالك وحده، ومن المحفوظ محلياً.

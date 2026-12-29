@@ -126,7 +126,7 @@ async function s1(page) {
   check(await page.locator('[data-away-note]').count() === 0, 'داخل المستوى: لا سطر زائد');
   /* من القمة: المسار يكفي، والمستوى القمة */
   await gotoHash(page, '#board?f_o='); await gotoHash(page, '#item?id=w_c');
-  check(await current(page) === 'منظومة قيمة' && await page.locator('[data-away-note]').count() === 0, 'من القمة تبقى القمة', await current(page));
+  check(await current(page) === 'Value' && await page.locator('[data-away-note]').count() === 0, 'من القمة تبقى القمة', await current(page));
   await gotoHash(page, '#board');
   check(/محفظة CMO/.test(await rootText(page)) && /محفظة النمو/.test(await rootText(page)), 'والأعمال بكل الكيانات بعد فتح عمل واحد');
   /* الكيان والمجلس ينقلان المستوى كما كانا، وفتات الكيان كذلك */
@@ -137,7 +137,7 @@ async function s1(page) {
   check(await current(page) === 'منظومة الخبرة', 'صفحة المجلس تنقل المستوى إلى كيانه', await current(page));
   /* «الكيانات» كل الكيانات دائماً، ولو كان المستوى كياناً */
   await tab(page, 'councils').click(); await wait(page);
-  check(await current(page) === 'منظومة قيمة' && await page.locator('[data-entity="org_m"], [data-entity="org_c"]').count() === 2, 'تبويب «الكيانات»: كل الكيانات والمستوى القمة', await hashOf(page));
+  check(await current(page) === 'Value' && await page.locator('[data-entity="org_m"], [data-entity="org_c"]').count() === 2, 'تبويب «الكيانات»: كل الكيانات والمستوى القمة', await hashOf(page));
   /* السابق والتالي في المحفظة، و«＋ إضافة» من صفحة العمل بموطنه لا بالمستوى */
   await gotoHash(page, '#board?f_o=org_m'); await gotoHash(page, '#portfolio?pf=pf_c');
   await page.locator('#btn-new').click(); await wait(page, 300);
@@ -147,7 +147,7 @@ async function s1(page) {
 }
 async function s1b(browser, vp) {
   console.log(`${TAG} (1ب) الروابط المشاركة عند أول فتح`);
-  for (const [h, want, note] of [['#item?id=w_c', 'منظومة قيمة', 0], ['#item?id=w_c&f_o=org_m', 'منظومة الخبرة', 1], ['#item?id=w_c&f_o=org_c', 'CMO', 0]]) {
+  for (const [h, want, note] of [['#item?id=w_c', 'Value', 0], ['#item?id=w_c&f_o=org_m', 'منظومة الخبرة', 1], ['#item?id=w_c&f_o=org_c', 'CMO', 0]]) {
     const { ctx, page } = await open(browser, vp, h, 'ops', { mem: true });
     check(await current(page) === want, `${h} ← «${want}»`, await current(page));
     check(await page.locator('[data-away-note]').count() === note, note ? 'والصفحة تقول إن العمل في كيان آخر' : 'بلا تناقض بين الشريط والصفحة');
@@ -340,7 +340,7 @@ async function s7(page, vp) {
 }
 async function s9(page) {
   console.log(`${TAG} (9) العناوين والتركيز وEsc`);
-  for (const [h, want] of [['#councils?f_o=', 'الكيانات · منظومة قيمة'], ['#councils?gv=councils&f_o=', 'كل المجالس · منظومة قيمة'], ['#org?o=org_m&f_o=org_m&tab=councils', 'المجالس · منظومة الخبرة · منظومة قيمة'], ['#board?f_o=', 'الأعمال · منظومة قيمة'], ['#board?f_o=org_m', 'الأعمال · منظومة الخبرة · منظومة قيمة'], ['#item?id=w_c', 'مشروع المكتب · منظومة قيمة'], ['#org?o=org_c&f_o=org_c', 'CMO · منظومة قيمة'], ['#roadmap?pv=year&f_o=', 'الخطة · منظومة قيمة'], ['#today', 'اليوم · منظومة قيمة'], ['#tags', 'الوسوم · منظومة قيمة']]) {
+  for (const [h, want] of [['#councils?f_o=', 'الكيانات · Value'], ['#councils?gv=councils&f_o=', 'كل المجالس · Value'], ['#org?o=org_m&f_o=org_m&tab=councils', 'المجالس · منظومة الخبرة · Value'], ['#board?f_o=', 'الأعمال · Value'], ['#board?f_o=org_m', 'الأعمال · منظومة الخبرة · Value'], ['#item?id=w_c', 'مشروع المكتب · Value'], ['#org?o=org_c&f_o=org_c', 'CMO · Value'], ['#roadmap?pv=year&f_o=', 'الخطة · Value'], ['#today', 'اليوم · Value'], ['#tags', 'الوسوم · Value']]) {
     await gotoHash(page, h);
     check(await page.title() === want, `${h} ← «${want}»`, await page.title());
   }

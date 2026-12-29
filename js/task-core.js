@@ -52,7 +52,7 @@ export const mayFinish = (store, t) => !!t && (isMine(t, store.myUserId, store.f
 export const myTasks = (store) => (store.full?.tasks || []).filter(t => !t.deleted_at && isMine(t, store.myUserId, store.full));
 /* وكل كتابة آلية أو جماعية من هنا */
 export const writtenTasks = (store) => (store.full?.tasks || []).filter(t => !t.deleted_at && isWriter(t, store.myUserId));
-/* بلا ربط، أو على منظومة قيمة كلها */
+/* بلا ربط، أو على Value كلها */
 export const isLoose = (t) => !t?.link_level || t.link_level === 'cmo';
 
 /* الأعمال تحت عمل (وهو منها). الصعود بـparent_item_id، فإن خلا فبـparent_id حين يشير إلى عمل لا مفهوم (الشكل الأقدم).

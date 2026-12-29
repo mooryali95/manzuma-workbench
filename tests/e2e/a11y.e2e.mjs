@@ -6,6 +6,8 @@
  *  (b) 390px: لا تمرير أفقي (scrollWidth <= innerWidth) بعد زيارة العمل والمفهوم والمحفظة والإدارة واليوم.
  *  (c) P1b: التباين فوق التدرجات والطبقات الشفافة (axe يتركها «غير محسومة»): نص ≥ 4.5 (والكبير 3) على أسوأ محطة في التدرج،
  *      ولا رابط بأزرق المتصفح، ولا شريحة شفافة في أشرطة الصحة، وحلقة التركيز ≥ 3 على ما حولها.
+ *  (d) S4 جوال باللمس 390: لا هدف لمس دون 44×44 (إلا TAP_ALLOW بسبب كل بند)، ولا حقل نصه دون 16px (تكبير آيفون)،
+ *      وآخر أزرار الدرج فوق الشريط السفلي، والرسالة فوقه لا على الترويسة.
  *  قائمة الاستثناءات ALLOW أدناه صغيرة وموثّقة بسبب كل بند.
  *   node tests/e2e/a11y.e2e.mjs      (يحتاج playwright و axe-core؛ PW_CHROMIUM لمسار متصفح محلي)
  * مثل admin.e2e.mjs: خادم ثابت، و config.js يُقدَّم بالوضع المحلي داخل الفحص فقط.
@@ -108,6 +110,42 @@ if (!AXE_PATH) { console.error('axe-core غير مثبت (node_modules/axe-core)
 /* استثناءات موثّقة: [القاعدة، جزء من محدد العنصر، السبب]. اجعلها أصغر ما يمكن. */
 const ALLOW = [];   /* فارغة حالياً: كل المخالفات المكتشفة أُصلحت */
 const allowed = (id, target) => ALLOW.some(([r, sel]) => r === id && (!sel || target.includes(sel)));
+
+/* S4: ما يجوز أن يقل عن 44 على الجوال، بسبب كل بند. ما عداه يفشل. */
+const TAP_ALLOW = [
+  ['.cb-bar, .cb-ms, .tl-bar, .g-bar, .g-ms, .rm-bar, .rm-ms, .mg-bar, .mg-ms', 'علامات داخل رسم زمني: موضعها وعرضها هما البيانات (استثناء Essential في WCAG 2.5.8)'],
+  ['.cb-nm, .cb-wrap .wbg, .mg a', 'عمود الأسماء في لوحة المجلس والجانت المصغّر: صفوفه بارتفاع الرسم، ومكانه «الإصدار 3»'],
+  ['svg *', 'نقاط المدار والمصفوفة: موضعها هو البيانات، وقائمة الأعمال تحتها بأهداف كاملة'],
+  ['.ph-bar *', 'شريط نسب الصحة: عرضه هو النسبة، والمفتاح تحته بالأزرار نفسها كاملة'],
+  ['label input[type=checkbox], label input[type=radio]', 'الهدف هو التسمية كلها، وتُقاس هي'],
+  ['.wb-hint a', 'رابط وسط جملة (استثناء Inline في WCAG 2.5.8)']];
+const TAP_PAGES = ['#today', '#roadmap?pv=cards', '#today?dk=tasks', '#today?dk=queue', '#home?f_o=', '#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=tree&f_o=', '#councils?gv=councils&cv=reqs&f_o=', '#org?o=org_a11y&f_o=org_a11y',
+  '#council?id=council_manzuma', '#councils?gv=pf&f_o=', '#brands?b=b_a11y', '#relations?rl_a=1&rl_v=tree', '#roadmap?view=executive&year=2031', '#roadmap?view=formation&year=2031', '#map?mt=graph', '#home?per=y2027&xs=late&xt=project',
+  '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1', '#item?id=w1&tab=plan', '#board', '#resources', '#roadmap?view=plan&year=2027', '#roadmap?view=board&year=2027', '#roadmap?view=annual&year=2031',
+  '#structure', '#map', '#map?mt=rel', '#matrix', '#orbit', '#risks', '#workshops', '#workshops?sub=names', '#workshops?sub=mi', '#workshop?id=ws_a11y', '#workbench', '#build', '#tags', '#admin?tab=works', '#admin?tab=archive', '#admin?tab=data', '#admin?tab=access', '#admin?tab=governance', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live'];
+/* الأهداف الظاهرة دون 44 والحقول دون 16px في الصفحة الحالية، والحقل الشفاف فوق عنوانه (الموعد، الأولوية) الخارج عن حدود عنوانه */
+function tapsInPage(allow) {
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[hidden]'); };
+  const id = (e) => `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).split(' ').slice(0, 2).join('.')} «${(e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 18)}» ${Math.round(e.getBoundingClientRect().width)}×${Math.round(e.getBoundingClientRect().height)}`;
+  const all = [...document.querySelectorAll('button, a[href], summary, select, textarea, input:not([type=hidden]), [role=button], [role=tab]')].filter(vis);
+  const small = all.filter(e => !e.matches(allow)).map(e => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width < 43.5 || r.height < 43.5).map(([e]) => id(e));
+  const labels = [...document.querySelectorAll('label')].filter(l => vis(l) && l.querySelector('input[type=checkbox], input[type=radio]') && l.getBoundingClientRect().height < 43.5).map(id);
+  const zoom = all.filter(e => e.matches('select, textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])') && parseFloat(getComputedStyle(e).fontSize) < 16).map(id);
+  const spill = [...document.querySelectorAll('input, select, button')].filter(e => e.getClientRects().length && Number(getComputedStyle(e).opacity) < .05 && getComputedStyle(e).pointerEvents !== 'none' && e.offsetParent)
+    .filter(e => { const a = e.getBoundingClientRect(), b = e.offsetParent.getBoundingClientRect(); return a.left < b.left - 1.5 || a.right > b.right + 1.5 || a.top < b.top - 1.5 || a.bottom > b.bottom + 1.5; }).map(id);
+  return { n: all.length, small: [...small, ...labels], zoom, spill };
+}
+
+/* اختبار اللمس: العناصر التي في مركزها شيء آخر (each: يُمرَّر كلٌ إلى وسط الشاشة أولاً؛ وفي ورقة أو شريط ثابت لا تمرير) */
+function coveredInPage([sel, scroll]) {
+  /* في قائمة تتمرّر داخلها: وسط الجزء الظاهر من العنصر، وما لا يظهر منه شيء لا يُختبر */
+  const part = (e) => { const r = e.getClientRects()[0], m = !scroll && e.closest('[role=menu]')?.getBoundingClientRect(); return { x: r.x + r.width / 2, a: m ? Math.max(r.top, m.top) : r.top, b: m ? Math.min(r.bottom, m.bottom) : r.bottom }; };
+  return [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && !e.disabled && part(e).b - part(e).a >= 8).map(e => {
+    if (scroll) e.scrollIntoView({ block: 'center' });
+    const r = part(e), h = document.elementFromPoint(r.x, (r.a + r.b) / 2);
+    return h && (e === h || e.contains(h)) ? '' : `${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 24)} ← ${h ? h.tagName + '.' + String(h.className?.baseVal ?? h.className).split(' ')[0] : 'خارج الشاشة'}`;
+  }).filter(Boolean);
+}
 
 const PAGES = ['#roadmap?pv=cards', '#council?id=council_manzuma', '#council?id=council_manzuma&sec=terms', '#home?per=y2027&xs=late&xt=project', '#queue', '#roadmap?view=executive&year=2031', '#roadmap?view=formation&year=2031', '#roadmap?view=annual&year=2031', '#roadmap?view=overview&year=2027', '#roadmap?view=plan&year=2027', '#today', '#home', '#councils?gv=tree&f_o=', '#map?mt=graph', '#orbit', '#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=councils&cv=reqs&ql=kind&f_o=', '#councils?gv=pf&f_o=', '#councils?gv=brands&f_o=', '#reqs?tpl=1', '#org?o=org_a11y&f_o=org_a11y', '#tasks', '#structure', '#map', '#relations', '#relations?rl_a=1&rl_v=tree', '#seats?council=council_manzuma', '#reqs?council=council_manzuma', '#resources', '#resources?rt=ent', '#board', '#brands?b=b_a11y', '#roadmap', '#roadmap?view=board&year=2027&z=year', '#matrix',
   '#workbench', '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1',
@@ -351,6 +389,159 @@ try {
     check(!errs.length, 'لا أخطاء JavaScript', short(errs.join(' | '), 400));
     await ctx.close();
   }
+  /* ─── (d) S4: جوال باللمس ─── */
+  TAG = '[390px باللمس]';
+  console.log(`${TAG} (d) أهداف اللمس والحقول والدرج والرسائل`);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await ctx.route(u => !u.href.startsWith(base), r => r.abort());
+  await ctx.addInitScript(f => {
+    if (sessionStorage.getItem('e2e_seeded')) return;
+    localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1');
+    localStorage.setItem('wb_nav_mode', 'ops'); sessionStorage.setItem('e2e_seeded', '1');
+  }, { ...FIXTURE, tasks: [['t1', '2026-12-01'], ['t2', '2031-01-01'], ['t3', null], ['t4', null]].map(([id, due], i) => ({ id, title: `مهمة ${id}`, link_level: i === 3 ? 'cmo' : 'item', link_id: i === 3 ? 'cmo' : 'w1', due_date: due, done: false, created_at: '2026-11-01T08:00:00Z' })) });
+  const page = await ctx.newPage();
+  await page.goto(`${base}/index.html#today`);
+  await page.waitForSelector('#app-root > *', { timeout: 15000 });
+  check(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'المتصفح يعمل باللمس');
+  const allow = TAP_ALLOW.map(x => x[0]).join(', ');
+  for (const mode of ['ops', 'lead']) {
+    await page.evaluate(m => localStorage.setItem('wb_nav_mode', m), mode); await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
+    for (const h of TAP_PAGES) {
+      await gotoHash(page, h);
+      await page.evaluate(() => document.querySelectorAll('#app-root details').forEach(d => { d.open = true; })); await page.waitForTimeout(150);
+      const t = await page.evaluate(tapsInPage, allow);
+      if (t.spill.length) fail(`${mode} ${h}: حقل شفاف خارج عنوانه — ${t.spill.slice(0, 5).join(' | ')}`);
+      check(t.n > 4 && !t.small.length, `${mode} ${h}: كل أهداف اللمس 44 فأكثر (${t.n})`, `${t.small.length}: ${t.small.slice(0, 8).join(' | ')}`);
+      if (t.zoom.length) fail(`${mode} ${h}: حقول دون 16px — ${t.zoom.slice(0, 5).join(' | ')}`);
+    }
+  }
+  /* حقل الموعد الشفاف وقوائم الأولوية والتكرار كانت تركب على «انقل» و«تعديل» و«للخطة» و«حذف»؛ وترويسة «القيادة» على 360 سطران */
+  const ACTS = '[data-move], [data-te], [data-promote], [data-del], .tk-row .tk-act, .tk-row .tk-due';
+  for (const mode of ['ops', 'lead']) for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(m => localStorage.setItem('wb_nav_mode', m), mode); await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
+    await gotoHash(page, '#tasks');
+    const n = await page.locator('.tk-row').count(), cv = await page.evaluate(coveredInPage, [ACTS, true]);
+    check(n >= 3 && !cv.length, `${mode} ${width}: كل فعل في صف المهمة هو ما يُلمس في مركزه (${n} صفوف)`, cv.slice(0, 6).join(' | '));
+    await gotoHash(page, '#councils?gv=tree&f_o=');   /* على المستوى الأعلى بلا محفظة مختارة */
+    /* الخط الحقيقي (محجوب هنا بلا شبكة) أعرض بنحو 13px في سطر الأدوات: فيلزم فيه فراغ 20 */
+    const hd = await page.evaluate(() => { const h = document.querySelector('.app-header'), row = h.querySelector('.rhs').getBoundingClientRect(), bs = [...h.querySelectorAll('.rhs button, .rhs a')].filter(e => e.checkVisibility() && !e.closest('.main-nav')).map(e => e.getBoundingClientRect());
+      return { h: Math.round(h.getBoundingClientRect().height), spare: Math.round(row.width - Math.max(...bs.map(r => r.right)) + Math.min(...bs.map(r => r.left))) }; });
+    check(hd.h <= 110 && hd.spare >= 20, `${mode} ${width}: الترويسة سطران على الأكثر وفي سطر الأدوات فراغ`, `${hd.h}px · فراغ ${hd.spare}`);
+    const tab = await page.evaluate(() => { const b = document.querySelector('.sec-tabs'), a = b.querySelector('.on').getBoundingClientRect(), r = b.getBoundingClientRect(); return a.left >= r.left - 1 && a.right <= r.right + 1; });
+    check(tab, `${mode} ${width}: التبويب المفتوح ظاهر كاملاً في شريطه`);
+    await gotoHash(page, '#item?id=w1&tab=finance');
+    check(await page.evaluate(() => { const a = document.querySelector('.it-tab.on').getBoundingClientRect(), r = document.querySelector('.it-tabs').getBoundingClientRect(); return a.left >= r.left - 1 && a.right <= r.right + 1; }), `${mode} ${width}: وتبويب العمل المفتوح كذلك`);
+    /* المسار: كل صف من الهدف له، لا لجاره في السطر الآخر ولا للعنوان تحته؛ وشريط العمل والمفهوم سطران، وحلقته الأخيرة لقارئ الشاشة */
+    for (const h of ['#concept?id=c1', '#item?id=w1', '#workbench', '#workshop?id=ws_a11y']) {
+      await gotoHash(page, h);
+      const cr = await page.evaluate(() => {
+        const as = [...document.querySelectorAll('.mw-crumbs a, .breadcrumb a')].filter(e => e.getClientRects().length);
+        const bad = as.filter(e => { const r = e.getClientRects()[0]; for (let y = Math.ceil(r.top) + 1; y < r.bottom - 1; y += 2) { const t = document.elementFromPoint(r.x + r.width / 2, y); if (!t || !e.contains(t)) return true; } return false; }).map(e => e.textContent.trim());
+        const bar = document.querySelector('.cr-bar'), here = bar?.querySelector('[aria-current="page"]');
+        return { n: as.length, bad, bar: bar ? Math.round(bar.getBoundingClientRect().height) : 0, here: !bar || (!!here?.textContent.trim() && getComputedStyle(here).display !== 'none' && here.getBoundingClientRect().width <= 1), map: !bar || !!bar.querySelector('.it-path-map a')?.getClientRects().length };
+      });
+      check(cr.n > 1 && !cr.bad.length && cr.bar <= 94 && cr.here && cr.map, `${mode} ${width} ${h}: أهداف المسار كاملة، والشريط سطران`, JSON.stringify(cr));
+    }
+  }
+  /* رقائق مستويات منتقي الجهة كانت تُقص إلى نصفها */
+  await gotoHash(page, '#tasks'); await page.locator('button', { hasText: 'الجهة' }).filter({ visible: true }).first().tap(); await page.waitForTimeout(500);
+  const lp = await page.evaluate(() => { const b = document.querySelector('.lp-levels'); return [b.clientHeight, b.querySelector('button').offsetHeight]; });
+  check(lp[0] >= lp[1] && lp[1] >= 44, 'منتقي الجهة: رقائق المستويات كاملة الارتفاع', lp.join('/'));
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead')); await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
+  await gotoHash(page, '#home?f_o=&dr=n:noplan');   /* درج العمل في «القيادة» */
+  await page.waitForSelector('.dd', { timeout: 4000 }).catch(() => {});
+  const dd = await page.evaluate(() => {
+    const d = document.querySelector('.dd'); if (!d) return null;
+    for (const e of [d, ...d.querySelectorAll('*')]) if (e.scrollHeight > e.clientHeight + 1) e.scrollTop = e.scrollHeight;
+    const b = [...d.querySelectorAll('a[href], button')].filter(e => e.getClientRects().length).at(-1), r = b.getBoundingClientRect();
+    const nav = document.querySelector('.main-nav').getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return { name: b.textContent.trim().slice(0, 30), bottom: Math.round(r.bottom), nav: Math.round(nav.top), hit: b === hit || b.contains(hit) };
+  });
+  check(dd && dd.bottom <= dd.nav && dd.hit, 'آخر زر في الدرج فوق الشريط السفلي ويُضغط', JSON.stringify(dd));
+  const dt = await page.evaluate(tapsInPage, allow);
+  check(!dt.small.length, 'وأهداف الدرج 44 فأكثر', dt.small.slice(0, 6).join(' | '));
+  await page.keyboard.press('Escape');
+  await gotoHash(page, '#today');   /* بلا درج: الرسالة في موضعها المعتاد */
+  const ts = await page.evaluate(async () => {
+    (await import('./js/components/toast.js')).toastInfo('رسالة الفحص'); await new Promise(r => setTimeout(r, 500));
+    const t = [...document.querySelectorAll('.toast')].at(-1).getBoundingClientRect();
+    return { top: Math.round(t.top), bottom: Math.round(t.bottom), head: Math.round(document.querySelector('.app-header').getBoundingClientRect().bottom), nav: Math.round(document.querySelector('.main-nav').getBoundingClientRect().top) };
+  });
+  check(ts.bottom <= ts.nav && ts.top > ts.head, 'الرسالة فوق الشريط السفلي ولا تغطي الترويسة', JSON.stringify(ts));
+  /* ورسالة «تراجع» الباقية لا تغطي زر تأكيد نافذة فُتحت بعدها (كان النقر يُحجب) */
+  await gotoHash(page, '#item?id=w1');
+  await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'ops')); await page.reload(); await page.waitForSelector('[data-edit-item], .it-hero', { timeout: 15000 });
+  await page.evaluate(async () => {
+    (await import('./js/components/toast.js')).toastUndo('رسالة الفحص', () => {});
+    (await import('./js/components/modal.js')).openForm({ title: 'نافذة الفحص', fields: Array.from({ length: 8 }, (_, i) => ({ name: 'f' + i, label: 'حقل ' + i })), confirmLabel: 'احفظ' });
+  });
+  await page.waitForTimeout(500);
+  const cov = await page.evaluate(() => ['#modal-confirm', '#modal-cancel'].map(q => { const b = document.querySelector(q), r = b.getBoundingClientRect(), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!h && (h === b || b.contains(h)); })
+    .concat(!!document.querySelector('.toast-undo')));
+  check(cov.every(Boolean), 'والرسالة لا تغطي أزرار النافذة المفتوحة', JSON.stringify(cov));
+  /* والأوراق السفلية والقوائم وأشرطة التحديد كذلك: لمسة على «أرشفة» كانت تقع على «تراجع» فتعيد ما أُرشف قبلها */
+  const undoOn = () => page.evaluate(async () => { document.querySelectorAll('.toast').forEach(t => t.remove()); (await import('./js/components/toast.js')).toastUndo('أُرشف «مشروع أول للتحديد»', () => { window.__undone = (window.__undone || 0) + 1; }, { ms: 60000 }); });
+  const open = async (h, tap, sel, what) => {
+    await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await gotoHash(page, h); await undoOn(); await page.waitForTimeout(300);
+    for (const t of tap) { await page.locator(t).filter({ visible: true }).first().tap(); await page.waitForTimeout(450); }
+    const n = await page.locator(sel).filter({ visible: true }).count(), cv = await page.evaluate(coveredInPage, [sel, false]);
+    check(n > 0 && !cv.length && await page.locator('.toast-undo').count() === 1, `${what}: لا يغطيها «تراجع» (${n})`, `${n} · ${cv.slice(0, 5).join(' | ')}`);
+  };
+  await open('#admin?tab=works', ['#app-root .gear-btn, #app-root [aria-label^="خيارات"]'], '.os-sheet .os-item', 'ورقة ⚙ في «الأعمال»');
+  await open('#item?id=w1', ['.it-hero .gear-btn'], '.gear-pop:not([hidden]) .gear-item', 'قائمة ⚙ في صفحة العمل');
+  await open('#tasks', ['#tk-bulk', '.tk-row [data-sel]'], '.tk-bulkbar button, .tk-bulkbar select', 'شريط تحديد المهام');
+  await open('#board', ['#level-bar .lv-drop, #level-bar [data-lv-more]:not([hidden])'], '.lv-menu .lv-mi', 'قائمة المستوى');
+  await open('#board', ['.fp-gbtn'], '.fp-pop:not([hidden]) button, .fp-pop:not([hidden]) label', 'ورقة الفلتر');
+  /* المنسدلات absolute في الترويسة والصفوف: قائمة الأدوات تصل إلى مكان الرسالة */
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await open('#today', ['#btn-tools'], '#tools-pop:not([hidden]) .tools-item', `${width}: قائمة الأدوات`);
+    await open('#today', ['#btn-account'], '#acct-pop:not([hidden]) .tools-item', `${width}: قائمة الحساب`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoHash(page, '#council?id=council_manzuma');
+  const seat = await page.evaluate(async () => { const m = [...document.querySelectorAll('details.gv-more')].find(e => e.getClientRects().length); if (!m) return null;
+    m.scrollIntoView(); scrollBy(0, m.getBoundingClientRect().top - (innerHeight - 190)); document.querySelectorAll('.toast').forEach(t => t.remove());
+    (await import('./js/components/toast.js')).toastUndo('رسالة الفحص', () => {}, { ms: 60000 }); m.open = true; await new Promise(r => setTimeout(r, 500));
+    const a = m.querySelector('.gv-more-a').getBoundingClientRect(), t = document.querySelector('.toast-undo').getBoundingClientRect(); return { a: [Math.round(a.top), Math.round(a.bottom)], t: [Math.round(t.top), Math.round(t.bottom)] }; });
+  check(seat && (seat.t[1] <= seat.a[0] || seat.t[0] >= seat.a[1]), 'قائمة المقعد ⋯ لا تغطيها الرسالة', JSON.stringify(seat));
+  /* ورقة المستوى تُغلق عند اللمس: لمسة «تراجع» معها تقع عليه لا على زر تحته */
+  for (const y of [0, 150, 420]) {
+    await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await gotoHash(page, '#tasks'); await undoOn();
+    await page.evaluate(v => scrollTo(0, v), y); await page.waitForTimeout(350);
+    await page.evaluate(() => document.querySelector('#level-bar .lv-more, #level-bar .lv-drop').click()); await page.waitForTimeout(500);
+    const b = await page.locator('.toast-undo .tu-btn').boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(700);
+    const u = await page.evaluate(() => [window.__undone || 0, document.querySelectorAll('.lv-menu').length, scrollY]);
+    check(b.y < 200 && u[0] === 1, `ورقة المستوى مفتوحة والتمرير ${y}: لمسة «تراجع» تتراجع مرة واحدة`, JSON.stringify({ y: b.y, u }));
+  }
+  /* والرسالة لا تبقى مجمّدة: رُفع الإصبع خارجها، أو أُلغي اللمس، أو اختفت وهو عليها */
+  await gotoHash(page, '#today');
+  const frozen = await page.evaluate(async () => {
+    const { toastUndo } = await import('./js/components/toast.js'), wait = (n) => new Promise(r => setTimeout(r, n)), out = [];
+    const c = document.querySelector('.toast-container'), up = () => c.classList.contains('is-top'), fire = (e, k) => e.dispatchEvent(new PointerEvent(k, { bubbles: true, pointerId: 7 }));
+    const sheet = Object.assign(document.createElement('div'), { style: 'position:fixed;inset:auto 0 0 0;height:300px;z-index:900' });
+    for (const end of ['pointerup', 'pointercancel', 'removed']) {
+      c.replaceChildren(); let t = toastUndo('رسالة الفحص', () => {}, { ms: 60000 }); await wait(400);
+      fire(t, 'pointerdown'); document.body.append(sheet); await wait(400); const during = up();
+      if (end === 'removed') { t.remove(); await wait(50); t = toastUndo('أخرى', () => {}, { ms: 60000 }); } else fire(document.body, end);
+      await wait(800); out.push([end, during, up()]); sheet.remove(); await wait(400); out.at(-1).push(up());
+    }
+    c.replaceChildren(); return out;
+  });
+  check(frozen.every(([, d, a, z]) => !d && a && !z), 'الرسالة ثابتة والإصبع على الشاشة، ثم تعود إلى قاعدتها كيفما انتهى اللمس', JSON.stringify(frozen));
+  /* والرحلة نفسها بلمس حقيقي: أرشفتان متتاليتان */
+  await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await gotoHash(page, '#admin?tab=works');
+  for (const i of [0, 1]) {
+    await page.locator('#app-root .gear-btn, #app-root [aria-label^="خيارات"]').filter({ visible: true }).nth(i).tap(); await page.waitForTimeout(350);
+    const b = await page.locator('.os-item', { hasText: 'أرشفة' }).boundingBox();
+    await page.touchscreen.tap(b.x + b.width * 0.3, b.y + b.height / 2); await page.waitForTimeout(700);
+  }
+  const arch = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('manzuma_wb_v4')); return ['products', 'initiatives', 'projects'].flatMap(t => d[t] || []).filter(r => r.archived_at || r.status === 'archived').length; });
+  check(arch === 2 && !await page.locator('.os-sheet').count(), 'أرشفتان متتاليتان بلمس حقيقي: العملان مؤرشفان ولم يُتراجع عن الأول', `${arch}`);
+  await ctx.close();
 } finally { await browser.close(); server.close(); }
 if (failures.length) { console.error(`\nفشل فحص الإتاحة (${failures.length}):\n` + failures.join('\n')); process.exit(1); }
 console.log('\nفحص الإتاحة وعرض 390px سليم.');

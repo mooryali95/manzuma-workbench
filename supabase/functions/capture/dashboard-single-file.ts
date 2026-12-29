@@ -75,7 +75,7 @@ function matchText(text, nodes) {
 function cleanTitle(text, said) {
   let s = String(text || '').trim()
     .replace(/^(يا\s*)?سيري[،,\s]*/, '')
-    .replace(/^مهمه|^مهمة/, '').trim();
+    .replace(/^مهم[هة][\s:：،,\-–]*/, '').trim();
   if (said) {
     const esc = said.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const lam = /^ال/.test(said) ? '|لل' + esc.slice(2) : '';   /* «للمكتب الأم» */
@@ -251,7 +251,7 @@ async function loadNodes(db: ReturnType<typeof createClient>, userId: string): P
   bs.data = (bs.data || []).filter(liveRow);
   const allowed = new Set((acc.data || []).map((a: { council_id: string }) => a.council_id));
   const okCouncil = (cid: string | null) => !allowed.size || allowed.has(cid || "council_manzuma");
-  const nodes: Node[] = [{ id: "cmo", level: "cmo", name: "المكتب الأم", aliases: ["المكتب الام", "المكتب", "cmo"], depth: 1, label: "المكتب الأم" }];
+  const nodes: Node[] = [{ id: "cmo", level: "cmo", name: "المكتب الأم", aliases: ["المكتب الام", "المكتب", "cmo"], depth: 1, label: "Value" }];
   for (const c of cs.data || []) {
     if (!okCouncil(c.id)) continue;
     const short = String(c.name_ar).replace(/^(ال)?مجلس\s+(ال)?تنفيذي\s+(ل|لـ)?/, "").replace(/^مجلس\s+/, "").trim();

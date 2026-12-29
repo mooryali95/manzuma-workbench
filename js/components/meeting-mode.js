@@ -5,7 +5,7 @@
  * التنقل: الأسهم أو المسافة أو النقر · Esc للخروج. سمة فاتحة.
  */
 
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, TOP_NAME } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { ORBIT } from '../orbit-config.js';
 import { count } from '../ar.js';   /* v6.58 (L-04، L-09): العدّ بصيغه، و«أطول وقوف» = neck.max */
 import { meetingSlides, flowSentence, daysAr, planBand } from '../orbit-model.js';
@@ -133,7 +133,7 @@ export function openMeeting(m, { title, isOwner, verdict = null, lateCount = m.l
   const draw = () => {
     el.innerHTML = `
       <div class="mt-bar">
-        <span class="mt-brand" dir="ltr"><svg class="brand-mark" viewBox="0 0 74 16" aria-hidden="true" focusable="false"><circle class="bm-1" cx="8" cy="8" r="8"/><circle class="bm-2" cx="27.3" cy="8" r="8"/><circle class="bm-3" cx="46.6" cy="8" r="8"/><circle class="bm-4" cx="66" cy="8" r="8"/></svg><span class="sr-only">منظومة قيمة</span></span>
+        <span class="mt-brand" dir="ltr"><svg class="brand-mark" viewBox="0 0 74 16" aria-hidden="true" focusable="false"><circle class="bm-1" cx="8" cy="8" r="8"/><circle class="bm-2" cx="27.3" cy="8" r="8"/><circle class="bm-3" cx="46.6" cy="8" r="8"/><circle class="bm-4" cx="66" cy="8" r="8"/></svg><span class="sr-only">${escapeText(TOP_NAME)}</span></span>
         <span class="mt-title">${escapeText(title)}</span>
         <span class="mt-pos tnum">${i + 1} / ${slides.length}</span>
         <button class="btn sm" data-x aria-label="خروج من وضع الاجتماع">✕ خروج</button>

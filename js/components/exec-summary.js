@@ -14,7 +14,7 @@ import { pageDate } from '../dates.js';
 import { kpisOf } from '../kpi-model.js';   /* T1: المحدِّد الواحد */
 import { glossaryHtml, decisionsChip, decHref } from './kpi-glossary.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { TERMS, countsLine } from '../terms.js';   /* T3: «المسارات» لا «المحافظ» */
+import { TERMS, countsLine, TOP_SAY } from '../terms.js';   /* T3: «المسارات» لا «المحافظ» */
 
 const NUM_ICON = { late: '⏰', risk: '⚠', need: '⚖' };
 
@@ -29,7 +29,7 @@ function needRow(n) {
 /* m: cockpitModel(...)؛ opts: { scopeName, queueHref } */
 export function execSummaryHtml(m, { scopeName = '', queueHref = '' } = {}) {
   const lvl = m.brandId ? 'brand' : m.orgId ? 'org' : 'top';
-  const who = scopeName || (lvl === 'top' ? 'المنظومة' : m.name);
+  const who = scopeName || (lvl === 'top' ? TOP_SAY : m.name);
   const k = kpisOf(m, who);
   const v = k.verdict;
   const nums = execNumbers(m.counts, (k) => k === 'need' ? queueOf(m) : m.stats.find(s => s.key === k)?.href || '').filter(x => m.stats.some(s => s.key === x.key));   /* T1: «يحتاج انتباهك» يفتح الطابور */
@@ -37,7 +37,7 @@ export function execSummaryHtml(m, { scopeName = '', queueHref = '' } = {}) {
   const blocks = execBlocks({ kinds: !!m.portfolios, needs: true, targets: true });
   const html = {
     verdict: `<header class="ex-block ex-verdict tone-${attr(v.tone)}" data-exec-block="verdict">
-        <p class="ex-eyebrow">الملخص التنفيذي · ${esc(nm(m.name))} · <span>${esc(pageDate(m.today))}</span></p>
+        <p class="ex-eyebrow">الملخص التنفيذي · <bdi>${esc(nm(m.name))}</bdi> · <span>${esc(pageDate(m.today))}</span></p>
         <h2 class="ex-sentence" data-exec-verdict="${attr(v.tone)}">${esc(v.text)}</h2>
       </header>`,
     numbers: `<section class="ex-block ex-numbers" data-exec-block="numbers" data-ck-pulse aria-label="الأرقام الثلاثة">

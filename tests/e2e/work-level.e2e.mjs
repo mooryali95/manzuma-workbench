@@ -160,10 +160,10 @@ async function perTab(browser, vp) {
   console.log(`${TAG} scope-4/5/8: المستوى لكل تبويب، ولا يُكتب إلا باختيار`);
   const { ctx, page } = await open(browser, vp, '#structure?f_o=org_c', { mem: 'org_c' });
   const two = await open(browser, vp, '#item?id=w_m', { ctx });
-  check(await current(two.page) === 'منظومة قيمة', 'رابط عمل في تبويب جديد يُفتح في القمة', await current(two.page));
+  check(await current(two.page) === 'Value', 'رابط عمل في تبويب جديد يُفتح في القمة', await current(two.page));
   check(await saved(page) === 'org_c', 'ولا يكتب فوق المستوى المحفوظ', await saved(page));
   await tab(two.page, 'overview').click(); await wait(two.page);
-  check(await current(two.page) === 'منظومة قيمة' && await saved(page) === 'org_c', 'وتبويبه الرئيسي يبقى في قمته وحده');
+  check(await current(two.page) === 'Value' && await saved(page) === 'org_c', 'وتبويبه الرئيسي يبقى في قمته وحده');
   await go(page, '#item?id=w_c');
   check(await current(page) === 'CMO', 'والتبويب الأول على مستواه عند فتح عمل', await current(page));
   await tab(page, 'overview').click(); await wait(page);
@@ -249,11 +249,11 @@ async function pfLinks(browser, vp) {
   /* لا شريط فوق صفحات العمل: الهيكل من قائمة ⚙ */
   const sub = (v) => async () => { await page.locator('#btn-tools').click(); await wait(page, 200); return page.locator(`#tools-pop [data-optool="${v}"]`); };
   for (const v of ['structure', 'roadmap']) {
-    await run('', `القمة ← رابط ${v}`, () => inPage(v), 'منظومة قيمة', false);
+    await run('', `القمة ← رابط ${v}`, () => inPage(v), 'Value', false);
     await run('org_m', `داخل الكيان ← رابط ${v}`, () => inPage(v), 'منظومة الخبرة', false);
     await run('org_c', `من CMO ← رابط ${v}`, () => inPage(v), 'منظومة الخبرة', true);
   }
-  await run('', 'القمة ← ⚙ الهيكل', sub('structure'), 'منظومة قيمة', false);
+  await run('', 'القمة ← ⚙ الهيكل', sub('structure'), 'Value', false);
   await run('org_c', 'من CMO ← ⚙ الهيكل', sub('structure'), 'منظومة الخبرة', true);
   await shot(page, 'pf-out');
   await ctx.close();

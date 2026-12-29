@@ -34,7 +34,7 @@ import { runConceptAction, conceptGearHtml } from '../components/concept-actions
 import { gearHtml, wireGears } from '../components/gear.js';
 import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { openQuickCreate } from '../components/quick-create.js';
-import { isLeadView, editInOpsHtml, FINISH_IN_OPS } from '../components/hub-tabs.js';   /* C3 */
+import { isLeadView, editInOpsHtml, FINISH_IN_OPS, revealTab } from '../components/hub-tabs.js';   /* C3 */
 import { mountTagInput } from '../components/tag-input.js';
 import { tagsOf, tagStats, tagsOn } from '../tags-model.js';
 
@@ -299,6 +299,7 @@ export function renderItem(root, store, router, params = {}) {
     else if (a === 'open-plan') openInPlanner(item.planner_project_id);
     else if (a === 'add-stage') page.addStage();
   });
+  revealTab(root);   /* أخيراً: التبويب المفتوح ظاهر كاملاً في شريطه */
 }
 
 /* P3: خطوة المنتج والمبادرة التالية، ولا تُقال ومعها متأخر (قائمة «المتأخر» فوقها تكفي) */

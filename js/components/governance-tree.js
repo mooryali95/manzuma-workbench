@@ -1,6 +1,6 @@
 /**
  * components/governance-tree.js (T4 «الشجرة»)
- * الشجرة الواحدة: منظومة قيمة ← كيان ← مجلس ← محفظة ← مفهوم ← منتج ← عمل. زر في «الكيانات» (gv=tree) وتبويب في صفحة الكيان (tab=tree).
+ * الشجرة الواحدة: Value ← كيان ← مجلس ← محفظة ← مفهوم ← منتج ← عمل. زر في «الكيانات» (gv=tree) وتبويب في صفحة الكيان (tab=tree).
  *  • الأرقام من مصدرها الواحد (tree-context.js): رقم كل صف مجموع ما تحته، والجذر = رأس الصفحة.
  *  • المغلق لا يُرسم، والفتح والطيّ يضيفان فرعهما وحده ولا يعيدان الصفحة.
  *  • المفتوح والموضع يُحفظان لكل نافذة (sessionPrefs)، والبحث والتصفية في الرابط (q, late, arch, f_e, hb)، و«at=<نوع>:<معرّف>» يفتح الطريق إلى عنصر
@@ -158,7 +158,7 @@ export function renderTree(host, store, router, opts) {
     ${want && !seen ? `<p class="gt-note" data-gt-missing role="status">${target ? 'العنصر المطلوب خارج الفلتر الحالي.' : 'العنصر المطلوب ليس في هذه الشجرة، أو غير متاح لك.'}</p>` : ''}
     ${E.count ? `<p class="gt-note" data-gt-hidden="${E.count}" role="status">${all ? 'تظهر الأماكن التي لا أعمال فيها ضمن الفلتر.' : `أُخفي ${esc(count(E.count, ['مكان', 'مكانان', 'أماكن', 'مكاناً']))} بلا أعمال ضمن الفلتر.`} <button type="button" class="fp-link" data-gt-empties>${all ? 'أخفِها' : 'أظهرها'}</button></p>` : ''}
     ${roots.length ? `<div class="gt-card">
-      ${level.orgId ? '' : `<p class="gt-root" id="gt-root" data-gt-root data-n="${F.tally.n}" data-late="${F.tally.late}"><b>${TOP_NAME}</b><span class="gt-facts tnum"><span class="gt-n">أعمال <b>${F.tally.n}</b></span>${F.tally.late ? `<span class="gt-late">متأخر <b>${F.tally.late}</b></span>` : ''}</span></p>`}
+      ${level.orgId ? '' : `<p class="gt-root" id="gt-root" data-gt-root data-n="${F.tally.n}" data-late="${F.tally.late}"><bdi><b>${TOP_NAME}</b></bdi><span class="gt-facts tnum"><span class="gt-n">أعمال <b>${F.tally.n}</b></span>${F.tally.late ? `<span class="gt-late">متأخر <b>${F.tally.late}</b></span>` : ''}</span></p>`}
       <ul class="gt-tree" role="tree" ${level.orgId ? `aria-label="شجرة ${attr(nm(store.orgById(level.orgId)?.name_ar || ''))}"` : 'aria-labelledby="gt-root"'}>${roots.map((n, i) => rowHtml(o, n, i + 1, roots.length)).join('')}</ul></div>
       ${narrowed ? '<p class="gt-note it-muted">الأرقام للمكان كله، والمعروض ما طابق الفلتر.</p>' : ''}`
       : `<p class="cn-empty idle" data-gt-empty role="status">${narrowed ? 'لا شيء يطابق الفلتر. <button type="button" class="btn sm" data-gt-clear>امسح الفلتر</button>' : E.count ? 'لا أعمال تطابق الفلتر أعلى الصفحة.' : level.brandId ? 'لا أعمال لهذا البراند هنا بعد.' : 'لا مجالس بعد.'}</p>`}

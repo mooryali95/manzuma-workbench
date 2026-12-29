@@ -55,13 +55,17 @@ test('S6: خطة الاعتماد بالنطاق والعمليات والترا
   assert.deepEqual(all.items.map(r => r.id), ['a', 'c']);
   assert.deepEqual(all.phases.map(p => p.id), ['p1', 'p2', 'p4']);
   assert.deepEqual(all.counts, { items: 2, phases: 1, milestones: 2 });
-  assert.equal(approvalSummary(all), 'سيُعتمد 2 عملاً و1 مرحلة و2 معلماً.');
+  assert.equal(approvalSummary(all), 'سيُعتمد عملان ومرحلة واحدة ومعلمان.');
   const g = approvalPlan(full, { lane: 'growth' });
   assert.deepEqual([g.items.map(r => r.id), g.phases.map(p => p.id)], [['a'], ['p1', 'p2']], 'مرحلة مقترحة تحت عمل معتمد تُعتمد');
   assert.deepEqual(approvalPlan(full, { itemIds: ['c'] }).items.map(r => r.id), ['c'], 'حصر بما يظهر');
   const none = approvalPlan(full, { lane: 'councils' });
   assert.ok(none.empty);
   assert.equal(approvalSummary(none), 'لا شيء مقترح في هذا النطاق.');
+  const sum = (items, phases, milestones) => approvalSummary({ counts: { items, phases, milestones } });
+  assert.equal(sum(1, 1, 1), 'سيُعتمد عمل واحد ومرحلة واحدة ومعلم واحد.');
+  assert.equal(sum(5, 4, 3), 'سيُعتمد 5 أعمال و4 مراحل و3 معالم.');
+  assert.equal(sum(12, 61, 0), 'سيُعتمد 12 عملاً و61 مرحلة.');
   const ops = approvalOps(g);
   assert.deepEqual(ops.map(o => [o.table, o.id, o.patch.plan_state]), [['projects', 'a', 'approved'], ['project_phases', 'p1', 'approved'], ['project_phases', 'p2', 'approved']]);
   assert.deepEqual(approvalUndo(ops).map(o => [o.id, o.patch.plan_state]), [['p2', 'proposed'], ['p1', 'proposed'], ['a', 'proposed']]);

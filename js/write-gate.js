@@ -19,6 +19,8 @@ export function checkWriteGate(act = '') {
   try { notify?.(); } catch { /* المنبّه اختياري */ }
   throw Object.assign(new Error(LEAD_RO_MSG), { code: 'LEAD_READONLY' });
 }
+/* سؤال صامت بلا تنبيه: ليعرض الزر اسمه الصحيح قبل الضغط («انتقل إلى التشغيل…» حين تُرفض الكتابة هنا) */
+export const writeOpen = (act = '') => !!bypass || !probe || !probe(act);
 /* هل تمر الكتابة الآن؟ (يعرض التنبيه نفسه إن رُفضت) لمن يفحص قبل تغيير حالة نافذته */
 export function writeAllowed(act = '') { try { checkWriteGate(act); return true; } catch { return false; } }
 /* P1b: كتابة المخطِّط (savePlanOps، setPlanBaseline) لا تمر بـStore، فتمر من هنا: البوابة أولاً ثم الكتابة */

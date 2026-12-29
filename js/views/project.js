@@ -115,7 +115,7 @@ export function renderProjectDetail(root, store, router, params) {
     listCard.className = 'card';
     listCard.style.cssText = 'margin-top:18px';
     listCard.innerHTML = `
-      <h3 class="h3" style="font-size:14px;margin:0 0 12px">قائمة المراحل</h3>
+      <h3 class="h3" style="font-size:var(--m-md, 14px);margin:0 0 12px">قائمة المراحل</h3>
       <div id="phase-rows"></div>
     `;
     const rowsRoot = listCard.querySelector('#phase-rows');
@@ -127,11 +127,11 @@ export function renderProjectDetail(root, store, router, params) {
       row.innerHTML = `
         <div style="flex:1;min-width:0;">
           <div style="font-weight:500;color:var(--ink-1);">${escapeText(nm(p.name_ar))}</div>
-          <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">${escapeText(p.start_date ? dualDate(p.start_date) : '—')} ← ${escapeText(p.end_date ? dualDate(p.end_date) : '—')}${dep ? ` · <span class="dep-meta">⛓ بعد: ${escapeText(nm(dep.name_ar))}</span>` : ''}</div>
+          <div style="font-size:var(--m-sm, 11px);color:var(--ink-3);margin-top:2px;">${escapeText(p.start_date ? dualDate(p.start_date) : '—')} ← ${escapeText(p.end_date ? dualDate(p.end_date) : '—')}${dep ? ` · <span class="dep-meta">⛓ بعد: ${escapeText(nm(dep.name_ar))}</span>` : ''}</div>
         </div>
         ${overduePhase(p, riyadhToday()) ? `<span class="status-pill" data-s="blocked" data-phase-late>متأخرة ${forDays(dayDiff(String(p.end_date || p.start_date).slice(0, 10), riyadhToday()))}</span>` : ''}
         ${reportedOpen(p) ? waitPill : `<span class="status-pill" data-s="${p.status}">${statusLabelAr(p.status)}</span>`}
-        <span class="tnum" style="font-size:11px;color:var(--ink-2);min-width:35px;text-align:left;">${p.progress || 0}%</span>
+        <span class="tnum" style="font-size:var(--m-sm, 11px);color:var(--ink-2);min-width:35px;text-align:left;">${p.progress || 0}%</span>
         ${mayEdit ? `<button class="btn-icon sm" data-edit="${escapeAttr(p.id)}" aria-label="تعديل المرحلة: ${escapeAttr(p.name_ar || '')}">✎</button>` : ''}
         ${mayDel ? `<button class="btn-icon sm" data-del="${escapeAttr(p.id)}" aria-label="حذف المرحلة: ${escapeAttr(p.name_ar || '')}" style="color:var(--danger)">×</button>` : ''}
       `;

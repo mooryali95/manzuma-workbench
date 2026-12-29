@@ -7,6 +7,21 @@
 .cb-mode .sx-tab{ text-decoration:none; display:inline-flex; align-items:center; white-space:nowrap; }
 .cb-mode .sx-tab.on{ background:var(--paper); color:var(--gold-ink); box-shadow:var(--shadow-sm); }
 
+/* ─── S4: المجالس التي تنتظر خططها الاعتماد (قائمة تسبق اللوحة) ─── */
+.cb-wait{ margin:0 0 12px; padding:14px 16px; border-inline-start:4px solid var(--brand-gold); }
+.cb-wait h3{ margin:0 0 4px; font-size:var(--fs-lg); }
+.cb-wait p{ margin:0; }
+.cb-wait ul{ list-style:none; margin:10px 0 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; }
+.cb-wait li a{ display:flex; align-items:center; gap:10px; min-height:52px; padding:8px 12px; border:1px solid var(--line-strong); border-radius:var(--r-md);
+  background:var(--paper); color:var(--ink-1); text-decoration:none; }
+.cb-wait li a:hover{ border-color:var(--gold-mid); background:var(--gold-bg-soft); }
+.cb-wait li b{ flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
+.cb-wait li span{ color:var(--ink-2); font-size:var(--fs-sm); text-align:end; }
+.cb-wait li i{ font-style:normal; color:var(--brand-green); }
+.cb-wait p > a{ display:inline-flex; align-items:center; min-height:44px; color:var(--brand-green); font-weight:700; }
+.cb-wait ul + p, .cb-wait p + p{ margin-top:8px; }
+@media print{ .cb-wait{ display:none !important; } }
+
 /* ─── شريط التحكم ─── */
 .cb-ctl{ display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:12px 0 8px; }
 .cb-ctl .sx-tab.on{ background:var(--paper); color:var(--gold-ink); box-shadow:var(--shadow-sm); }
@@ -152,7 +167,7 @@
   .cb-mode{ margin:0 0 6px; }
   /* item.css يخفي أزرار رأس الخطة على الجوال؛ مبدّل الوضع والطباعة والتصدير تبقى */
   .rm-hero.cb-hero .sx-actions{ display:flex; }   /* Q3: المبدّل في ترويسة «الخطة»؛ أفعال اللوحة تبقى على الجوال */
-  .rm-hero.cb-hero .sx-actions > :not([data-overview], [data-cb-print], [data-cb-csv], [data-cb-approve]){ display:none; }
+  .rm-hero.cb-hero .sx-actions > :not([data-overview], [data-cb-print], [data-cb-csv], [data-cb-approve], [data-to-ops]){ display:none; }
 }
 
 /* ─── نسخة المجلس (S4): رأس وتذييل وأسماء المعالم تظهر في الطباعة وحدها ─── */
@@ -164,7 +179,7 @@
 body.cb-printing .shell{ max-width:none; margin:0; padding:0; }
 body.cb-printing .app-header, body.cb-printing .shell-footer, body.cb-printing .mobile-nav{ display:none !important; }
 body.cb-printing #app-root{ width:1227px; }
-body.cb-printing .cb-hero, body.cb-printing .fb-host, body.cb-printing .fp, body.cb-printing .cb-ctl, body.cb-printing .cb-card, body.cb-printing .cb-mode, body.cb-printing .hub-tabs{ display:none !important; }
+body.cb-printing .cb-wait, body.cb-printing .cb-hero, body.cb-printing .fb-host, body.cb-printing .fp, body.cb-printing .cb-ctl, body.cb-printing .cb-card, body.cb-printing .cb-mode, body.cb-printing .hub-tabs{ display:none !important; }
 body.cb-printing .cb-print-head{ display:block; margin:0 0 8px; padding-bottom:6px; border-bottom:2px solid var(--brand-gold-deep); }
 body.cb-printing .cb-print-head h1{ margin:0 0 4px; font-size:20px; color:var(--ink-1); }
 body.cb-printing .cb-print-head dl{ display:flex; flex-wrap:wrap; gap:2px 16px; margin:0; font-size:11px; }

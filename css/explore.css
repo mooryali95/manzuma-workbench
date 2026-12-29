@@ -10,7 +10,7 @@
 .bt ul{ margin-inline-start:14px; padding-inline-start:12px; border-inline-start:1px dashed var(--line-strong); }
 .bt-row{ display:flex; align-items:center; gap:6px; padding:4px 6px; border-radius:var(--r-sm); min-width:0; }
 .bt-row:hover{ background:var(--softest); }
-.bt-tog{ flex:none; width:22px; height:22px; border:0; background:none; cursor:pointer; color:var(--ink-3); font-size:12px; border-radius:var(--r-xs); }
+.bt-tog{ flex:none; width:22px; height:22px; border:0; background:none; cursor:pointer; color:var(--ink-3); font-size:var(--m-sm, 12px); border-radius:var(--r-xs); }
 .bt-tog:hover{ background:var(--soft); color:var(--ink-1); }
 .bt-leaf{ cursor:default; display:inline-grid; place-items:center; }
 .bt-leaf:hover{ background:none; }

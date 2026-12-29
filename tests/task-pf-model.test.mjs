@@ -89,7 +89,7 @@ test('المحوّل المحلي يقبل link_level «org» ويرفض الم�
   assert.doesNotThrow(() => guardTaskRow(s, { source: 'mi', done: true }, null, { source: 'mi' }));
 });
 
-test('منظومة قيمة وغير المربوطة ظاهرة تحت أي نطاق كيان أو براند (كما في main)', () => {
+test('Value وغير المربوطة ظاهرة تحت أي نطاق كيان أو براند (كما في main)', () => {
   for (const t of [{ link_level: 'cmo', link_id: null }, { link_level: null, link_id: null }, {}]) {
     assert.equal(taskInOrgScope(full, t, { orgId: 'o1' }), true);
     assert.equal(taskInOrgScope(full, t, { brandId: 'b1' }), true);

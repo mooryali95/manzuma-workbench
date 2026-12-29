@@ -877,7 +877,7 @@
 .plan-bar-fill{ height:100%; background:var(--brand-gold); border-radius:6px; }
 .plan-bar.crit .plan-bar-fill{ background:var(--danger-soft); }
 .plan-milestone{
-  position:absolute; top:1px; font-size:10px; color:var(--brand-gold-deep);
+  position:absolute; top:1px; font-size:var(--m-sm, 10px); color:var(--brand-gold-deep);
   transform:translateX(50%);
 }
 
@@ -1285,7 +1285,7 @@ body.mt-open{ overflow:hidden; }
 /* صفحة المشروع */
 .dc-section{ margin-bottom:18px; display:grid; gap:12px; }
 .dc-section-head{ display:flex; justify-content:space-between; align-items:center; gap:10px; }
-.dc-section-head .h3{ margin:0; font-size:14px; }
+.dc-section-head .h3{ margin:0; font-size:var(--m-md, 14px); }
 
 /* صفحة المجالس: ما ينتظر الاجتماع */
 .cn-agenda{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:var(--fs-xs); }
@@ -1321,7 +1321,7 @@ body.mt-open{ overflow:hidden; }
 .og-tabs{ display:flex; gap:var(--s-1); border-bottom:1px solid var(--line-strong); }
 .og-tabs a{ display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 var(--s-4); margin-bottom:-1px; border-bottom:3px solid transparent; color:var(--ink-2); font-weight:600; text-decoration:none; white-space:nowrap; }
 .og-tabs a:hover{ color:var(--ink-1); }
-.og-tabs a[aria-current]{ color:var(--id-teal); border-bottom-color:var(--id-teal); font-weight:800; }
+.og-tabs a[aria-current]{ color:var(--brand-green); border-bottom-color:var(--brand-gold); font-weight:800; }
 .og-tabs b{ font-size:var(--fs-sm); color:var(--ink-3); }
 .og-overview{ display:grid; grid-template-columns:minmax(0, 1fr); gap:var(--s-3); }
 .og-overview .cn-more{ margin-block:0; }

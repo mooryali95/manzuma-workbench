@@ -6,7 +6,7 @@
  */
 import { count } from './ar.js';
 import { gregorian, clockTime, clock24, riyadhDay, riyadhToday, addDays } from './dates.js';
-import { fixCouncilName, displayName } from './terms.js';
+import { fixCouncilName, displayName, TOP_NAME } from './terms.js';
 import { FIELD_LABEL, redact, changedKeys } from './audit-model.js';
 import { FIELD_AR } from './data/outbox-adapter.js';
 import { csvCell } from './exec-model.js';
@@ -266,7 +266,7 @@ export const contextOf = (summary, councils = []) => {
 const labels = (o, f = (x) => x.label_ar || x.ar || x.label) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v : f(v)]));
 const byId = (arr, l = 'label_ar') => Object.fromEntries(arr.map(x => [x.id ?? x.key, x[l]]));
 const ENTITY_TYPE = { product: 'منتج', initiative: 'مبادرة', project: 'مشروع', individual: 'فرد', organization: 'جهة', formation: 'تشكيل' };
-const LINK_LEVEL = { cmo: 'المكتب', org: 'الكيان', council: 'المجلس', portfolio: 'المحفظة', concept: 'المفهوم', item: 'العمل', brand: 'البراند' };
+const LINK_LEVEL = { cmo: TOP_NAME, org: 'الكيان', council: 'المجلس', portfolio: 'المحفظة', concept: 'المفهوم', item: 'العمل', brand: 'البراند' };
 const TARGET_KIND = { ...LINK_LEVEL, individual: 'فرد', entity: 'جهة', formation: 'تشكيل' };
 const ROLES = { ...labels(ROLE_INFO), ...ROLE_LABEL };
 const PHASE = labels(PHASE_STATUSES), SEAT = labels(SEAT_STATES), REQ = labels(REQ_STATES);

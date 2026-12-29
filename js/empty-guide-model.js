@@ -50,6 +50,7 @@ export function emptyGuideFor(route, state, { canWrite = true } = {}) {
   const key = view === 'councils' && /[?&]gv=tree(&|$)/.test(route) ? 'tree' : GUIDES[view] ? view : navKeyOf(route);
   if (!key || !GUIDES[key]) return null;
   if (OWN_EMPTY.has(view)) return null;
+  if (view === 'workshops' || view === 'workshop') return null;   /* S4: إرشاد «التشكيلات» في صفحتها وحدها؛ «ورش العمل» و«الوارد من MI» لهما حالتهما الفارغة */
   const g = GUIDES[key];
   if (hasData(g.need, state)) return null;
   /* writer: وجهة كتابية (إنشاء تشكيل في «الإدارة») تُخفى عن القارئ كزر الإنشاء */

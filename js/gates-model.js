@@ -8,6 +8,7 @@
 import { isPlanLane } from './council-board-model.js';
 import { DEFAULT_TOL } from './variance-model.js';
 import { latePhase } from './metrics.js';
+import { count } from './ar.js';
 
 const S = (x) => String(x ?? '');
 const DAY = 86_400_000;
@@ -99,9 +100,9 @@ export function approvalSummary(plan) {
   const c = plan?.counts || { items: 0, phases: 0, milestones: 0 };
   if (plan?.empty) return 'لا شيء مقترح في هذا النطاق.';
   const parts = [];
-  if (c.items) parts.push(`${c.items} عملاً`);
-  if (c.phases) parts.push(`${c.phases} مرحلة`);
-  if (c.milestones) parts.push(`${c.milestones} معلماً`);
+  if (c.items) parts.push(count(c.items, 'work'));
+  if (c.phases) parts.push(count(c.phases, 'phase'));
+  if (c.milestones) parts.push(count(c.milestones, 'milestone'));
   return `سيُعتمد ${parts.join(' و')}.`;
 }
 

@@ -721,7 +721,7 @@ function renderShellHeader(rootHeader) {
 
   rootHeader.innerHTML = `
     <div class="lhs">
-      <h1 class="h1 brand"><a href="#councils?f_o=" dir="ltr" title="الكيانات" aria-label="منظومة قيمة — الكيانات"><svg class="brand-mark" viewBox="0 0 74 16" aria-hidden="true" focusable="false"><circle class="bm-1" cx="8" cy="8" r="8"/><circle class="bm-2" cx="27.3" cy="8" r="8"/><circle class="bm-3" cx="46.6" cy="8" r="8"/><circle class="bm-4" cx="66" cy="8" r="8"/></svg><span class="sr-only">${escape(APP.brand)}</span></a></h1>
+      <h1 class="h1 brand"><a href="#councils?f_o=" dir="ltr" title="الكيانات" aria-label="${escape(APP.brand)} — الكيانات"><svg class="brand-mark" viewBox="0 0 74 16" aria-hidden="true" focusable="false"><circle class="bm-1" cx="8" cy="8" r="8"/><circle class="bm-2" cx="27.3" cy="8" r="8"/><circle class="bm-3" cx="46.6" cy="8" r="8"/><circle class="bm-4" cx="66" cy="8" r="8"/></svg><span class="sr-only">${escape(APP.brand)}</span></a></h1>
       <div class="lv-row" id="level-row" hidden><nav class="lv-bar" id="level-bar" aria-label="المستوى"></nav></div>
       <div class="sub brand-sub">
         <span class="ver">الإصدار ${APP.version}</span>
@@ -1075,7 +1075,7 @@ function currentScope() {
 }
 /* U1: الشارة والصفحات من مصدر واحد (js/scope.js): الرابط أولاً ثم النطاق المحفوظ */
 function resolvedScope(view, params = {}) { return resolveScope(view, params, store); }
-/* V1: شريط المستوى بجوار الشعار يحل محل الشارة: منظومة قيمة ← الكيان ← البراند، وفلتر الصفحة رقاقة بعده */
+/* V1: شريط المستوى بجوار الشعار يحل محل الشارة: Value ← الكيان ← البراند، وفلتر الصفحة رقاقة بعده */
 let lastLevel = null, levelByBar = false;
 /* مستوى التبويب (الاختيار الصريح أو آخر كيان فُتح): مصدر واحد تقرؤه صفحات العمل */
 const tabLevel = () => urlLevel('', effectiveParams({}), store?.full);

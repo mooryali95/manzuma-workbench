@@ -259,7 +259,7 @@ function renderConceptSections(root, store, router, concepts) {
     const grid = sec.querySelector('.items-grid');
     if (!items.length) {
       const empty = document.createElement('div');
-      empty.style.cssText = 'padding:14px 8px;font-size:11px;color:var(--ink-3);text-align:center;font-style:italic';
+      empty.style.cssText = 'padding:14px 8px;font-size:var(--m-sm, 11px);color:var(--ink-3);text-align:center;font-style:italic';
       empty.textContent = 'لا توجد عناصر مطابقة';
       grid.appendChild(empty);
     } else {
@@ -504,7 +504,7 @@ export function deleteItem(store, router, item) {
 /* ─── Helpers ─── */
 function kpiSmall(label, value) {
   return `<div class="kpi" style="padding:8px 12px;">
-    <div class="kpi-label" style="font-size:9px;">${escapeText(label)}</div>
+    <div class="kpi-label" style="font-size:var(--m-sm, 9px);">${escapeText(label)}</div>
     <div class="kpi-value" style="font-size:18px;">${escapeText(value)}</div>
   </div>`;
 }

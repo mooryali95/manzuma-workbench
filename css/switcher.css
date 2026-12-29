@@ -116,17 +116,17 @@
   border-radius: var(--r-pill); cursor: pointer; white-space: nowrap;
 }
 .ss-chip .ss-dot { width: 6px; height: 6px; }
-.ss-chip .ss-late { font-size: 10px; }
+.ss-chip .ss-late { font-size: var(--m-sm, 10px); }
 .ss-chip.is-active { border-color: var(--gold-mid); background: var(--gold-bg); color: var(--ink-1); }
 .ss-chip.is-current { font-weight: 700; color: var(--ink-1); }
 @media (max-width: 640px) { .ss-chip { min-height: 36px; padding: 0 var(--s-3); } }
 /* U1: ✕ بجانب الشارة يصعد مستوى في النطاق */
-.scope-x { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin-inline-start: 2px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); font: inherit; font-size: 12px; cursor: pointer; }
+.scope-x { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin-inline-start: 2px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); font: inherit; font-size: var(--m-sm, 12px); cursor: pointer; }
 .scope-x:hover { background: var(--gold-bg, var(--bg-2)); color: var(--ink-1); }
 .scope-x:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .scope-x[hidden] { display: none; }
 
-/* ─── V1: شريط المستوى بجوار الشعار (منظومة قيمة ← الكيان ← البراند) ─── */
+/* ─── V1: شريط المستوى بجوار الشعار (Value ← الكيان ← البراند) ─── */
 /* S2: صف المستوى كامل العرض تحت الترويسة */
 .lv-row { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; margin: -12px 0 var(--s-3); padding: 6px 12px; background: var(--gold-bg); border: 1px solid var(--gold-mid); border-radius: var(--r-md); min-width: 0; }
 .lv-bar { display: flex; align-items: center; gap: var(--s-1); min-width: 0; max-width: 100%; flex: 1 1 auto; flex-wrap: wrap; font-size: var(--fs-md); }
