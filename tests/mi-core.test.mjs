@@ -112,6 +112,9 @@ test('التحويل: الخفيف والتفاصيل', () => {
   assert.equal(rowFromItem({ id: 5, title: null }).id, '5');
   const d = fullFromDetail(FEED[0]);
   assert.equal(d.actions.length, 1); assert.equal(d.actions[0].due, '2026-12-20');
+  /* الاسم نصاً أو كائناً، والفارغ يسقط (v6_116) */
+  const n = fullFromDetail({ id: 'm', actions: [{ text: 'أ', owner: { name: ' سالم ' } }, { text: 'ب', owner: ' ' }, { text: 'ج', owner: {} }], participants: [' عمر ', { full_name: 'سارة' }, null, '', {}] });
+  assert.deepEqual(n.actions.map(a => a.owner), ['سالم', null, null]); assert.deepEqual(n.participants, ['عمر', 'سارة']);
 });
 test('المراجعة: لا تجاهل لمستورد، والإرجاع يحفظ المعتمد، والإشعار يُكمل «جديداً» ناقصاً', async () => {
   const db = fakeDb([{ id: 'm1', state: 'imported', entity_key: 'org_m', applied: { d: { 0: 'dc1' } } }, { id: 'm2', state: 'new', title: '' }]);

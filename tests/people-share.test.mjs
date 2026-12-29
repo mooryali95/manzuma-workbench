@@ -87,7 +87,7 @@ test('مصدر المهمة: «اجتماع» و«ورشة» يُحفظان بع
   assert.equal(dbSource(t), 'manual'); assert.equal(dbSource(t, true), 'mi');
 });
 
-test('صفحة الفرد: الحرفان، وجملة ما يحتاج انتباهاً، والمتأخر أولاً، ولا اجتماعات ولا درجة', () => {
+test('صفحة الفرد: الحرفان، وجملة ما يحتاج انتباهاً، والمتأخر أولاً، ولا درجة', () => {
   assert.equal(initials('د. نورة القحطاني'), 'ن ق'); assert.equal(initials('فيصل'), 'ف');
   assert.equal(attentionText(0, 0), '');
   assert.equal(attentionText(1, 0), 'مهمة متأخرة واحدة.'); assert.equal(attentionText(2, 1), 'مهمتان متأخرتان، ومقعد واحد بانتظار التثبيت.');
@@ -96,12 +96,12 @@ test('صفحة الفرد: الحرفان، وجملة ما يحتاج انتب�
   assert.equal(p.role, 'مستشارة حوكمة'); assert.equal(personPage(s, f.individuals[1], { today: T }).role, 'التعليم', 'القطاع حين لا مسمى');
   assert.deepEqual(p.open.map(l => l.id).slice(0, 2), ['t1', 't2']); assert.equal(p.open.at(-1).id, 't5');
   assert.equal(p.attention, 'مهمتان متأخرتان، ومقعد واحد بانتظار التثبيت.');
-  assert.ok(!Object.keys(p).some(k => /meet|score|rating|rank|grade/i.test(k)), 'لا قسم اجتماعات ولا تقييم');
+  assert.ok(!Object.keys(p).some(k => /score|rating|rank|grade/i.test(k)), 'لا تقييم');
   assert.deepEqual(affiliationLines(f, 'ind1').map(l => l.where), ['في منظومة', 'الانتماء العام']);
 });
 test('التبويب الثالث: للمالك وصاحبها ومن يعدّل الموارد، ومن سواهم إلى «نظرة»', () => {
   const f = F();
-  assert.equal(tabsFor(S(f), 'ind1').length, 3); assert.equal(tabOf(S(f, 'u1', { canWrite: false }), 'ind1', 'data'), 'data', 'صاحبها');
+  assert.equal(tabsFor(S(f), 'ind1').length, 3, 'بلا v6_116 لا «الاجتماعات»'); assert.equal(tabOf(S(f, 'u1', { canWrite: false }), 'ind1', 'data'), 'data', 'صاحبها');
   assert.equal(tabOf(S(f, 'u3', { canWrite: false }), 'ind1', 'data'), 'overview');
 });
 

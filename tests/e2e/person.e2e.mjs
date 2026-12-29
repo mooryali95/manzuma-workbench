@@ -1,6 +1,6 @@
 /**
  * person.e2e.mjs — «ملف المورد» (v6_115، 1280 و390):
- *   (1) الصفحة بتبويباتها الثلاثة، والحرفان، وما يحتاج انتباهاً، ولا اجتماعات ولا تقييم  (2) الإسناد بجملة «من يراها؟» و«تراجع»، والإنجاز
+ *   (1) الصفحة بتبويباتها الأربعة للمالك، والحرفان، وما يحتاج انتباهاً، ولا تقييم  (2) الإسناد بجملة «من يراها؟» و«تراجع»، والإنجاز
  *   (3) البيانات والتواصل والحساب، والسجل  (4) غير المالك: لا تبويب ثالثاً ولا رقم، والتبويب لا ينتقل إلى فرد آخر
  *   (5) من كيان كامل: المهام على عمل ومجلس، وإضافة فرد داخله  (6) المقعد المثبت يجعله داخلياً في كيانه وحده، و«تراجع»
  *   (9) موانع الدمج قبل زره، و«لا جديد» لا تُقال مع ما وصل
@@ -24,11 +24,11 @@ async function page1(browser, w, h) {
   const chips = await T(page, '.it-chips');
   check(/انتماء داخلي: منظومة/.test(chips) && /انتماء خارجي: مكتب المشاريع/.test(chips) && /عضو في مجلسين/.test(chips), 'الانتماء لكل كيان، والمثبت وحده يُعد', chips);
   check((await T(page, '[data-attention]')).includes('مهمتان متأخرتان، ومقعد واحد بانتظار التثبيت.'), 'ما يحتاج انتباهاً', await T(page, '[data-attention]'));
-  check(await has(page, '.it-tab') === 3 && /3 مقاعد|المقعد 3 · أمين السر/.test(await T(page, '[data-card=seats]')), 'ثلاثة تبويبات، والمقعد بصفته');
+  check(await has(page, '.it-tab') === 4 && /3 مقاعد|المقعد 3 · أمين السر/.test(await T(page, '[data-card=seats]')), 'أربعة تبويبات للمالك، والمقعد بصفته');
   check(await page.locator('[data-card=tasks] [data-task]').first().getAttribute('data-task') === 't1' && await has(page, '[data-card=tasks] [data-task]') === 4, 'أربع مهام، المتأخرة أولاً');
   check(await has(page, '[data-card=responsible] [data-work]') === 2, 'مسؤول عن عملين');
   const all = await T(page, '#app-root');
-  check(!/اجتماع|تقييم|درجة|نقاط/.test(all), 'لا قسم اجتماعات ولا تقييم');
+  check(!/تقييم|درجة|نقاط/.test(all), 'لا تقييم');
   check(await over(page) <= 0, 'لا تمرير أفقي', await over(page));
   for (const [tab, sel] of [['works', '[data-panel=works]'], ['data', '[data-panel=data]']]) {
     await page.locator(`[data-tab=${tab}]`).click(); await page.waitForSelector(sel);
@@ -97,6 +97,7 @@ async function others(browser, w, h) {
   console.log(`${state.tag} (4) لغير المالك`);
   let { ctx, page } = await open(browser, { w, h, as: 'viewer', hash: NOURA + '&tab=data' });
   check(await has(page, '.it-tab') === 2 && await has(page, '[data-panel=overview]') === 1, 'المشاهد: تبويبان، و tab=data يعود إلى «نظرة»');
+  check(await has(page, '[data-tab=meetings]') === 0 && !/اجتماع|تقييم|درجة|نقاط/.test(await T(page, '#app-root')), 'ولا اجتماعات ولا تقييم لغير المالك');
   check(!/966|example\.test|تفضّل اجتماعات/.test(await T(page, '#app-root')) && await has(page, '[data-panel] [data-pt]') === 0, 'بلا رقم ولا بريد ولا ملاحظات ولا خانات');
   check(/المهام التي يحق لك رؤيتها فقط/.test(await T(page, '[data-card=tasks]')), 'ويُقال له إن القائمة ما يحق له');
   await ctx.close();

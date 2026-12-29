@@ -100,15 +100,17 @@ async function sc(page) {
   await page.locator('[data-name="m"]').selectOption(''); await confirmModal(page);
   check((await cardOf(page, 'منصة الرعاية')).match?.none === true && (await card().locator('.ws-match').innerText()).includes('ستُنشأ جديدة'), 'مُسحت المطابقة صراحة');
 }
+/* v6_116: المالك يُسأل عن الشخص؛ والمطابق اقتراح لا جواب */
+const answer = async (page, act) => { await page.locator(`[data-pn-ask] [data-pn-act="${act}"]`).click(); await page.waitForTimeout(500); if (act === 'new') { await page.locator('#modal-confirm').click(); await page.waitForTimeout(500); } };
 async function sd(page) {
   console.log(`${TAG} (d) الاعتماد`);
   const n0 = ((await LS(page)).individuals || []).length;
-  await byTitle(page, 'نورة القحطاني').locator('[data-ws-act="approve"]').click(); await confirmDiffDlg(page);
+  await byTitle(page, 'نورة القحطاني').locator('[data-ws-act="approve"]').click(); await answer(page, 'new');
   let s = await LS(page);
   const nora = (s.individuals || []).find(p => p.name_ar === 'نورة القحطاني');
   check(nora && nora.affiliation === 'external' && String(nora.notes).includes('ورشة الأيتام'), 'الشخص غير المطابق فرد خارجي جديد موسوم', J(nora));
   check((await cardOf(page, 'نورة القحطاني')).result?.id === nora?.id, 'البطاقة مرتبطة بالفرد الجديد');
-  await byTitle(page, 'خالد العتيبي').locator('[data-ws-act="approve"]').click(); await confirmDiffDlg(page);
+  await byTitle(page, 'خالد العتيبي').locator('[data-ws-act="approve"]').click(); await answer(page, 'pick');
   s = await LS(page);
   check(s.individuals.length === n0 + 1 && (await cardOf(page, 'خالد العتيبي')).result?.id === 'ind_k', 'الشخص المطابق يُربط ولا يُكرَّر');
   const ne = s.entities.length;
