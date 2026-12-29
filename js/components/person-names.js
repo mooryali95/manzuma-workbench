@@ -47,6 +47,7 @@ function eventHtml(store, g, x, { lead, only }) {
       ${x.work.some(w => w.two) ? '<small class="pn-warn">تكليف باسمين، اختر منفّذه من المهمة نفسها.</small>' : ''}
       ${line ? `<small class="pn-warn" data-pn-council>${esc(line)}</small>` : ''}</div></li>`;
 }
+const them = (n) => (n === 1 ? 'ه' : n === 2 ? 'هما' : 'ها');
 const sentence = (g) => (g.kind === 'org' ? `«${g.heard}»` : g.people.length === 1 ? `ورد «${g.heard}»، هل هو ${nameOf(g.people[0])}؟` : `ورد «${g.heard}»، من هو؟`);
 const why = (g, p) => whyOf(g.heard, p, g);
 function answersHtml(g, people, { ignore = true, n = '' } = {}) {
@@ -62,7 +63,7 @@ export function questionHtml(store, g, people, { lead = false, only = false, lev
   return `<article class="pn-card" data-pn="${attr(g.key)}">
     <div class="pn-q"><h${level} class="pn-h" tabindex="-1">${esc(sentence(g))}</h${level}>${g.kind !== 'org' && g.people.length === 1 ? `<span class="pn-why">${esc(why(g, g.people[0]))}</span>` : ''}</div>
     <ul class="pn-evs">${visible(g).map(x => eventHtml(store, g, x, { lead, only })).join('')}</ul>
-    ${rest ? `<p class="pn-rest">و${esc(eventsText(g.entries.slice(SHOWN).map(x => x.event)))} ${rest === 1 ? 'لا يشمله الجواب' : 'لا يشملها الجواب'}. <button type="button" class="wp-link" data-pn-more>${rest === 1 ? 'اعرضه' : 'اعرضها'}</button></p>` : ''}
+    ${rest ? `<p class="pn-rest">وورد أيضاً في ${esc(eventsText(g.entries.slice(SHOWN).map(x => x.event)))}: لا يشمل${them(rest)} الجواب. <button type="button" class="wp-link" data-pn-more>اعرض${them(rest)}</button></p>` : ''}
     ${lead ? '' : `<div class="pn-acts">${answersHtml(g, people, { n: nText(g) })}</div>`}
   </article>`;
 }

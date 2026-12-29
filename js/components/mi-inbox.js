@@ -11,7 +11,7 @@ import { homeChoices, worksWithin, PICK_PF } from '../home-choices.js';   /* P1b
 import { resolveHome } from '../hierarchy-model.js';
 import { confirmDiff } from './impact-dialog.js';
 import { shareInModal } from './share-field.js';
-import { toastError, toastSuccess, toastInfo } from './toast.js';
+import { toastError, toastSuccess, toastInfo, navSeq } from './toast.js';
 import { offerUndo } from './undo.js';
 import { dualDate, dateTime } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -22,7 +22,9 @@ import { namesNow, namesPhase, namesOn, ensureNames, openNames, approveMiActions
 import { miNamesHtml, bindMiNames, NAMES_SETUP } from './person-names.js';
 import { readerHtml } from './library-panel.js';
 import { inOneOp } from '../one-op.js';
+import { isOwner } from '../person-model.js';
 
+let landed = -1;
 let synced = false;   /* مزامنة واحدة عند أول فتح في الجلسة، ثم «تحديث» */
 
 const S = (v) => (v == null ? '' : String(v));
@@ -38,8 +40,7 @@ const nameOf = (rows, id) => S(rows.find(r => S(r.id) === S(id))?.name || rows.f
 
 export function renderMiInbox(panel, store, router, params = {}, scope = {}) {
   const full = store.full || {};
-  const isOwner = !store.auth || !!store.auth.isOwner;
-  if (!isOwner) { miClearCache(); panel.innerHTML = '<div class="tk-empty" data-mi="denied">الوارد من MI للمالك وحده.</div>'; return; }
+  if (!isOwner(store)) { miClearCache(); panel.innerHTML = '<div class="tk-empty" data-mi="denied">الوارد من MI للمالك وحده.</div>'; return; }
   if (!store.adapter?.miCall) { panel.innerHTML = '<div class="tk-empty">اجتماعات MI غير متاحة في هذا الوضع.</div>'; return; }
   const f = miParams(params);
   const all = miCached();
@@ -85,6 +86,11 @@ export function renderMiInbox(panel, store, router, params = {}, scope = {}) {
       : !rows.length ? `<div class="tk-empty">لا اجتماع ${esc(MI_STATES[f.state])} يطابق الفلاتر.</div>`
       : rows.map(r => cardHtml(r, full, online, { store, now })).join('')}</div>`;
   bindMiNames(panel, store, now, again);
+  /* رابط اجتماع واحد: بطاقته أمامك، مرة لكل تنقل */
+  if (f.mid && rows[0] && landed !== navSeq()) {
+    landed = navSeq();
+    requestAnimationFrame(() => document.querySelector('.mi-card')?.scrollIntoView({ block: 'start' }));
+  }
   panel.querySelectorAll('[data-mi="show-all"]').forEach(b => b.addEventListener('click', () => go({})));
 
   /* الفلاتر */

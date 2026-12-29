@@ -5,7 +5,7 @@
  */
 import { heardNames, liveEvents, nameGroups, orgKeysOf, personKey, splitNames, kindOf, tasksToMove, tasksToReturn, heldTasks } from './person-names-model.js';
 import { miCached, miRefresh, miFetched, miApproveActions } from './mi-actions.js';
-import { approveCard, unapproveCard } from './workshop-actions.js';
+import { approveCard, unapproveCard, tagOf } from './workshop-actions.js';
 import { addInsideOrNull } from './person-add.js';
 import { assigneeWas } from './task-share.js';
 import { sharingOn } from './task-core.js';
@@ -147,9 +147,9 @@ async function linkIn(s, refs, personId, { skip = [] } = {}) {
   return { undo, moved, person, entries: list.map(l => l.x) };
 }
 /* فرد جديد من اسم: خارجي وبلا ملاحظة ولا أثر للاجتماع، فسجله يقرؤه كل حساب */
-async function createPerson(s, name, orgId) {
+async function createPerson(s, name, orgId, more = {}) {
   ready(s);
-  const rec = { id: uid('ind'), name_ar: S(name).trim().slice(0, 200), affiliation: 'external', affiliation_at: new Date().toISOString() };
+  const rec = { id: uid('ind'), name_ar: S(name).trim().slice(0, 200), affiliation: 'external', affiliation_at: new Date().toISOString(), ...more };
   if (!rec.name_ar) throw new Error('اكتب الاسم');
   const row = await addInsideOrNull(s, orgId, rec) || await s.actCreate('individuals', rec, `إضافة فرد: «${rec.name_ar}»`);
   if (!row) throw new Error('لم يُنشأ الفرد');
@@ -269,7 +269,8 @@ export async function approvePersonCard(store, ws, card, pick) {
     let person = pick.personId != null ? personOf(s, pick.personId) : null, made = [];
     if (!person) {
       if (!pick.name) throw new Error('اختر فرداً من الموارد');
-      person = await createPerson(s, pick.name, entryOf(namesNow(s), ek, name)?.orgId || ws.org_id || null);
+      person = await createPerson(s, pick.name, entryOf(namesNow(s), ek, name)?.orgId || ws.org_id || null,
+        ws.mi_meeting_id ? {} : { notes: [card.note, tagOf(s, ws)].filter(Boolean).join('\n') });   /* الورشة العادية: موسوم بها كما كان */
       made = [{ table: 'individuals', id: S(person.id) }];
     }
     let res;

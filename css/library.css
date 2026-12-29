@@ -78,6 +78,8 @@
 .pn-ev-main { flex: 1; min-width: 0; padding: 6px 0; overflow-wrap: anywhere; }
 .pn-ev-main small { display: block; font-size: var(--fs-sm); line-height: 1.6; color: var(--ink-2); }
 .pn-ev-t { color: var(--ink-1); font-weight: 700; line-height: 1.7; overflow-wrap: anywhere; }
+.pn-ev-t { position: relative; }
+.pn-ev-t::after { content: ""; position: absolute; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 .pn-tasks label { display: flex; gap: 8px; align-items: center; min-height: 44px; font-size: var(--fs-sm); cursor: pointer; }
 .pn-tasks input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--brand-green); }
 .pn-ev-main .pn-warn, .pn-warn { margin: 2px 0; font-size: var(--fs-sm); line-height: 1.6; color: var(--warn-ink); }
@@ -92,14 +94,16 @@
 .pn-setup { margin: 8px 0 0; font-size: var(--fs-sm); }
 .pn-block { border-top: 1px dashed var(--line); padding-top: 8px; display: grid; gap: 8px; }
 .pn-block > h6 { margin: 0; font-size: 13px; color: var(--gold-ink); }
-.pn-block .pn-card { padding: 10px 12px; background: var(--soft); }
+.pn-block .pn-card { padding: 10px 12px; background: var(--softest); }
+.mi-card { scroll-margin-top: calc(var(--ent-bar-h, 0px) + 12px); }
 .pn-block .pn-h { font-size: var(--fs-md); }
 .pn-block .pn-evs { margin: 0 0 6px; }
 .pn-ask { border: 0; padding: 0; }
 .pn-dups p { margin: 0 0 8px; font-size: var(--fs-sm); line-height: 1.8; color: var(--warn-ink); }
 .pn-dups .btn { min-height: 44px; }
-.pn-mt { padding: 12px 0; border-top: 1px solid var(--line); }
-.pn-mt:first-child { border-top: 0; padding-top: 2px; }
+.psn-card[data-card="meetings"] > .wp-list { border-top: 0; }
+.wp-list > .pn-mt { display: block; padding: 12px 0; }
+.pn-mt + .pn-mt { border-top: 1px solid var(--line); }
 .pn-mt-h { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; justify-content: space-between; }
 .pn-mt small { font-size: var(--fs-sm); color: var(--ink-2); }
 .pn-mt-f { margin: 6px 0; line-height: 2; }
@@ -111,5 +115,5 @@
 @media (max-width: 760px) {
   .pn-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pn-card { padding: 12px; }
-  .pn-mt .btn { width: 100%; }
+  .pn-mt .btn { width: 100%; justify-content: center; }
 }

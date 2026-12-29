@@ -9,6 +9,8 @@ import { openForm, fieldError } from '../components/modal.js';
 import { confirmDiff } from '../components/impact-dialog.js';
 import { shareInModal } from '../components/share-field.js';
 import { toastError, toastSuccess, toastInfo } from '../components/toast.js';
+import { revealTab } from '../components/hub-tabs.js';
+import { isOwner } from '../person-model.js';
 import { offerUndo } from '../components/undo.js';
 import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
 import { dualDate, riyadhToday } from '../dates.js';
@@ -34,7 +36,6 @@ import { noteExport } from '../app-events.js';
 const S = (v) => (v == null ? '' : String(v));
 const srcOpen = new Map();   /* حال لوحة المصدر لكل ورشة عبر إعادة الرسم */
 const canEdit = (store) => !store.auth || (store.canWrite && !store.isProposer);
-const isOwner = (store) => !store.auth || !!store.auth.isOwner;
 const orgOpts = (full) => [{ value: '', label: '— بلا —' }, ...(full.orgs || []).filter(o => !o.deleted_at && o.is_active !== false).map(o => ({ value: S(o.id), label: S(o.name_ar) }))];
 const orgName = (full, id) => S((full.orgs || []).find(o => S(o.id) === S(id))?.name_ar);
 const liveWorks = (full) => ['projects', 'initiatives', 'products'].flatMap(t => (full[t] || []).filter(r => !r.deleted_at && r.status !== 'archived').map(r => ({ value: S(r.id), label: S(r.name || r.name_ar), tb: t })))
@@ -62,6 +63,7 @@ function wsTabs(store, tab) {
   </div>`;
 }
 function bindWsTabs(root, router, scope) {
+  revealTab(root);
   root.querySelectorAll('.ws-tabs [data-tab]').forEach(b => b.addEventListener('click', () =>
     router.navigate('workshops', b.dataset.tab === 'list' ? { ...scope } : { ...scope, sub: b.dataset.tab })));
 }
