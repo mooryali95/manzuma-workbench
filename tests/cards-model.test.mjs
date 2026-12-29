@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cardItems, cardView, daysPanel, dayWhere, daysSeen, firstName, linkEnd, linkLine, linkMessage, membersPanel, memberRow, officeModel, pendingGate, portfolioLine, reqCount, waitingOf } from '../js/cards-model.js';
+import { cardItems, cardPicks, cardView, daysPanel, dayWhere, daysSeen, findPeople, firstName, linkEnd, linkLine, linkMessage, membersPanel, memberRow, officeModel, pendingGate, personCards, portfolioLine, reqCount, waitingOf, withoutCards } from '../js/cards-model.js';
 import { phaseDoneOn, runCard, visibleCards } from '../js/cards-local.js';
 import { latePhase, phasesLateOf } from '../js/metrics.js';
 import { milestoneVariance } from '../js/gates-model.js';
@@ -13,6 +13,8 @@ import { leadReadOnly } from '../js/nav-model.js';
 import { SENSITIVE_METHODS, SENSITIVE_REASON } from '../js/outbox-model.js';
 import { copyFields } from '../js/library-model.js';
 import { cardTies } from '../js/resources-actions.js';
+import { whereOf } from '../js/resources-model.js';
+import { setPeople, wantOf } from '../js/cards-actions.js';
 
 const AT = '2027-01-09T09:00:00.000Z', today = '2027-01-11', src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const base = () => ({ features: { cards: true, councilSeats: true },
@@ -131,4 +133,28 @@ test('«القيادة» قراءة، والأفعال تحتاج اتصالاً
   const st = { full: base(), adapter: { cardCall: async () => [{ person_id: 'p1', state: 'live' }, { person_id: 'p2', state: 'stopped' }] } };
   assert.deepEqual(await cardTies(st, 'p1'), ['يحدّث بطاقات', 'رابط يعمل']); assert.deepEqual(await cardTies(st, 'p2'), []);
   st.full.features.cards = false; assert.deepEqual(await cardTies(st, 'p1'), []);
+});
+test('«رابط لشخص»: المشابه يُسأل عنه، والبطاقات بأساسها ودوره، ولا اسم من حرف', () => {
+  const s = base(), f = findPeople(s, 'سعد');
+  assert.deepEqual(f.similar.map(p => p.id), ['p2']); assert.equal(findPeople(s, 'س').similar.length, 0); assert.deepEqual(findPeople(s, 'الثاني').others.map(p => p.id), ['p2']);
+  assert.deepEqual(cardPicks(s, 'p1').map(c => [c.name, c.main.id, c.role]), [['براند أ', 'p1', 'main']]); assert.equal(cardPicks(s, 'p2')[0].role, null);
+});
+test('من يحدّث: أساس واحد في كل لحظة، والفشل يعيد ما كان', async () => {
+  const s = base(), live = () => s.card_people.filter(r => !r.deleted_at).map(r => `${r.individual_id}:${r.role}`).sort(); s.card_people.push({ id: 'cq', item_id: 'w', individual_id: 'p2', role: 'contributor' });
+  const one = () => assert.ok(live().filter(x => x.endsWith(':main')).length <= 1), card = { id: 'w', item: s.projects[0], name: 'براند أ' }; let fail = false;
+  const store = { full: s, adapter: { cardCall: async () => [{ person_id: 'p1', state: 'live' }] }, assertOnline() {}, reload: async () => {},
+    actUpdate: async (t, id, p) => { if (fail && p.role === 'main') throw new Error('رُفض'); Object.assign(s[t].find(r => r.id === id), p); one(); }, actCreate: async (t, r) => { s[t].push(r); one(); return r; } };
+  assert.deepEqual([...wantOf(s, 'w', 'p2', 'main')], [['p2', 'main']]);
+  fail = true; const wasDoc = globalThis.document; globalThis.document ??= { querySelector: () => null, getElementById: () => null, createElement: () => ({ children: [], style: {}, dataset: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, appendChild() {}, addEventListener() {}, querySelector: () => null, remove() {} }), body: { append() {}, appendChild() {} } };
+  assert.equal(await setPeople(store, [{ card, want: new Map([['p2', 'main']]) }], 'تبديل'), false); assert.deepEqual(live(), ['p1:main', 'p2:contributor']);
+  if (wasDoc === undefined) delete globalThis.document;
+  assert.deepEqual(withoutCards(s, ['p1', 'p2']), []);
+});
+test('«بطاقاته»: لمن يكتب ما عليه وما ينتظر المكتب، ولغيره ما لا يخطئ، والنطاق يُحترم', () => {
+  const s = base(), w = personCards(s, 'p1', { today }), c = w.cards[0];
+  assert.deepEqual([c.role, c.now.gate.name, c.asked], ['main', 'انعقاد', ['القائمة']]); assert.deepEqual(c.waiting, ['إغلاق «تجهيز»', 'اسمان', 'يومان مقترحان']); assert.equal(c.his.text, 'تم كذا');
+  const v = personCards(s, 'p1', { today, canWrite: () => false }).cards[0]; assert.deepEqual([v.asked, v.waiting], [[], ['إغلاق «تجهيز»']]);
+  assert.deepEqual([personCards(s, 'p1', { today, ids: ['other'] }).cards.length, personCards(s, 'p1', { today, ids: ['other'] }).outside], [0, 1]);
+  assert.deepEqual(whereOf(s, 'ind', 'p1').councilIds, ['c'], 'من يحدّث بطاقة يظهر في كيانها'); assert.equal(whereOf(s, 'ind', 'p1').count, 0, 'ولا تُعدّ مهمة');
+  s.features.cards = false; assert.equal(personCards(s, 'p1', { today }).cards.length, 0); assert.deepEqual(whereOf(s, 'ind', 'p1').councilIds, []);
 });

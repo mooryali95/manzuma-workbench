@@ -5,6 +5,7 @@
  * نموذج نقي: يقرأ full ولا يكتب.
  */
 import { taskCouncilId, taskOrgOf } from './task-pf-model.js';
+import { resolveHome } from './hierarchy-model.js';
 
 export const AFFILIATION = { internal: { ar: 'داخلي' }, external: { ar: 'خارجي' } };
 /* G: الانتماء الفارغ (NULL — أفراد قبل v6_100) «غير محدد»، لا «خارجي». قاعدة واحدة لكل الصفحات */
@@ -87,6 +88,13 @@ export function resourceTaskIndex(full, { held = null } = {}) {
 }
 export const taskPlace = (index, t) => index?.places?.get(S(t?.id)) || null;
 
+/* v6_118: مجالس البطاقات التي يحدّثها: من يحدّث بطاقة في كيان يظهر فيه */
+function cardCouncils(full, id) {
+  if (!full?.features?.cards) return [];
+  const his = new Set((full.card_people || []).filter(r => !r.deleted_at && S(r.individual_id) === id).map(r => S(r.item_id)));
+  if (!his.size) return [];
+  return ['projects', 'initiatives', 'products'].flatMap(t => full[t] || []).filter(w => his.has(S(w.id)) && w.card_type && !w.deleted_at && !w.archived_at && w.is_active !== false).map(w => S(resolveHome(w, full).councilId)).filter(Boolean);
+}
 export function whereOf(full, kind, id, index = resourceTaskIndex(full)) {
   const k = kindKey(kind);
   const sid = S(id);
@@ -107,7 +115,7 @@ export function whereOf(full, kind, id, index = resourceTaskIndex(full)) {
   const ambiguous = match?.candidates > 1;
   const direct = k === 'ind' && !rec?.deleted_at ? index.byId?.get(sid) : null;
   const tasks = [...(direct || []), ...(match?.candidates === 1 ? match.tasks : [])];
-  const councilIds = [...new Set([...seats.map(s => S(s.council_id)), ...formations.map(f => f.councilId).filter(Boolean),
+  const councilIds = [...new Set([...seats.map(s => S(s.council_id)), ...formations.map(f => f.councilId).filter(Boolean), ...(k === 'ind' ? cardCouncils(full, sid) : []),
     ...tasks.map(t => taskPlace(index, t)?.councilId).filter(Boolean)])];
   const orgIds = [...new Set(tasks.map(t => taskPlace(index, t)?.orgId).filter(Boolean))];
   return { orgIds, seats, formations, works: [], tasks, ambiguous, councilIds,

@@ -10,6 +10,7 @@ import { candidates, labelOf, whyOf, withoutTitle, nameText } from './person-nam
 import { cardNow, dayText, latestLine, openBlocker, nextMeeting, updatedThisWeek, weekStart, membersInfo, count } from './card-rules.js';
 import { brandCouncils } from './brand-journey-model.js';
 import { fixCouncilName } from './terms.js';
+import { normName } from './resources-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const same = (a, b) => a != null && b != null && S(a) === S(b);
@@ -52,6 +53,10 @@ export function reqCount(full, req, { canRead = true } = {}) {
 }
 
 /* ─── البطاقة ─── */
+export function cardName(full, item) {
+  const brand = item.card_type === 'brand' ? (full.brands || []).find(b => same(b.id, item.brand_id)) : null;
+  return S(brand?.name || item.name || item.name_ar);
+}
 export function cardView(full, item, { canWrite = true } = {}) {
   const main = mainOf(full, item.id);
   const gates = (full.project_phases || []).filter(g => same(g.item_id, item.id) && !g.deleted_at)
@@ -69,11 +74,10 @@ export function cardView(full, item, { canWrite = true } = {}) {
             name: seat ? S(livePerson(full, seat.individual_id)?.name_ar) : S(e.name), title: seat ? S(seat.title) : S(e.title), stage: e.stage || null,
             seat: seat?.status || null, seatRow: seat, on: e.value_on || null, text: e.value_text || null, reason: e.reason || null, updated_at: e.updated_at };
         }).filter(Boolean);
-      return { id: S(r.id), title: S(r.title), kind: r.kind, gate: r.phase_id == null ? null : S(r.phase_id), row: r, entries,
+      return { id: S(r.id), title: S(r.title), kind: r.kind, gate: r.phase_id == null ? null : S(r.phase_id), row: r, entries, known: canWrite,   /* من لا يكتب لا تصله السطور، فلا يُقال له «لم يُسجَّل» */
         ...(members ? reqCount(full, r, { canRead: canWrite }) : r.kind === 'list' ? { needed: r.needed ?? null, closed: !!r.closed_at, filled: entries.filter(e => e.state === 'recorded').length } : {}) };
     });
-  const brand = item.card_type === 'brand' ? (full.brands || []).find(b => same(b.id, item.brand_id)) : null;
-  return { id: S(item.id), name: S(brand?.name || item.name || item.name_ar), type: item.card_type, item, main, contributors: contributorsOf(full, item.id), gates, reqs, updates: updatesOf(full, item.id) };
+  return { id: S(item.id), name: cardName(full, item), type: item.card_type, item, main, contributors: contributorsOf(full, item.id), gates, reqs, updates: updatesOf(full, item.id) };
 }
 
 /* المجلس لقائمة الأعضاء: مجالس البراند المباشرة أولاً، ثم ما يكتب فيه. لا يُملأ شيء مسبقاً */
@@ -129,25 +133,65 @@ const inScope = (full, item, f) => {
   return true;
 };
 export const pendingGate = (card) => { const u = card.updates.find(x => x.gate_state === 'pending' && x.gate_id != null); return u && card.gates.some(g => g.id === S(u.gate_id) && g.status !== 'completed') ? u : null; };
+function officeCard(full, t, row, today, write) {
+  const c = { ...cardView(full, row, { canWrite: write }), table: t, write };
+  const fresh = c.updates.filter(u => updatedThisWeek(u.at, today) && (c.main ? same(u.person_id, c.main.id) : u.channel === 'office'));
+  const waits = write ? c.reqs.filter(waitingOf).map(r => ({ req: r, n: waitingOf(r) })) : [];
+  return { ...c, now: cardNow(c, today), last: latestLine(c.updates), lastRow: c.updates[0] || null, blocker: openBlocker(c.updates), blockerRow: c.updates.find(u => u.blocker || u.no_blocker) || null, fresh: fresh.length > 0, pending: pendingGate(c), waits };
+}
+const waitText = (w) => (w.req.kind === 'dates' ? count(w.n, 'يوم مقترح', 'يومان مقترحان', 'أيام مقترحة', 'يوماً مقترحاً') : count(w.n, 'اسم واحد', 'اسمان', 'أسماء', 'اسماً'));
 /* f: نطاق الكيان والمجلس والمحفظة وحده. links: من links_state أو null. canWrite(item) لكل بطاقة */
 export function officeModel(full, { f = null, links = null, today, canWrite = () => true } = {}) {
   const all = cardItems(full), shown = all.filter(({ row }) => inScope(full, row, f));
   const linkOf = new Map((links || []).map(l => [S(l.person_id), l]));
-  const cards = shown.map(({ t, row }) => {
-    const write = !!canWrite(row), c = { ...cardView(full, row, { canWrite: write }), table: t, write };
-    const fresh = c.updates.filter(u => updatedThisWeek(u.at, today) && (c.main ? same(u.person_id, c.main.id) : u.channel === 'office'));
-    const gate = pendingGate(c), waits = write ? c.reqs.filter(waitingOf).map(r => ({ req: r, n: waitingOf(r) })) : [];
-    return { ...c, now: cardNow(c, today), last: latestLine(c.updates), lastRow: c.updates[0] || null, blocker: openBlocker(c.updates), blockerRow: c.updates.find(u => u.blocker || u.no_blocker) || null, fresh: fresh.length > 0, pending: gate, waits };
-  });
+  const cards = shown.map(({ t, row }) => officeCard(full, t, row, today, !!canWrite(row)));
   const by = new Map();
   for (const c of cards) if (c.main) { const k = S(c.main.id); if (!by.has(k)) by.set(k, { person: c.main, cards: [] }); by.get(k).cards.push(c); }
   const blocks = [...by.values()].map(b => { const done = b.cards.filter(c => c.fresh).length;
     return { ...b, link: linkOf.get(S(b.person.id)) || null, done, updated: done === b.cards.length, at: b.cards.flatMap(c => c.updates).filter(u => same(u.person_id, b.person.id)).map(u => S(u.at)).sort().at(-1) || null }; });
-  return { today, meeting: nextMeeting(today), since: weekStart(today), total: all.length, outside: all.length - shown.length, cards, blocks, orphans: cards.filter(c => !c.main),
+  return { today, meeting: nextMeeting(today), since: weekStart(today), total: all.length, outside: all.length - shown.length, cards, blocks, orphans: cards.filter(c => !c.main), helpers: helpersOf(full, all, cards, by, links),
     side: { updated: blocks.filter(b => b.updated), missing: blocks.filter(b => !b.updated),
-      pending: cards.flatMap(c => [...(c.pending ? [{ card: c, text: `إغلاق «${c.pending.gate_name || 'البوابة'}» في ${c.name}` }] : []), ...c.waits.map(w => ({ card: c, text: `${w.req.kind === 'dates' ? count(w.n, 'يوم مقترح', 'يومان مقترحان', 'أيام مقترحة', 'يوماً مقترحاً') : count(w.n, 'اسم واحد', 'اسمان', 'أسماء', 'اسماً')} في ${c.name}` }))]),
+      pending: cards.flatMap(c => [...(c.pending ? [{ card: c, text: `إغلاق «${c.pending.gate_name || 'البوابة'}» في ${c.name}` }] : []), ...c.waits.map(w => ({ card: c, text: `${waitText(w)} في ${c.name}` }))]),
       blockers: cards.filter(c => c.blocker).map(c => ({ card: c, text: `${c.blocker.text} · ${c.name}` })),
       decisions: cards.filter(c => S(c.item.orbit_decision).trim()).map(c => ({ card: c, text: S(c.item.orbit_decision).trim() })) } };
+}
+
+/* من له رابط أو قد يُرسل له رابط وليس أساساً في بطاقة معروضة: المساهمون، ومن رابطه يعمل ولا بطاقة له */
+function helpersOf(full, all, cards, mains, links) {
+  const on = new Set(all.flatMap(({ row }) => people(full, row.id).map(r => S(r.individual_id)))), out = new Map();
+  for (const p of cards.flatMap(c => c.contributors)) if (!mains.has(S(p.id))) out.set(S(p.id), p);
+  for (const l of links || []) { const p = l.state === 'live' && !on.has(S(l.person_id)) && livePerson(full, l.person_id); if (p) out.set(S(p.id), p); }
+  return [...out.values()].map(p => ({ person: p, link: (links || []).find(l => same(l.person_id, p.id)) || null, cards: cards.filter(c => c.contributors.some(x => same(x.id, p.id))), empty: !on.has(S(p.id)) }));
+}
+
+/* ─── «رابط لشخص»: من الموارد أو اسم جديد، ثم بطاقاته ─── */
+/* similar: قد يكون هو (يُسأل عنه ولا يُربط وحده) · others: ما يحوي ما كُتب */
+export function findPeople(full, q, max = 6) {
+  const text = S(q).trim(), all = (full?.individuals || []).filter(p => !p.deleted_at);
+  if (text.length < 2) return { similar: [], others: [] };
+  const hit = candidates(text, all).people, key = normName(text), show = (p) => ({ id: S(p.id), label: labelOf(p, all), job: S(p.job_title) });
+  const others = all.filter(p => !hit.includes(p) && normName(p.name_ar).includes(key));
+  return { similar: hit.slice(0, max).map(p => ({ ...show(p), why: whyOf(text, p) })), others: others.slice(0, Math.max(0, max - hit.length)).map(show) };
+}
+/* كل بطاقة ومن هو أساسها ودور هذا الشخص فيها الآن؛ بطاقاته أولاً */
+export function cardPicks(full, personId = null) {
+  return cardItems(full).map(({ row }) => ({ id: S(row.id), item: row, name: cardName(full, row), main: mainOf(full, row.id), role: personId == null ? null : people(full, row.id).find(r => same(r.individual_id, personId))?.role || null }))
+    .sort((a, b) => !!b.role - !!a.role);
+}
+/* من لا بطاقة حية له */
+export const withoutCards = (full, ids) => ids.filter(id => !cardItems(full).some(({ row }) => people(full, row.id).some(r => same(r.individual_id, id)))).map(id => livePerson(full, id)).filter(Boolean);
+
+/* ─── «بطاقاته» في ملف الفرد ───
+   المطلوب وما ينتظر المكتب لمن يكتب وحده: غيره لا تصله السطور، فلا نقول ما قد يكون خطأ */
+export function personCards(full, personId, { today, ids = [], canWrite = () => true } = {}) {
+  if (!full?.features?.cards) return { cards: [], outside: 0 };
+  const mine = cardItems(full).map(x => ({ ...x, role: people(full, x.row.id).find(r => same(r.individual_id, personId))?.role })).filter(x => x.role);
+  const shown = mine.filter(x => !ids.length || ids.includes(S(resolveHome(x.row, full).councilId)));
+  return { outside: mine.length - shown.length, cards: shown.map(({ t, row, role }) => {
+    const write = !!canWrite(row), c = officeCard(full, t, row, today, write), his = c.updates.filter(u => same(u.person_id, personId));
+    return { ...c, role: role === 'main' ? 'main' : 'contributor', asked: write ? c.now.due.map(r => r.title) : [], his: latestLine(his),
+      waiting: [...(c.pending ? [`إغلاق «${c.pending.gate_name || 'البوابة'}»`] : []), ...c.waits.map(waitText)] };
+  }) };
 }
 
 /* ─── الرابط ─── */

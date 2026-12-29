@@ -12,8 +12,8 @@
 .plc-side :focus-visible{ outline:2px solid var(--id-gold-on-dark); outline-offset:2px; }
 .plc-side hr{ border:0; border-top:1px solid var(--ink-3); margin:14px 0 0; }
 
-.plc .btn, .plc-form .btn{ min-height:44px; font-size:14px; justify-content:center; white-space:normal; }
-.plc .btn.plc-link{ border-color:transparent; background:transparent; text-decoration:underline; text-underline-offset:4px; padding-inline:8px; }
+.plc .btn, .plc-in .plc-acts .btn, .plk .btn{ min-height:44px; font-size:14px; justify-content:center; white-space:normal; }
+.plc .btn.plc-link, .plk .btn.plc-link{ border-color:transparent; background:transparent; text-decoration:underline; text-underline-offset:4px; padding-inline:8px; }
 .plc-main > .btn{ justify-self:start; }
 .plc-soft{ color:var(--ink-3); font-size:13px; margin:0; }
 .plc-acts{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2); }
@@ -83,6 +83,41 @@
 .plc-check{ display:inline-flex; align-items:center; gap:8px; min-height:44px; margin-inline-end:var(--s-3); cursor:pointer; }
 .plc-check input{ width:20px; height:20px; }
 .plc-none{ background:var(--paper); border:1px solid var(--line); border-radius:var(--r-lg); padding:var(--s-5); text-align:center; }
+
+.plc-help{ border-top:1px solid var(--line); padding:var(--s-2) var(--s-4); display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2) var(--s-3); }
+.plc-help > p{ margin:0; flex:1 1 200px; min-width:0; overflow-wrap:anywhere; }
+
+/* «رابط لشخص» */
+.plk{ display:grid; gap:var(--s-3); }
+.plk > [data-plk-who], .plk > [data-plk-cards], .plk [data-plk-found]{ display:grid; gap:var(--s-2); min-width:0; }
+.plk [hidden]{ display:none; }
+.plk input[type="text"], .plk select{ font:inherit; font-size:16px; min-height:44px; width:100%; max-width:100%; box-sizing:border-box; border:1px solid var(--line-vstrong); border-radius:var(--r-md); padding:8px 10px; background:var(--paper); color:var(--ink-1); }
+.plk label[for]{ font-weight:700; font-size:14px; }
+.plk ul{ list-style:none; margin:0; padding:0; display:grid; gap:4px; }
+.plk ul .btn{ width:100%; justify-content:flex-start; text-align:start; }
+.plk small{ color:var(--ink-3); font-weight:400; font-size:12px; }
+.plk [data-k="new"]{ justify-self:start; }
+.plk .btn b, .plk .btn, .plk-who{ overflow-wrap:anywhere; min-width:0; }
+.plk-who{ margin:0; }
+.plk-cards{ border:1px solid var(--line); border-radius:var(--r-md); margin:0; padding:0 var(--s-3); min-width:0; max-height:min(40vh, 340px); overflow:auto; }
+.plk-cards legend{ font-weight:700; padding:0 4px; }
+.plk-card{ display:flex; flex-wrap:wrap; align-items:center; gap:4px var(--s-2); padding:4px 0; border-bottom:1px solid var(--line); }
+.plk-card:last-child{ border-bottom:0; }
+.plk-card .plc-check{ flex:1 1 180px; min-width:0; margin:0; }
+.plk-card .plc-check span{ min-width:0; overflow-wrap:anywhere; }
+.plk-card small{ display:block; }
+.plk-card input{ flex:none; }
+.plk-card select{ flex:0 1 190px; }
+
+.modal-body:has(.plk, .plc-dlg) [data-name]{ min-height:44px; }
+.plc-dlg{ margin:0; }
+
+/* «بطاقاته» في ملف الفرد */
+.pcd{ border-top:1px solid var(--line); padding:var(--s-2) 0; display:grid; gap:2px; font-size:14px; }
+.pcd p{ margin:0; overflow-wrap:anywhere; }
+.pcd-top{ display:flex; flex-wrap:wrap; align-items:center; gap:4px var(--s-2); }
+.pcd-top a{ display:inline-flex; align-items:center; min-height:44px; font-weight:700; color:var(--ink-1); }
+.pcd-link{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2) var(--s-3); padding:var(--s-2) 0; }
 
 /* «آخر تحديث» في صفحة المحفظة */
 .ph-upd{ margin:0; padding:0 var(--s-3) var(--s-2); font-size:var(--fs-sm); color:var(--ink-3); overflow-wrap:anywhere; }

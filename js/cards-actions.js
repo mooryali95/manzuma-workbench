@@ -12,7 +12,9 @@ import { completionNote, syncCompletion } from './completion-sync.js';
 import { inOneOp } from './one-op.js';
 import { uid } from './models.js';
 import { count, dayText, sendBody } from './card-rules.js';
-import { linkMessage, linkUrl } from './cards-model.js';
+import { linkMessage, linkUrl, withoutCards } from './cards-model.js';
+import { createPerson } from './seats-actions.js';
+import { councilOrg } from './person-add.js';
 import { fixCouncilName, nameText as nm } from './terms.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -107,30 +109,73 @@ export async function officeSend(store, card, draft, last, after) {
 
 /* ─── من يحدّث، والمجلس: كتابة عادية عبر المتجر ─── */
 const enter = (store, item) => { if (!canWriteCard(store, item)) throw new Error('صلاحيتك على هذه البطاقة للقراءة فقط'); store.assertOnline('cards'); writeIn(store, resolveHome(item, store.full).councilId); };
-export const chooseMain = (store, card, personId, after) => inOneOp(store, async (s) => {
-  const person = (s.full.individuals || []).find(p => S(p.id) === S(personId) && !p.deleted_at);
-  if (!person) { toastError('اختر شخصاً من الموارد'); return false; }
-  const back = [], label = `من يحدّث ${card.name}: ${nm(person.name_ar)}`;
-  const undo = async () => { enter(store, card.item); for (const f of back.splice(0).reverse()) await f(); };
+const peopleRows = (full, cardId) => (full.card_people || []).filter(r => !r.deleted_at && S(r.item_id) === S(cardId));
+/* البطاقة كما يجب أن تكون: want = Map(الشخص ← دوره). القاعدة تسمح بأساس حي واحد، فالرفع والتنزيل قبل الترقية والإضافة */
+async function shape(s, store, card, want, label, back) {
+  const rows = peopleRows(s.full, card.id), role = (r) => want.get(S(r.individual_id)), name = 'card_people';
+  const put = async (r, patch, was) => { await s.actUpdate(name, r.id, patch, label); back.push(() => store.actUpdate(name, r.id, was)); };
+  for (const r of rows.filter(x => !role(x))) await put(r, { deleted_at: new Date().toISOString() }, { deleted_at: null });
+  for (const to of ['contributor', 'main']) for (const r of rows.filter(x => role(x) === to && x.role !== to)) await put(r, { role: to }, { role: r.role });
+  for (const [id, to] of want) if (!rows.some(r => S(r.individual_id) === id)) {
+    const row = await s.actCreate(name, { id: uid('cp'), item_id: card.id, individual_id: id, role: to }, label);
+    back.push(() => store.actUpdate(name, row.id, { deleted_at: new Date().toISOString() }));
+  }
+}
+/* jobs: [{ card: { id, item }, want }]. onEmpty(أشخاص): رابطهم يعمل ولم تبق لهم بطاقة، بعد الفعل أو بعد «تراجع» */
+export const setPeople = (store, jobs, label, { after, onEmpty } = {}) => inOneOp(store, async (s) => {
+  const back = [], touched = [...new Set(jobs.flatMap(j => [...j.want.keys(), ...peopleRows(s.full, j.card.id).map(r => S(r.individual_id))]))];
+  const check = (st) => { for (const j of jobs) enter(st, j.card.item); };
+  const undo = async () => { check(store); for (const f of back.splice(0).reverse()) await f(); };
+  let links = null;
+  const told = async () => { if (!onEmpty) return; const live = new Set((await linksState(store) || links || []).filter(l => l.state === 'live').map(l => S(l.person_id))), who = withoutCards(store.full, touched).filter(p => live.has(S(p.id))); if (who.length) onEmpty(who); };
   try {
-    enter(s, card.item);
-    const rows = (s.full.card_people || []).filter(r => !r.deleted_at && S(r.item_id) === card.id);
-    /* القاعدة تسمح بمسؤول حي واحد: القديم يُقفل أولاً */
-    for (const r of rows.filter(x => x.role === 'main' && S(x.individual_id) !== S(personId))) {
-      await s.actUpdate('card_people', r.id, { deleted_at: new Date().toISOString() }, label);
-      back.push(() => store.actUpdate('card_people', r.id, { deleted_at: null }));
-    }
-    const his = rows.find(x => S(x.individual_id) === S(personId));
-    if (his) { await s.actUpdate('card_people', his.id, { role: 'main' }, label); back.push(() => store.actUpdate('card_people', his.id, { role: his.role })); }
-    else {
-      const row = await s.actCreate('card_people', { id: uid('cp'), item_id: card.id, individual_id: S(personId), role: 'main' }, label);
-      back.push(() => store.actUpdate('card_people', row.id, { deleted_at: new Date().toISOString() }));
-    }
-    offerUndo(label, async () => { await undo(); await fresh(store); }, after);
-    after?.();
-    return true;
+    check(s);
+    if (onEmpty) links = await linksState(store);   /* قبل الرفع: من لا بطاقة له لا يرى غيرُ المالك رابطه بعده */
+    for (const j of jobs) await shape(s, store, j.card, j.want, label, back);
   } catch (e) { await undo().catch(() => {}); await fresh(store); toastError(`لم يُحفظ: ${why(e)}`); after?.(); return false; }
+  if (back.length) offerUndo(label, async () => { await undo(); await fresh(store); await told(); }, after);
+  after?.();
+  if (back.length) await told();
+  return true;
 });
+export function chooseMain(store, card, personId, after) {
+  const person = (store.full.individuals || []).find(p => S(p.id) === S(personId) && !p.deleted_at);
+  if (!person) { toastError('اختر شخصاً من الموارد'); return false; }
+  return setPeople(store, [{ card, want: wantOf(store.full, card.id, S(personId), 'main') }], `من يحدّث ${card.name}: ${nm(person.name_ar)}`, { after });
+}
+/* من على البطاقة الآن ومعهم هذا الشخص بدوره. الأساس الجديد يحل محل القديم، ومن ليس في الموارد يُرفع */
+export function wantOf(full, cardId, personId, role) {
+  const want = new Map(peopleRows(full, cardId).filter(r => (full.individuals || []).some(p => S(p.id) === S(r.individual_id) && !p.deleted_at)).map(r => [S(r.individual_id), r.role]));
+  if (role === 'main') for (const [id, r] of want) if (r === 'main') want.delete(id);
+  return want.set(S(personId), role);
+}
+/* ─── «رابط لشخص»: الشخص، ثم بطاقاته، ثم الرابط والرسالة. للمالك وحده ───
+   spec: { person | name, picks: [{ card, role }], until (null: يبقى رابطه العامل), today }
+   يعيد { ok, person, copied }. وإن فشل بعد إضافة الشخص عاد person، فلا يُضاف مرتين */
+export async function sendLink(store, spec, { after, onEmpty } = {}) {
+  let person = spec.person || null;
+  const job = (async () => {
+    if (!isCardOwner(store)) throw new Error('الروابط للمالك وحده');
+    store.markLocalWrite(); store.assertOnline('cards');
+    if (!spec.picks.length && !(person && withoutCards(store.full, [S(person.id)]).length === 0)) throw new Error('اختر بطاقة واحدة على الأقل');
+    if (!person) {
+      const org = spec.picks.map(p => councilOrg(store.full, resolveHome(p.card.item, store.full).councilId)).find(o => o != null) ?? null;
+      person = await createPerson(store, { name_ar: spec.name, orgId: org });
+      if (!person) throw new Error('لم يُضف الشخص');
+    }
+    const name = nm(person.name_ar);
+    if (spec.picks.length && !await setPeople(store, spec.picks.map(p => ({ card: p.card, want: wantOf(store.full, p.card.id, S(person.id), p.role) })), `${name}: ${count(spec.picks.length, 'بطاقة واحدة', 'بطاقتان', 'بطاقات', 'بطاقة')}`, { after: null, onEmpty })) throw Object.assign(new Error(''), { said: true });
+    const r = spec.until ? await call(store, 'link', { p_action: 'new', p_person: S(person.id), p_until: spec.until }) : await call(store, 'link', { p_action: 'copy', p_person: S(person.id), p_until: null });
+    if (r?.state !== 'live') throw new Error('لا رابط يعمل. أنشئ رابطاً جديداً');
+    return linkMessage(name, spec.today, linkUrl(location.origin, r.token));
+  })();
+  const copied = copy(() => job).then(() => true, () => false);   /* يبدأ داخل النقرة: الحافظة تطلب ذلك */
+  try { await job; } catch (e) { await copied; if (!e.said) toastError(`لم يُنشأ الرابط: ${why(e)}`); after?.(); return { ok: false, person }; }
+  const ok = await copied;
+  if (ok) toastSuccess('الرابط جاهز، ونُسخت الرسالة');
+  after?.();
+  return { ok: true, person, copied: ok };
+}
 export async function chooseCouncil(store, card, req, councilId, after) {
   const was = req.row.council_id ?? null, c = (store.full.councils || []).find(x => S(x.id) === S(councilId)), label = `مجلس «${req.title}»: ${fixCouncilName(c?.name_ar) || ''}`;
   try {

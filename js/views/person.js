@@ -23,6 +23,7 @@ import { resolveHome } from '../hierarchy-model.js';
 import { ROLE_INFO as ROLES } from '../access-model.js';
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
 import { toastError, friendlyError } from '../components/toast.js';
+import { bindPersonCards, personCardsHtml } from '../components/person-cards.js';
 import { focusKey, uniqueEl } from '../auto-refresh.js';
 import { nameText as nm } from '../terms.js';
 import { dualDate } from '../dates.js';
@@ -30,12 +31,12 @@ import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const lock = '<span class="wp-lock" role="img" aria-label="لك وحدك" title="لك وحدك">🔒</span>';
-const mem = { id: null, contact: undefined, users: null, done: false, tab: null };   /* ما قُرئ وما فُتح يبقى بعد إعادة الرسم، ويُنسى مع فرد آخر */
+const mem = { id: null, contact: undefined, users: null, done: false, tab: null, links: false };   /* ما قُرئ وما فُتح يبقى بعد إعادة الرسم، ويُنسى مع فرد آخر */
 
 /** renderPerson(root, store, router, rec, ctx) — ctx من resources.js: { hrefOf, ids, orgId, outside, bindActions, index } */
 export function renderPerson(root, store, router, rec, ctx) {
   const full = store.full, id = String(rec.id), lead = isLeadView(), draw = () => ctx.redraw();
-  if (mem.id !== id) Object.assign(mem, { id, contact: undefined, users: null, done: false });
+  if (mem.id !== id) Object.assign(mem, { id, contact: undefined, users: null, done: false, links: false });
   const m = personPage(store, rec, ctx), waits = ctx.tab === 'meetings' && isOwner(store) && ['loading', 'error', 'offline'].includes(namesPhase(store)), tab = waits ? 'meetings' : tabOf(store, id, ctx.tab), href = (patch) => ctx.hrefOf({ rt: 'ind', rid: id, ...patch });
   const dups = dupsOf(listOf(full, 'ind'), rec), can = canEditResources(store) && !lead;
   const tabs = tabsFor(store, id), meets = tabs.some(t => t.key === 'meetings') ? meetingsOf(store, id) : [];
@@ -58,7 +59,7 @@ export function renderPerson(root, store, router, rec, ctx) {
     ${dups.length ? `<div class="psn-dup"><p class="rs-id">المعرّف · <bdi dir="ltr">${esc(id)}</bdi></p><p class="rs-dup" data-dup>⚠ اسم مشابه · ${dups.map(d => `<a href="${attr(ctx.hrefOf({ rt: 'ind', rid: d.id }))}">${esc(nm(d.name_ar))} · <bdi dir="ltr">${esc(d.id)}</bdi></a>`).join('، ')}</p></div>` : ''}
     ${m.attention ? `<p class="psn-attn" data-attention><span aria-hidden="true">🔴</span> ${esc(m.attention)}</p>` : ''}
     <nav class="it-tabs" aria-label="صفحة الفرد">${tabs.map(t => `<a class="it-tab${t.key === tab ? ' on' : ''}" data-tab="${t.key}" href="${attr(href(t.key === 'overview' ? {} : { tab: t.key }))}"${t.key === tab ? ' aria-current="page"' : ''}>${t.label}${t.key === 'meetings' && meets.length ? ` <span class="tnum">${meets.length}</span>` : ''}</a>`).join('')}</nav>
-    <div class="psn-body" data-panel="${tab}">${tab === 'works' ? worksHtml(store, m, lead) : tab === 'data' ? dataHtml(store, rec, ctx, { can, lead }) : waits ? phaseHtml(store) : tab === 'meetings' ? meetingsHtml(store, meets, { lead }) : overviewHtml(store, m, { lead, id, href })}</div>`;
+    <div class="psn-body" data-panel="${tab}">${tab === 'works' ? worksHtml(store, m, lead) : tab === 'data' ? dataHtml(store, rec, ctx, { can, lead }) : waits ? phaseHtml(store) : tab === 'meetings' ? meetingsHtml(store, meets, { lead }) : personCardsHtml(store, rec, { lead, ids: ctx.ids || [] }) + overviewHtml(store, m, { lead, id, href })}</div>`;
 
   revealTab(root);
   root.querySelector('[data-assign-person]')?.addEventListener('click', () => openTaskForm(store, { title: `أسند مهمة إلى ${rec.name_ar}`, person: rec, after: draw }));
@@ -74,6 +75,7 @@ export function renderPerson(root, store, router, rec, ctx) {
   mem.tab = null;
   root.querySelector('[data-psn-done]')?.addEventListener('toggle', (e) => { mem.done = e.target.open; });
   if (tab === 'meetings') { bindMeetings(root, store, rec, meets, draw); bindRetry(root, store, draw); }
+  if (tab === 'overview') { bindPersonCards(root, store, rec, { read: mem.links, redraw: () => { if (mem.id === id && root.isConnected && root.querySelector('[data-card="cards"]')) draw(); } }); mem.links = true; }   /* v6_118 */
   if (tab === 'data') bindData(root, store, rec, ctx, { can, lead, draw });
   if (focused) uniqueEl(root, focused)?.focus({ preventScroll: true });
 }
