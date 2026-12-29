@@ -100,7 +100,7 @@ async function sb(page) {
   await gotoHash(page, BOARD);
   check(await page.locator('[data-cb-approve]').count() === 1, 'زر «اعتماد الخطة…» للمالك');
   const pv = await approve(page, 'growth', 'اعتمده المجلس في اجتماعه');
-  check(pv.includes('سيُعتمد 1 عملاً و1 مرحلة و2 معلماً') && pv.includes('الندوة'), 'المعاينة بالعدد والأسماء', short(pv));
+  check(pv.includes('سيُعتمد عمل واحد ومرحلة واحدة ومعلمان') && pv.includes('الندوة'), 'المعاينة بالعدد والأسماء', short(pv));
   let s = await LS(page);
   check(rowOf(s, 'products', 'p_nadwa').plan_state === 'approved' && ['n1', 'nm1', 'nm2'].every(id => rowOf(s, 'project_phases', id).plan_state === 'approved'), 'المسار معتمد بمراحله ومعالمه');
   check(rowOf(s, 'initiatives', 'i_id').plan_state === 'proposed' && rowOf(s, 'project_phases', 'dm').plan_state === 'proposed', 'المسارات الأخرى باقية «مقترحة»');
@@ -119,7 +119,7 @@ async function sc(page) {
   console.log(`${TAG} (c) اعتماد الخطة كاملة`);
   await gotoHash(page, BOARD);
   const pv = await approve(page, 'all', 'اعتماد الخطة كاملة');
-  check(pv.includes('سيُعتمد 2 عملاً'), 'المعاينة للخطة كاملة', short(pv));
+  check(pv.includes('سيُعتمد عملان'), 'المعاينة للخطة كاملة', short(pv));
   const s = await LS(page);
   const all = ['n1', 'nm1', 'nm2', 'd1', 'dm'].every(id => rowOf(s, 'project_phases', id).plan_state === 'approved');
   check(all && rowOf(s, 'initiatives', 'i_id').plan_state === 'approved', 'كل المقترح معتمد');

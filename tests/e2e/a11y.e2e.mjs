@@ -110,15 +110,17 @@ const allowed = (id, target) => ALLOW.some(([r, sel]) => r === id && (!sel || ta
 
 /* S4: ما يجوز أن يقل عن 44 على الجوال، بسبب كل بند. ما عداه يفشل. */
 const TAP_ALLOW = [
-  ['.cb-wrap *, .rm-wrap *, .gantt-wrap *, .tl-wrap *, .mg *', 'علامات داخل رسم زمني: موضعها وعرضها هما البيانات (استثناء Essential في WCAG 2.5.8)'],
+  ['.cb-bar, .cb-ms, .tl-bar, .g-bar, .g-ms, .rm-bar, .rm-ms, .mg-bar, .mg-ms', 'علامات داخل رسم زمني: موضعها وعرضها هما البيانات (استثناء Essential في WCAG 2.5.8)'],
+  ['.cb-nm, .cb-wrap .wbg, .mg a', 'عمود الأسماء في لوحة المجلس والجانت المصغّر: صفوفه بارتفاع الرسم، ومكانه «الإصدار 3»'],
   ['svg *', 'نقاط المدار والمصفوفة: موضعها هو البيانات، وقائمة الأعمال تحتها بأهداف كاملة'],
   ['.ph-bar *', 'شريط نسب الصحة: عرضه هو النسبة، والمفتاح تحته بالأزرار نفسها كاملة'],
   ['label input[type=checkbox], label input[type=radio]', 'الهدف هو التسمية كلها، وتُقاس هي'],
   ['.wb-hint a', 'رابط وسط جملة (استثناء Inline في WCAG 2.5.8)']];
 const TAP_PAGES = ['#today', '#today?dk=tasks', '#today?dk=queue', '#home?f_o=', '#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=tree&f_o=', '#councils?gv=councils&cv=reqs&f_o=', '#org?o=org_a11y&f_o=org_a11y',
-  '#council?id=council_manzuma', '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1', '#item?id=w1&tab=plan', '#board', '#resources', '#roadmap?view=plan&year=2027', '#roadmap?view=board&year=2027', '#roadmap?view=annual&year=2031',
+  '#council?id=council_manzuma', '#councils?gv=pf&f_o=', '#brands?b=b_a11y', '#relations?rl_a=1&rl_v=tree', '#roadmap?view=executive&year=2031', '#roadmap?view=formation&year=2031', '#map?mt=graph', '#home?per=y2027&xs=late&xt=project',
+  '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1', '#item?id=w1&tab=plan', '#board', '#resources', '#roadmap?view=plan&year=2027', '#roadmap?view=board&year=2027', '#roadmap?view=annual&year=2031',
   '#structure', '#map', '#map?mt=rel', '#matrix', '#orbit', '#risks', '#workshops', '#workshops?sub=names', '#workshops?sub=mi', '#workshop?id=ws_a11y', '#workbench', '#build', '#tags', '#admin?tab=works', '#admin?tab=archive', '#admin?tab=data', '#admin?tab=access', '#admin?tab=governance', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live'];
-/* الأهداف الظاهرة دون 44 والحقول دون 16px في الصفحة الحالية */
+/* الأهداف الظاهرة دون 44 والحقول دون 16px في الصفحة الحالية، والحقل الشفاف فوق عنوانه (الموعد، الأولوية) الخارج عن حدود عنوانه */
 function tapsInPage(allow) {
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[hidden]'); };
   const id = (e) => `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).split(' ').slice(0, 2).join('.')} «${(e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 18)}» ${Math.round(e.getBoundingClientRect().width)}×${Math.round(e.getBoundingClientRect().height)}`;
@@ -126,7 +128,18 @@ function tapsInPage(allow) {
   const small = all.filter(e => !e.matches(allow)).map(e => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width < 43.5 || r.height < 43.5).map(([e]) => id(e));
   const labels = [...document.querySelectorAll('label')].filter(l => vis(l) && l.querySelector('input[type=checkbox], input[type=radio]') && l.getBoundingClientRect().height < 43.5).map(id);
   const zoom = all.filter(e => e.matches('select, textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])') && parseFloat(getComputedStyle(e).fontSize) < 16).map(id);
-  return { n: all.length, small: [...small, ...labels], zoom };
+  const spill = [...document.querySelectorAll('input, select, button')].filter(e => e.getClientRects().length && Number(getComputedStyle(e).opacity) < .05 && getComputedStyle(e).pointerEvents !== 'none' && e.offsetParent)
+    .filter(e => { const a = e.getBoundingClientRect(), b = e.offsetParent.getBoundingClientRect(); return a.left < b.left - 1.5 || a.right > b.right + 1.5 || a.top < b.top - 1.5 || a.bottom > b.bottom + 1.5; }).map(id);
+  return { n: all.length, small: [...small, ...labels], zoom, spill };
+}
+
+/* اختبار اللمس: العناصر التي في مركزها شيء آخر (each: يُمرَّر كلٌ إلى وسط الشاشة أولاً؛ وفي ورقة أو شريط ثابت لا تمرير) */
+function coveredInPage([sel, scroll]) {
+  return [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && !e.disabled).map(e => {
+    if (scroll) e.scrollIntoView({ block: 'center' });
+    const r = e.getClientRects()[0], h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return h && (e === h || e.contains(h)) ? '' : `${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 24)} ← ${h ? h.tagName + '.' + String(h.className?.baseVal ?? h.className).split(' ')[0] : 'خارج الشاشة'}`;
+  }).filter(Boolean);
 }
 
 const PAGES = ['#council?id=council_manzuma', '#council?id=council_manzuma&sec=terms', '#home?per=y2027&xs=late&xt=project', '#queue', '#roadmap?view=executive&year=2031', '#roadmap?view=formation&year=2031', '#roadmap?view=annual&year=2031', '#roadmap?view=overview&year=2027', '#roadmap?view=plan&year=2027', '#today', '#home', '#councils?gv=tree&f_o=', '#map?mt=graph', '#orbit', '#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=councils&cv=reqs&ql=kind&f_o=', '#councils?gv=pf&f_o=', '#councils?gv=brands&f_o=', '#reqs?tpl=1', '#org?o=org_a11y&f_o=org_a11y', '#tasks', '#structure', '#map', '#relations', '#relations?rl_a=1&rl_v=tree', '#seats?council=council_manzuma', '#reqs?council=council_manzuma', '#resources', '#resources?rt=ent', '#board', '#brands?b=b_a11y', '#roadmap', '#roadmap?view=board&year=2027&z=year', '#matrix',
@@ -380,7 +393,7 @@ try {
     if (sessionStorage.getItem('e2e_seeded')) return;
     localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1');
     localStorage.setItem('wb_nav_mode', 'ops'); sessionStorage.setItem('e2e_seeded', '1');
-  }, FIXTURE);
+  }, { ...FIXTURE, tasks: [['t1', '2026-12-01'], ['t2', '2031-01-01'], ['t3', null], ['t4', null]].map(([id, due], i) => ({ id, title: `مهمة ${id}`, link_level: i === 3 ? 'cmo' : 'item', link_id: i === 3 ? 'cmo' : 'w1', due_date: due, done: false, created_at: '2026-11-01T08:00:00Z' })) });
   const page = await ctx.newPage();
   await page.goto(`${base}/index.html#today`);
   await page.waitForSelector('#app-root > *', { timeout: 15000 });
@@ -390,11 +403,35 @@ try {
     await page.evaluate(m => localStorage.setItem('wb_nav_mode', m), mode); await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
     for (const h of TAP_PAGES) {
       await gotoHash(page, h);
+      await page.evaluate(() => document.querySelectorAll('#app-root details').forEach(d => { d.open = true; })); await page.waitForTimeout(150);
       const t = await page.evaluate(tapsInPage, allow);
+      if (t.spill.length) fail(`${mode} ${h}: حقل شفاف خارج عنوانه — ${t.spill.slice(0, 5).join(' | ')}`);
       check(t.n > 4 && !t.small.length, `${mode} ${h}: كل أهداف اللمس 44 فأكثر (${t.n})`, `${t.small.length}: ${t.small.slice(0, 8).join(' | ')}`);
       if (t.zoom.length) fail(`${mode} ${h}: حقول دون 16px — ${t.zoom.slice(0, 5).join(' | ')}`);
     }
   }
+  /* حقل الموعد الشفاف وقوائم الأولوية والتكرار كانت تركب على «انقل» و«تعديل» و«للخطة» و«حذف»؛ وترويسة «القيادة» على 360 سطران */
+  const ACTS = '[data-move], [data-te], [data-promote], [data-del], .tk-row .tk-act, .tk-row .tk-due';
+  for (const mode of ['ops', 'lead']) for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(m => localStorage.setItem('wb_nav_mode', m), mode); await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
+    await gotoHash(page, '#tasks');
+    const n = await page.locator('.tk-row').count(), cv = await page.evaluate(coveredInPage, [ACTS, true]);
+    check(n >= 3 && !cv.length, `${mode} ${width}: كل فعل في صف المهمة هو ما يُلمس في مركزه (${n} صفوف)`, cv.slice(0, 6).join(' | '));
+    await gotoHash(page, '#councils?gv=tree&f_o=');   /* على المستوى الأعلى بلا محفظة مختارة */
+    const hd = await page.evaluate(() => Math.round(document.querySelector('.app-header').getBoundingClientRect().height));
+    check(hd <= 110, `${mode} ${width}: الترويسة سطران على الأكثر`, `${hd}px`);
+    const tab = await page.evaluate(() => { const b = document.querySelector('.sec-tabs'), a = b.querySelector('.on').getBoundingClientRect(), r = b.getBoundingClientRect(); return a.left >= r.left - 1 && a.right <= r.right + 1; });
+    check(tab, `${mode} ${width}: التبويب المفتوح ظاهر كاملاً في شريطه`);
+    await gotoHash(page, '#item?id=w1&tab=finance');
+    check(await page.evaluate(() => { const a = document.querySelector('.it-tab.on').getBoundingClientRect(), r = document.querySelector('.it-tabs').getBoundingClientRect(); return a.left >= r.left - 1 && a.right <= r.right + 1; }), `${mode} ${width}: وتبويب العمل المفتوح كذلك`);
+    /* مسار من سطرين: أعلى كل هدف وأسفله له لا لجاره */
+    await gotoHash(page, '#concept?id=c1');
+    const cr = await page.evaluate(() => [...document.querySelectorAll('.mw-crumbs a')].filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(); return [r.top + 4, r.bottom - 4].every(y => { const h = document.elementFromPoint(r.x + r.width / 2, y); return h && e.contains(h); }) ? '' : e.textContent.trim(); }).filter(Boolean));
+    check(!cr.length, `${mode} ${width}: أهداف المسار لا يركب بعضها على بعض`, cr.join(' | '));
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead')); await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
   await gotoHash(page, '#home?f_o=&dr=n:noplan');   /* درج العمل في «القيادة» */
   await page.waitForSelector('.dd', { timeout: 4000 }).catch(() => {});
   const dd = await page.evaluate(() => {
@@ -426,6 +463,28 @@ try {
   const cov = await page.evaluate(() => ['#modal-confirm', '#modal-cancel'].map(q => { const b = document.querySelector(q), r = b.getBoundingClientRect(), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!h && (h === b || b.contains(h)); })
     .concat(!!document.querySelector('.toast-undo')));
   check(cov.every(Boolean), 'والرسالة لا تغطي أزرار النافذة المفتوحة', JSON.stringify(cov));
+  /* والأوراق السفلية والقوائم وأشرطة التحديد كذلك: لمسة على «أرشفة» كانت تقع على «تراجع» فتعيد ما أُرشف قبلها */
+  const undoOn = () => page.evaluate(async () => { document.querySelectorAll('.toast').forEach(t => t.remove()); (await import('./js/components/toast.js')).toastUndo('أُرشف «مشروع أول للتحديد»', () => {}, { ms: 60000 }); });
+  const open = async (h, tap, sel, what) => {
+    await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await gotoHash(page, h); await undoOn(); await page.waitForTimeout(300);
+    for (const t of tap) { await page.locator(t).filter({ visible: true }).first().tap(); await page.waitForTimeout(450); }
+    const n = await page.locator(sel).filter({ visible: true }).count(), cv = await page.evaluate(coveredInPage, [sel, false]);
+    check(n > 0 && !cv.length && await page.locator('.toast-undo').count() === 1, `${what}: لا يغطيها «تراجع» (${n})`, `${n} · ${cv.slice(0, 5).join(' | ')}`);
+  };
+  await open('#admin?tab=works', ['#app-root .gear-btn, #app-root [aria-label^="خيارات"]'], '.os-sheet .os-item', 'ورقة ⚙ في «الأعمال»');
+  await open('#item?id=w1', ['.it-hero .gear-btn'], '.gear-pop:not([hidden]) .gear-item', 'قائمة ⚙ في صفحة العمل');
+  await open('#tasks', ['#tk-bulk', '.tk-row [data-sel]'], '.tk-bulkbar button, .tk-bulkbar select', 'شريط تحديد المهام');
+  await open('#board', ['#level-bar .lv-drop, #level-bar [data-lv-more]:not([hidden])'], '.lv-menu .lv-mi', 'قائمة المستوى');
+  await open('#board', ['.fp-gbtn'], '.fp-pop:not([hidden]) button, .fp-pop:not([hidden]) label', 'ورقة الفلتر');
+  /* والرحلة نفسها بلمس حقيقي: أرشفتان متتاليتان */
+  await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await gotoHash(page, '#admin?tab=works');
+  for (const i of [0, 1]) {
+    await page.locator('#app-root .gear-btn, #app-root [aria-label^="خيارات"]').filter({ visible: true }).nth(i).tap(); await page.waitForTimeout(350);
+    const b = await page.locator('.os-item', { hasText: 'أرشفة' }).boundingBox();
+    await page.touchscreen.tap(b.x + b.width * 0.3, b.y + b.height / 2); await page.waitForTimeout(700);
+  }
+  const arch = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('manzuma_wb_v4')); return ['products', 'initiatives', 'projects'].flatMap(t => d[t] || []).filter(r => r.archived_at || r.status === 'archived').length; });
+  check(arch === 2 && !await page.locator('.os-sheet').count(), 'أرشفتان متتاليتان بلمس حقيقي: العملان مؤرشفان ولم يُتراجع عن الأول', `${arch}`);
   await ctx.close();
 } finally { await browser.close(); server.close(); }
 if (failures.length) { console.error(`\nفشل فحص الإتاحة (${failures.length}):\n` + failures.join('\n')); process.exit(1); }

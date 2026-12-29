@@ -41,7 +41,7 @@
   /* «أو أضف وسوم اختيارية» في سطرها، ورابطاها معاً تحتها */
   #qc-tags-l{ flex:1 1 100%; text-align:center; }
   /* أنواع «الهيكل» الأربعة: الاسم والعدد في سطرين بلا الأيقونة */
-  .sx-tabs[role=tablist] .sx-tab{ border-radius:var(--r-md); }
+  .sx-tabs[role=tablist] .sx-tab{ border-radius:var(--r-md); display:flex; flex-direction:column; align-items:center; justify-content:center; }
   .sx-tabs[role=tablist] .sx-tab > [aria-hidden]{ display:none; }
 
   /* الآيفون يكبّر الصفحة عند لمس حقل أصغر من 16 */
@@ -61,7 +61,7 @@
   /* العرض: للأزرار الأيقونية والقصيرة وحدها؛ الأزرار بنصّها تأخذ عرض نصّها ولا تنكمش عنه */
   .gear-btn, .lv-drop, .lv-more, .lv-home, .lv-crumb, .scope-x, .drag-handle, .hl-x, .gv-tick, .rq-st, .wp-ico, .wp-chipb, .wp-link, .chip, .cx-chip, .tk-act, button.pc-c, .it-kpi-n, .it-sub-n, .sx-n,
   .hint-trigger, .modal-close, .btn-icon, .eb-num, .td-close, .kpi-gl-btn, .user-chip, .tl-fold, .gt-tg, .oc-toggle,
-  .ds-x, [data-tagin-x], .ci-gear, .card-ind [data-remove], .card-ent [data-remove]{ min-width:var(--tap) !important; }
+  .ds-x, .cx-clear, .nm-fold, [data-tagin-x], .ci-gear, .card-ind [data-remove], .card-ent [data-remove]{ min-width:var(--tap) !important; }
   .it-tab, .hub-tab, .rs-tab{ flex-shrink:0; }
   .btn, .user-chip{ justify-content:center; }
   summary{ align-content:center; }
@@ -70,21 +70,23 @@
 
   /* روابط بشكل الأزرار: صندوقها نفسه 44 */
   .hub-tab, .eb-p, .eb-num, .rs-tab, .tk-seg-btn, .mp-pill, .mp-go, .mp-card-hd, .pu-seg, .pu-chip, .sx-tab, .db-sort-btn, .adm-seg-b,
-  .sx-card-h, .util-link, .wbg:not(.cb-wrap *), .lv-crumb, .lv-go, a.chip, a.btn, .h1.brand a, .kpi-dec, .td-jump a, .ph-links a, .vs-tools a, .cn-num > a{
+  .sx-card-h, .util-link, .wbg:not(.cb-wrap *), .lv-crumb, .lv-go, a.chip, a.btn, .h1.brand a, .kpi-dec, .td-jump a, .ph-links a, .vs-tools a, .cn-num > a, .xf-year a, .xf nav a, .bj-seat-link, .ph-menu li > a{
     min-height:var(--tap) !important; min-width:var(--tap);
   }
-  .h1.brand a, .eb-p, .eb-num, .td-jump a, .ph-links a, .cn-num > a, .tk-seg-btn, .db-sort-btn, .adm-seg-b{ display:inline-flex; align-items:center; justify-content:center; gap:.3em; }
+  .h1.brand a, .eb-p, .eb-num, .td-jump a, .ph-links a, .cn-num > a, .xf-year a, .xf nav a, .tk-seg-btn, .db-sort-btn, .adm-seg-b{ display:inline-flex; align-items:center; justify-content:center; gap:.3em; }
 
   /* روابط النص (اسم عمل، «الكل ←»، مسار): تبقى نصاً يلتفّ، وحولها هامش لمس يكمل السطر إلى 44 */
   .adm-name, .ck-act, .ck-link, .tk-path, .cc-works, .td-sh-link, .td-more, .gv-all, .shell-footer a, .mw-crumbs.mw-crumbs.mw-crumbs a, #page-crumbs a, .breadcrumb a, .rs-crumbs a, a.wt-in,
   :is(th, td) > a:not([class]), :is(.ap-line, .ov-group) h3 > a, .ap-grid > .card > a:not([class]), .pd-work > a, .eb-name > a, .eg-org-h > a, .wp-name > a, .vs-stats a,
-  [data-ph-outside] a, .pl-name > a, .hl-home > a, .hl-link > a, .sx-name > a, .td-plan-dec > a, .gv-sub > a, .gv-more-l > a, .og-overview p > a, .og-org-link, .ds-banner a, .eg-move, .pn-ev-t, .cmp-crumbs a, .cmp-groups a, .dd h3 > a, .dd li a:not([class]), .ck-need-title, .card:not(.cb-wait) > ul > li > a:not([class]){
+  [data-ph-outside] a, .pl-name > a, .hl-home > a, .hl-link > a, .sx-name > a, .td-plan-dec > a, .gv-sub > a, .gv-more-l > a, .og-overview p > a, .og-org-link, .ds-banner a, .eg-move, .pn-ev-t, .cmp-crumbs a, .cmp-groups a, .dd h3 > a, .dd li a:not([class]), .ck-need-title, a.tk-act,
+  .gv-g-a > a, .gv-c-h > a, .gv-w-l > a, .bj-strip b > a, .bj-stages b > a, .br-steps b > a, .bj-paths a, .rl-tw > a, .fd-edge > a, .pl-work > a, .xf-box > header > a, .card:not(.cb-wait) > ul > li > a:not([class]){
     display:inline-block; min-width:var(--tap); padding-block:max(0px, (var(--tap) - 1lh) / 2);
   }
   /* الهامش يأكل من حشو الصف نفسه لا من الصف المجاور */
   :is(th, td) > a:not([class]), .adm-name, a.wt-in, .eg-org-h > a, .eb-name > a, .hl-home > a, .hl-link > a, .cc-works, .tk-path{ margin-block:-6px; }
   /* المسار: الفراغ يؤخذ من حاوية المسار لا من بين سطريه، فلا يركب هدف على هدف حين يلتفّ */
-  .mw-crumbs, .breadcrumb{ margin-block:-8px; }
+  .mw-crumbs.cr-line, .breadcrumb{ margin-block:-8px; }
+  .mw-crumbs.cr-bar ol{ padding-block:0; }   /* شريط بإطار: الفراغ من حشوه */
   .rs-crumbs{ margin-block:-8px calc(var(--s-3) - 8px); }
   .ds-banner{ padding-block:0; }
   /* الأهداف 44 طوّلت الترويسة: تُستردّ من فراغها، فيبقى أول المحتوى في الشاشة الأولى */

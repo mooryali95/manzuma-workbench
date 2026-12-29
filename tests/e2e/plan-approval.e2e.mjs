@@ -66,13 +66,16 @@ const seen = (page, sel) => page.evaluate(q => {
 const card = '[data-td-plan-dec]';
 const openCard = async (page) => { await gotoHash(page, '#today?f_o='); await page.locator(card).click(); await page.waitForTimeout(700); };
 
-async function approve(page, reason) {
+async function preview(page, reason) {
   await page.locator('[data-cb-approve]').click();
   await page.waitForSelector('.modal[data-open="true"] [data-name="scope"]', { timeout: 3000 });
   await page.locator('.modal [data-name="reason"]').fill(reason);
   await page.locator('#modal-confirm').click();
   await page.waitForSelector('.modal[data-open="true"] [data-imp="diff"]', { timeout: 3000 });
-  const pv = await page.locator('[data-imp="diff"]').innerText();
+  return page.locator('[data-imp="diff"]').innerText();
+}
+async function approve(page, reason) {
+  const pv = await preview(page, reason);
   await page.locator('#modal-confirm').click();
   await page.waitForTimeout(1000);
   return pv;
@@ -93,12 +96,22 @@ async function run(page, md) {
   check(await page.locator('[data-cb-approve]').count() === 0, 'لا زر اعتماد قبل اختيار المجلس');
   check(await seen(page, '[data-cb-wait-c="c_a"]'), 'القائمة أمام العين عند الوصول');
 
+  /* وسم المجلس في شريط السياق يحصر القائمة كما يحصر البطاقة، والمحفظة الواحدة تكفي اختياراً لمجلسها */
+  await gotoHash(page, '#roadmap?view=board&year=2027&f_o=&xc=c_b,c_d');
+  const tagged = await page.locator('[data-cb-wait-c]').evaluateAll(a => a.map(x => x.dataset.cbWaitC));
+  check(!tagged.includes('c_a') && !/في مجلسين/.test(await page.locator('#app-root').innerText()), 'بوسم مجلسين: القائمة لا تعدّ مجلساً خارج الوسم', JSON.stringify(tagged));
+  await gotoHash(page, '#home?f_o=&per=');   /* يزيل الوسم */
+  await gotoHash(page, '#roadmap?view=board&year=2027&f_o=&f_pf=pf_a');
+  check(await page.locator('[data-cb-approve]').count() === 1 && await page.locator('[data-cb-wait-c]').count() === 0, 'فلتر محفظة واحدة وحده: زر الاعتماد ظاهر بلا قائمة');
+  await openCard(page);
+
   console.log(`${TAG} (b) اختيار مجلس واعتماده والتراجع`);
   await page.locator('[data-cb-wait-c="c_b"]').click(); await page.waitForTimeout(700);
   p = await params(page);
   check(p.f_c === 'c_b' && p.year === '2027' && await seen(page, '[data-cb-approve]'), 'زر «✓ اعتماد الخطة…» ظاهر في مجلسه بالسنة نفسها', JSON.stringify(p));
   const pv = await approve(page, 'اعتمده المجلس');
   check(pv.includes('عمل التأسيس') && !pv.includes('عمل النمو'), 'المعاينة لهذا المجلس وحده', short(pv));
+  check(pv.includes('سيُعتمد عمل واحد ومرحلة واحدة.') && !/أيضاً/.test(pv), 'بعدد عربي سليم', short(pv));
   let s = await LS(page);
   check(rowOf(s, 'projects', 'w_b').plan_state === 'approved' && rowOf(s, 'project_phases', 'pb').plan_state === 'approved' && rowOf(s, 'projects', 'w_a').plan_state === 'proposed', 'اعتُمد هذا المجلس وحده');
   const snap = (s.snaps || []).find(x => x.name === 'خط أساس الخطة 2027 · الخطة كاملة');
@@ -133,6 +146,17 @@ async function guard(page, md) {
   console.log(`${TAG} (d) بوابة الكتابة وغير المالك`);
   const act = (id, st) => page.evaluate(([i, x]) => window.__manzuma.store.actUpdate('projects', i, { plan_state: x }), [id, st]);
   await act('w_a', 'proposed'); await page.waitForTimeout(400);
+  if (md === 'ops') {
+    /* أكثر من 40 مرحلة: المعاينة تقول كم بقي مما سيُعتمد ولم يُسمَّ */
+    await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('manzuma_wb_v4'));
+      for (let i = 0; i < 61; i++) d.project_phases.push({ id: 'z' + i, item_id: 'w_a', name_ar: 'مرحلة ' + i, start_date: '2027-05-01', end_date: '2027-06-01', status: 'not_started', progress: 0, sort_order: i, plan_state: 'proposed', is_milestone: i === 60 });
+      localStorage.setItem('manzuma_wb_v4', JSON.stringify(d)); });
+    await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
+    await openCard(page);
+    const pv = short(await preview(page, 'معاينة فقط'), 9000);
+    check(/سيُعتمد عمل واحد و60 مرحلة ومعلم واحد/.test(pv) && /ومعها أيضاً 20 مرحلة ومعلم واحد/.test(pv), 'أكثر من 40 مرحلة: سطر أخير بما بقي', pv.slice(0, 120) + ' … ' + pv.slice(-220));
+    await page.locator('#modal-cancel').click(); await page.waitForTimeout(400);
+  }
   if (md === 'lead') {
     /* الصفحة للقراءة في «القيادة»: بوابة تمنع هذه اللوحة كما تمنع صفحات التشغيل */
     await page.evaluate(async () => { const g = await import('./js/write-gate.js'); g.setWriteGate(() => localStorage.getItem('wb_nav_mode') === 'lead' && location.hash.startsWith('#roadmap')); });
