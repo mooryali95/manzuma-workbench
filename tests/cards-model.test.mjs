@@ -75,6 +75,18 @@ test('اختيار اليوم محلياً: يثبت داخل الشهر، وي�
   runCard(s, 'undo', { p: o.result.undo }, owner); Object.assign(s.project_phases[1], { is_milestone: true, start_date: '2034-02-05', end_date: '2034-02-05' });
   assert.deepEqual(runCard(s, 'dates', { p_req: 'rd', p_seen: seen, p_pick: 'd1' }, owner).phase.patch, { start_date: '2034-02-10', end_date: '2034-02-10' });
 });
+test('«حدّث نيابة عنه»: اليوم الجديد يحل محل المُعاد، و«تاريخ» لا يقبل يوماً قادماً', () => {
+  const s = base(); s.card_reqs.push({ id: 'rt', item_id: 'w', kind: 'date', title: 'يوم التسليم', phase_id: null });
+  s.card_entries.filter(e => e.req_id === 'rd').forEach(e => Object.assign(e, { state: 'returned', reason: 'تعارض' }));
+  const send = (entries) => runCard(s, 'office_send', { p_item: 'w', p_person: 'p1', p_key: 'n' + s.card_updates.length, p_card: { entries } }, owner);
+  send([{ id: 'n1', req: 'rd', on: '2035-02-12' }]);
+  assert.deepEqual(s.card_entries.filter(e => e.req_id === 'rd').map(e => e.state), ['withdrawn', 'withdrawn', 'proposed']);
+  assert.throws(() => send([{ id: 'n2', req: 'rt', on: '2035-02-12' }]), /لم يأتِ بعد/);
+  send([{ id: 'n2', req: 'rt', on: '2026-02-12' }]); assert.equal(s.card_entries.at(-1).value_on, '2026-02-12');
+  const seen = [{ id: 'n1', on: '2035-02-12', text: null }]; Object.assign(s.project_phases[1], { start_date: '2035-02-01', end_date: '2035-02-28' });
+  const r = runCard(s, 'dates', { p_req: 'rd', p_seen: seen, p_pick: 'n1' }, owner); Object.assign(s.project_phases[1], r.phase.patch, { start_date: '2035-01-20' });
+  assert.throws(() => runCard(s, 'undo', { p: r.result.undo }, owner), /تغيّرت البوابة/);
+});
 test('التأخر حكم واحد في الجداول كلها: بلاغ في موعده لا يتأخر، وبعد موعده يبقى متأخراً', () => {
   const at = (reported_on, status = 'not_started') => { const p = { id: 'm', item_id: 'w', name_ar: 'م', is_milestone: true, start_date: '2027-01-10', end_date: '2027-01-10', status, reported_on };
     return [latePhase(p, today), phasesLateOf([p], today), milestoneVariance([], [p], { today })[0].late, !!nextMilestone([p], today)?.late,

@@ -77,7 +77,7 @@ function write(s, item, person, card, key, c) {
     const v = q.kind === 'members' ? { state: 'proposed', name: text(e.name, 80, 'الاسم') || deny('اكتب اسم العضو'), title: text(e.title, 60, 'الصفة'), stage: e.stage || 'named' }
       : q.kind === 'dates' ? { state: 'proposed', value_on: !e.on ? deny('اختر اليوم المقترح') : e.on < today ? deny('اليوم المقترح مضى. اختر يوماً قادماً') : e.on, value_text: text(e.text, 60, 'الوقت') }
       : q.kind === 'list' ? { state: 'recorded', name: text(e.name, 80, 'الاسم') || deny('اكتب الاسم'), value_text: text(e.text, 200, 'الملاحظة') }
-      : { state: 'recorded', value_on: q.kind === 'date' ? e.on || deny(`اختر تاريخاً صحيحاً في «${q.title}»`) : null, value_text: !['date', 'tick'].includes(q.kind) ? text(e.text, 500, q.title) || deny(`اكتب «${q.title}»`) : null };
+      : { state: 'recorded', value_on: q.kind === 'date' ? (!e.on ? deny(`اختر تاريخاً صحيحاً في «${q.title}»`) : e.on > today ? deny(`اليوم لم يأتِ بعد في «${q.title}»`) : e.on) : null, value_text: !['date', 'tick'].includes(q.kind) ? text(e.text, 500, q.title) || deny(`اكتب «${q.title}»`) : null };
     const many = MANY.has(q.kind);
     if (!many) for (const x of s.card_entries) if (same(x.req_id, q.id) && !same(x.id, e.id) && ['recorded', 'returned'].includes(x.state)) Object.assign(x, { state: 'withdrawn', value_on: null, value_text: null });
     if (cur) Object.assign(cur, v, { reason: null, updated_at: at });
@@ -86,10 +86,11 @@ function write(s, item, person, card, key, c) {
     else recs.push({ req: q.id, title: q.title, kind: q.kind, ...(v.value_on ? { on: v.value_on } : {}) });
   }
   for (const [q, n] of named) {
+    if (q.kind === 'dates' && n) for (const x of s.card_entries) if (same(x.req_id, q.id) && x.state === 'returned') Object.assign(x, { state: 'withdrawn', value_on: null, value_text: null });   /* اليوم الجديد يحل محل المُعاد */
     const on = s.card_entries.filter(x => same(x.req_id, q.id) && ['proposed', 'returned'].includes(x.state)).map(x => x.value_on);
     if (q.kind === 'dates' && on.length > 3) deny('اقترح 3 أيام على الأكثر');
     if (q.kind === 'dates' && new Set(on).size < on.length) deny('اليوم نفسه مكتوب مرتين. اختر أياماً مختلفة');
-    if (q.closed_at && !s.card_entries.some(x => same(x.req_id, q.id) && x.state === 'recorded')) deny('اكتب اسماً واحداً على الأقل قبل «اكتملت القائمة»');
+    if (q.closed_at && !s.card_entries.some(x => same(x.req_id, q.id) && x.state === 'recorded')) { if (q.closed_at === at) deny('اكتب اسماً واحداً على الأقل قبل «اكتملت القائمة»'); q.closed_at = null; }
     recs.push({ req: q.id, title: q.title, kind: q.kind, n, ...(q.closed_at ? { closed: true } : {}) });
   }
   for (const [q, stages] of staged) recs.push({ req: q.id, title: q.title, kind: q.kind, stages });
@@ -238,7 +239,7 @@ function undo(s, p, c) {
     }
     const e = rows.find(x => same(x.id, p.entry)), g = p.gate == null ? null : (s.project_phases || []).find(x => same(x.id, p.gate));
     if (e?.state !== 'confirmed') deny('تغيّر اختيار اليوم بعد فعلك');
-    if (p.gate != null && (!g || g.status === 'completed' || g.end_date !== e.value_on)) deny('تغيّرت البوابة بعد فعلك، فلا يمكن التراجع من هنا');
+    if (p.gate != null && (!g || g.status === 'completed' || g.end_date !== e.value_on || g.start_date !== (g.is_milestone || e.value_on < p.start ? e.value_on : p.start))) deny('تغيّرت البوابة بعد فعلك، فلا يمكن التراجع من هنا');
     for (const x of rows) if (x === e || x.state === 'unchosen' && x.decided_at === e.decided_at) x.state = 'proposed';
     return { result: null, ...(g ? { phase: { id: g.id, patch: { start_date: p.start, end_date: p.end } } } : {}) };
   }

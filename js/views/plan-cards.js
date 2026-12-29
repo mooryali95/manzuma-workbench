@@ -8,7 +8,7 @@
 import { riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nameText as nm } from '../terms.js';
-import { BLOCKER_WITH, LIMITS, STAGES, count, dayText, draftError, gateWhen, isEmptyCard, kindOf, newDraft, planNext, reqComplete, reqRows, reqStatus } from '../card-rules.js';
+import { BLOCKER_WITH, LIMITS, STAGES, count, dayText, draftError, gateWhen, isEmptyCard, kindOf, newDraft, planNext, reqComplete, reqRows, reqStatus, staleDay } from '../card-rules.js';
 import { LINK_DAYS, MIGRATION_NOTE, cardsOn, councilChoices, daysPanel, daysSeen, linkEnd, linkLine, meetingText, memberRow, membersPanel, officeModel, waitingOf, whenText } from '../cards-model.js';
 import { CODE_TEXT, canWriteCard, chooseCouncil, chooseDay, chooseMain, confirmGate, confirmMembers, copyLink, fullText, isCardOwner, linksState, newLink, officeSend, replyTo, returnDays, returnEntry, returnGate, stopLink } from '../cards-actions.js';
 import { canWriteCouncil } from '../council-gate.js';
@@ -96,7 +96,7 @@ function fieldHtml([k, label, type, max], v, at, today) {
   if (type === 'check') return `<label class="plc-check"><input type="checkbox" ${d}${v ? ' checked' : ''}> ${esc(label)}</label>`;
   const box = type === 'area' ? `<textarea rows="2" maxlength="${max}" ${d}>${esc(S(v))}</textarea>`
     : type === 'stage' ? `<select ${d}>${Object.entries(STAGES).map(([x, t]) => `<option value="${x}"${(v || 'named') === x ? ' selected' : ''}>${t}</option>`).join('')}</select>`
-      : type === 'day' ? `<input type="date" ${d} value="${attr(S(v))}"${at.min ? ` min="${today}"` : ''}>` : `<input type="text" maxlength="${max}" ${d}${type === 'title' ? ' list="plc-titles"' : ''} value="${attr(S(v))}">`;
+      : type === 'day' ? `<input type="date" ${d} value="${attr(S(v))}"${at.min ? ` min="${today}"` : at.max ? ` max="${today}"` : ''}>` : `<input type="text" maxlength="${max}" ${d}${type === 'title' ? ' list="plc-titles"' : ''} value="${attr(S(v))}">`;
   return `<div class="plc-f"><label for="${attr(id)}">${esc(label)}</label>${box}</div>`;
 }
 /* السطور التي تُعدّل هنا: ما لم يُؤكد بعد، وما كُتب الآن */
@@ -107,10 +107,10 @@ function reqForm(c, r, form, ctx) {
   if (locked) return '';
   const list = F.many ? rows : rows.slice(-1);
   if (!list.length && !F.many) list.push({ id: form.ids[r.id] ||= crypto.randomUUID() });
-  const row = (e) => `<div class="plc-fr">${e.state === 'returned' ? quote(e.reason) : ''}${F.f.map(f => fieldHtml(f, f[0] === 'ok' ? e.state === 'recorded' || e.ok : e[f[0]], { c: c.id, r: r.id, e: e.id, min: r.kind === 'dates' }, ctx.today)).join('')}${F.many ? btn('f-del', 'احذف السطر', { cls: 'plc-link', data: { c: c.id, r: r.id, e: e.id } }) : ''}</div>`;
+  const row = (e) => `<div class="plc-fr">${e.state === 'returned' ? quote(e.reason) : ''}${F.f.map(f => fieldHtml(f, f[0] === 'ok' ? e.state === 'recorded' || e.ok : e[f[0]], { c: c.id, r: r.id, e: e.id, min: r.kind === 'dates', max: r.kind === 'date' }, ctx.today)).join('')}${F.many ? btn('f-del', 'احذف السطر', { cls: 'plc-link', data: { c: c.id, r: r.id, e: e.id } }) : ''}</div>`;
   const close = Object.values(form.draft.entries).find(e => e.req === r.id && 'closed' in e);
   return `<fieldset class="plc-fs"><legend>${esc(r.title)}</legend><small>${esc(kindOf(r.kind).fills)}</small>${list.map(row).join('')}
-    ${F.many && rows.length < F.max ? btn('f-add', `＋ ${F.many}`, { data: { c: c.id, r: r.id } }) : ''}
+    ${F.many && rows.filter(e => !staleDay(r, e)).length < F.max ? btn('f-add', `＋ ${F.many}`, { data: { c: c.id, r: r.id } }) : ''}
     ${F.close && !r.needed ? `<label class="plc-check"><input type="checkbox" data-close="${attr(r.id)}" data-c="${attr(c.id)}"${(close ? close.closed : r.closed) ? ' checked' : ''}> اكتملت القائمة</label>` : ''}
     ${err ? `<p class="plc-err" role="alert">${esc(err)}</p>` : ''}</fieldset>`;
 }
