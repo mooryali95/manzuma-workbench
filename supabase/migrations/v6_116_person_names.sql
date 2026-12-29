@@ -64,11 +64,5 @@ DROP TRIGGER IF EXISTS wb_person_names_audit ON public.wb_person_names;
 CREATE TRIGGER wb_person_names_audit AFTER INSERT OR UPDATE OR DELETE ON public.wb_person_names
   FOR EACH ROW EXECUTE FUNCTION public.wb_person_names_audit();
 
--- ─── 3) الورشة المفتوحة من اجتماع MI فيها نصه كاملاً: للمالك وحده، ومعها ملفاتها. الورش الأخرى كما هي ───
-DROP POLICY IF EXISTS wb_workshops_mi_owner ON public.wb_workshops;
-CREATE POLICY wb_workshops_mi_owner ON public.wb_workshops AS RESTRICTIVE FOR ALL TO authenticated
-  USING (mi_meeting_id IS NULL OR (select public.wb_current_role()) = 'owner')
-  WITH CHECK (mi_meeting_id IS NULL OR (select public.wb_current_role()) = 'owner');
-
 NOTIFY pgrst, 'reload schema';
 COMMIT;

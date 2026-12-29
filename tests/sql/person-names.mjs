@@ -15,7 +15,6 @@ const uid = (n) => `00000000-0000-0000-0000-00000000000${n}`;
 process.on('uncaughtException', (e) => { console.error(`✗ ${e.code || ''} ${String(e.message).slice(0, 1500)}\n${String(e.stack).split('\n').filter(l => l.includes('person-names.mjs')).join('\n')}`); process.exit(1); });
 const ACCOUNTS = [1, 2, 3, 4, 5, 6, 7, 8];   /* مالك، محرر، مساهم، مشاهد، محرر مجلس آخر، معلّق، مشاهد له فرد، محرر المجلسين */
 const VERIFY_OK = { table_ok: true, owner_only: true, closed_to_anon: true, purge_ok: true, log_ok: true,
-  mi_workshops_owner_only: true,   /* القسم 3 من الترحيل */
   names_in_realtime: 0, log_tables_49: 49 };
 
 const base = new PGlite({ extensions: { btree_gist, pgcrypto } });
@@ -29,6 +28,7 @@ await base.exec(`do $$ declare t text; begin foreach t in array array['wb_portfo
 const files = (await readdir(new URL('supabase/migrations', root))).filter(f => f.endsWith('.sql')).sort(new Intl.Collator('en', { numeric: true }).compare);
 const PEOPLE = 'v6_115_people_sharing.sql', MIG = 'v6_116_person_names.sql';
 const sql = await text('supabase/migrations/' + MIG), people = await text('supabase/migrations/' + PEOPLE), rollback = await text('docs/sql/v6_116_rollback.sql');
+const mine = await text('supabase/migrations/v6_117_mi_workshops_owner.sql'), mineBack = await text('docs/sql/v6_117_rollback.sql');
 assert.equal(files.indexOf(MIG), files.indexOf(PEOPLE) + 1, 'بعد v6_115 مباشرة');
 for (const f of files.slice(0, files.indexOf(PEOPLE))) {
   try { await base.exec(await text('supabase/migrations/' + f)); } catch { try { await base.exec('ROLLBACK'); } catch { /* لا معاملة */ } }
@@ -160,9 +160,11 @@ const denied = (r) => assert.match(String(r), /^42501 /);
   await db.close();
 }
 
-/* ─── 5) القسم 3 من الترحيل: ورش اجتماعات MI للمالك. يُحذف هذا المقطع كله إن حُذف القسم ─── */
-{
-  const { db, x, q, verify } = await fresh();
+/* ─── 5) v6_117 (اختياري): ورش اجتماعات MI للمالك، بلا v6_116 وبه ─── */
+for (const on of [false, true]) {
+  const { db, x, q } = await fresh({ on });
+  const verify = async () => (await db.exec(await text('docs/sql/v6_117_verify.sql')))[0].rows[0].mi_workshops_owner_only;
+  assert.equal(await verify(), false, 'قبله'); await db.exec(mine); await db.exec(mine); assert.equal(await verify(), true);
   await db.exec(`insert into wb_mi_meetings(id,title) values('m1','اجتماع سري')`);
   await x(1, `insert into wb_workshops(id,title,source,mi_meeting_id,body) values('w1','و','mi','m1','نص')`); await x(1, `insert into wb_workshops(id,title,body) values('w2','ع','نص')`);
   await db.exec(`insert into storage.buckets(id,name) values('workshops','workshops') on conflict do nothing; grant usage on schema storage to authenticated; grant all on storage.objects to authenticated;
@@ -180,14 +182,14 @@ const denied = (r) => assert.match(String(r), /^42501 /);
   denied(await x(2, `insert into wb_workshops(id,title,mi_meeting_id) values('w3','و','m1')`));
   denied(await x(2, `update wb_workshops set mi_meeting_id='m1' where id='w2'`));
   /* صف التحقق: لا يقول «محمية» والحماية بلا أثر، ولا يتغير غير عموده */
-  const broken = { ...VERIFY_OK, mi_workshops_owner_only: false }, pol = (cmd, using, check) => `drop policy wb_workshops_mi_owner on wb_workshops; create policy wb_workshops_mi_owner on wb_workshops as restrictive for ${cmd} to authenticated using (${using})${check ? ` with check (${check})` : ''}`;
+  const broken = false, pol = (cmd, using, check) => `drop policy wb_workshops_mi_owner on wb_workshops; create policy wb_workshops_mi_owner on wb_workshops as restrictive for ${cmd} to authenticated using (${using})${check ? ` with check (${check})` : ''}`;
   const own = `mi_meeting_id is null or (select wb_current_role()) = 'owner'`;
   await db.exec('alter table wb_workshops disable row level security'); assert.deepEqual(await verify(), broken, 'RLS مغلقة'); await db.exec('alter table wb_workshops enable row level security');
   for (const [what, p] of [['للقراءة وحدها', pol('select', own)], ['قراءة مفتوحة', pol('all', 'true', own)], ['كتابة مفتوحة', pol('all', own, 'true')]]) { await db.exec(p); assert.deepEqual(await verify(), broken, what); }
-  await db.exec(sql); assert.deepEqual(await verify(), VERIFY_OK, 'وإعادة الترحيل تصلحها');
-  await db.exec(rollback);
+  await db.exec(mine); assert.equal(await verify(), true, 'وإعادة الترحيل تصلحها');
+  await db.exec(mineBack); await db.exec(mineBack); assert.equal(await verify(), false);
   assert.equal(await q(2, 'select id from wb_workshops order by id'), '(w1) ; (w2)', 'والتراجع يعيدها كما كانت');
-  ok('ورشة اجتماع MI وملفاتها للمالك وحده، والورش الأخرى كما هي');
+  ok(`v6_117 ${on ? 'بعد' : 'بلا'} v6_116: ورشة اجتماع MI وملفاتها للمالك وحده، والورش الأخرى كما هي`);
   await db.close();
 }
 

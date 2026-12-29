@@ -69,7 +69,7 @@ export function matchedTarget(card, rows, kind) {
 }
 async function approveInner(store, ws, card, opts) {
   const tag = tagOf(store, ws);
-  /* ورشة من اجتماع MI للمالك وحده، وما تنشئه يقرؤه غيره: لا ملاحظة ولا اقتباس ولا عنوان اجتماع. الأصل في البطاقة وworkshop_id */
+  /* ورشة من اجتماع MI فيها نصه، وما تنشئه يقرؤه غير المالك: لا ملاحظة ولا اقتباس ولا عنوان اجتماع. الأصل في البطاقة وworkshop_id */
   const isMi = !!ws.mi_meeting_id, notes = isMi ? {} : { notes: [card.note, tag].filter(Boolean).join('\n') };
   const created = [];
   let result = null;
