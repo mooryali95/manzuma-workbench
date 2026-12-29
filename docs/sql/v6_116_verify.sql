@@ -10,6 +10,7 @@ SELECT
   (SELECT count(*) = 1 AND bool_and(confdeltype = 'c') FROM pg_constraint WHERE conrelid = to_regclass('public.wb_person_names') AND contype = 'f') AS purge_ok,
   EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('public.wb_person_names') AND tgname = 'wb_person_names_audit' AND tgenabled <> 'D')
     AND NOT has_function_privilege('authenticated', 'public.wb_person_names_audit()', 'EXECUTE') AS log_ok,
-  (SELECT count(*) = 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'wb_workshops' AND policyname = 'wb_workshops_mi_owner' AND permissive = 'RESTRICTIVE') AS mi_workshops_owner_only,
+  (SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.wb_workshops'))
+    AND (SELECT count(*) = 1 AND bool_and(cmd = 'ALL' AND qual LIKE '%owner%' AND with_check LIKE '%owner%') FROM pg_policies WHERE schemaname = 'public' AND tablename = 'wb_workshops' AND policyname = 'wb_workshops_mi_owner' AND permissive = 'RESTRICTIVE') AS mi_workshops_owner_only,
   (SELECT count(*) FROM pg_publication_tables WHERE tablename = 'wb_person_names') AS names_in_realtime,
   (SELECT count(*) FROM pg_trigger WHERE tgname = 'wb_audit_trg' AND NOT tgisinternal AND tgenabled <> 'D') AS log_tables_49;

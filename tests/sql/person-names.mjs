@@ -162,7 +162,7 @@ const denied = (r) => assert.match(String(r), /^42501 /);
 
 /* ─── 5) القسم 3 من الترحيل: ورش اجتماعات MI للمالك. يُحذف هذا المقطع كله إن حُذف القسم ─── */
 {
-  const { db, x, q } = await fresh();
+  const { db, x, q, verify } = await fresh();
   await db.exec(`insert into wb_mi_meetings(id,title) values('m1','اجتماع سري')`);
   await x(1, `insert into wb_workshops(id,title,source,mi_meeting_id,body) values('w1','و','mi','m1','نص')`); await x(1, `insert into wb_workshops(id,title,body) values('w2','ع','نص')`);
   await db.exec(`insert into storage.buckets(id,name) values('workshops','workshops') on conflict do nothing; grant usage on schema storage to authenticated; grant all on storage.objects to authenticated;
@@ -179,6 +179,12 @@ const denied = (r) => assert.match(String(r), /^42501 /);
   assert.equal(await x(2, `insert into storage.objects(id,bucket_id,name) values(gen_random_uuid(),'workshops','w2/b.pdf')`), '1 rows');
   denied(await x(2, `insert into wb_workshops(id,title,mi_meeting_id) values('w3','و','m1')`));
   denied(await x(2, `update wb_workshops set mi_meeting_id='m1' where id='w2'`));
+  /* صف التحقق: لا يقول «محمية» والحماية بلا أثر، ولا يتغير غير عموده */
+  const broken = { ...VERIFY_OK, mi_workshops_owner_only: false }, pol = (cmd, using, check) => `drop policy wb_workshops_mi_owner on wb_workshops; create policy wb_workshops_mi_owner on wb_workshops as restrictive for ${cmd} to authenticated using (${using})${check ? ` with check (${check})` : ''}`;
+  const own = `mi_meeting_id is null or (select wb_current_role()) = 'owner'`;
+  await db.exec('alter table wb_workshops disable row level security'); assert.deepEqual(await verify(), broken, 'RLS مغلقة'); await db.exec('alter table wb_workshops enable row level security');
+  for (const [what, p] of [['للقراءة وحدها', pol('select', own)], ['قراءة مفتوحة', pol('all', 'true', own)], ['كتابة مفتوحة', pol('all', own, 'true')]]) { await db.exec(p); assert.deepEqual(await verify(), broken, what); }
+  await db.exec(sql); assert.deepEqual(await verify(), VERIFY_OK, 'وإعادة الترحيل تصلحها');
   await db.exec(rollback);
   assert.equal(await q(2, 'select id from wb_workshops order by id'), '(w1) ; (w2)', 'والتراجع يعيدها كما كانت');
   ok('ورشة اجتماع MI وملفاتها للمالك وحده، والورش الأخرى كما هي');
