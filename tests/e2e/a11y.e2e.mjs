@@ -135,7 +135,9 @@ function tapsInPage(allow) {
 
 /* اختبار اللمس: العناصر التي في مركزها شيء آخر (each: يُمرَّر كلٌ إلى وسط الشاشة أولاً؛ وفي ورقة أو شريط ثابت لا تمرير) */
 function coveredInPage([sel, scroll]) {
-  return [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && !e.disabled).map(e => {
+  /* في قائمة تتمرّر داخلها: ما يظهر من عناصرها وحده */
+  const shown = (e) => { const p = !scroll && e.closest('[role=menu]'); if (!p) return true; const r = e.getBoundingClientRect(), b = p.getBoundingClientRect(), y = r.top + r.height / 2; return y > b.top && y < b.bottom; };
+  return [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && !e.disabled && shown(e)).map(e => {
     if (scroll) e.scrollIntoView({ block: 'center' });
     const r = e.getClientRects()[0], h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     return h && (e === h || e.contains(h)) ? '' : `${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 24)} ← ${h ? h.tagName + '.' + String(h.className?.baseVal ?? h.className).split(' ')[0] : 'خارج الشاشة'}`;
@@ -427,10 +429,17 @@ try {
     check(tab, `${mode} ${width}: التبويب المفتوح ظاهر كاملاً في شريطه`);
     await gotoHash(page, '#item?id=w1&tab=finance');
     check(await page.evaluate(() => { const a = document.querySelector('.it-tab.on').getBoundingClientRect(), r = document.querySelector('.it-tabs').getBoundingClientRect(); return a.left >= r.left - 1 && a.right <= r.right + 1; }), `${mode} ${width}: وتبويب العمل المفتوح كذلك`);
-    /* مسار من سطرين: أعلى كل هدف وأسفله له لا لجاره */
-    await gotoHash(page, '#concept?id=c1');
-    const cr = await page.evaluate(() => [...document.querySelectorAll('.mw-crumbs a')].filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(); return [r.top + 4, r.bottom - 4].every(y => { const h = document.elementFromPoint(r.x + r.width / 2, y); return h && e.contains(h); }) ? '' : e.textContent.trim(); }).filter(Boolean));
-    check(!cr.length, `${mode} ${width}: أهداف المسار لا يركب بعضها على بعض`, cr.join(' | '));
+    /* المسار: كل صف من الهدف له، لا لجاره في السطر الآخر ولا للعنوان تحته؛ وشريط العمل والمفهوم سطران، وحلقته الأخيرة لقارئ الشاشة */
+    for (const h of ['#concept?id=c1', '#item?id=w1', '#workbench', '#workshop?id=ws_a11y']) {
+      await gotoHash(page, h);
+      const cr = await page.evaluate(() => {
+        const as = [...document.querySelectorAll('.mw-crumbs a, .breadcrumb a')].filter(e => e.getClientRects().length);
+        const bad = as.filter(e => { const r = e.getClientRects()[0]; for (let y = Math.ceil(r.top) + 1; y < r.bottom - 1; y += 2) { const t = document.elementFromPoint(r.x + r.width / 2, y); if (!t || !e.contains(t)) return true; } return false; }).map(e => e.textContent.trim());
+        const bar = document.querySelector('.cr-bar'), here = bar?.querySelector('[aria-current="page"]');
+        return { n: as.length, bad, bar: bar ? Math.round(bar.getBoundingClientRect().height) : 0, here: !bar || (!!here?.textContent.trim() && getComputedStyle(here).display !== 'none' && here.getBoundingClientRect().width <= 1), map: !bar || !!bar.querySelector('.it-path-map a')?.getClientRects().length };
+      });
+      check(cr.n > 1 && !cr.bad.length && cr.bar <= 94 && cr.here && cr.map, `${mode} ${width} ${h}: أهداف المسار كاملة، والشريط سطران`, JSON.stringify(cr));
+    }
   }
   /* رقائق مستويات منتقي الجهة كانت تُقص إلى نصفها */
   await gotoHash(page, '#tasks'); await page.locator('button', { hasText: 'الجهة' }).filter({ visible: true }).first().tap(); await page.waitForTimeout(500);
@@ -471,7 +480,7 @@ try {
     .concat(!!document.querySelector('.toast-undo')));
   check(cov.every(Boolean), 'والرسالة لا تغطي أزرار النافذة المفتوحة', JSON.stringify(cov));
   /* والأوراق السفلية والقوائم وأشرطة التحديد كذلك: لمسة على «أرشفة» كانت تقع على «تراجع» فتعيد ما أُرشف قبلها */
-  const undoOn = () => page.evaluate(async () => { document.querySelectorAll('.toast').forEach(t => t.remove()); (await import('./js/components/toast.js')).toastUndo('أُرشف «مشروع أول للتحديد»', () => {}, { ms: 60000 }); });
+  const undoOn = () => page.evaluate(async () => { document.querySelectorAll('.toast').forEach(t => t.remove()); (await import('./js/components/toast.js')).toastUndo('أُرشف «مشروع أول للتحديد»', () => { window.__undone = (window.__undone || 0) + 1; }, { ms: 60000 }); });
   const open = async (h, tap, sel, what) => {
     await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await gotoHash(page, h); await undoOn(); await page.waitForTimeout(300);
     for (const t of tap) { await page.locator(t).filter({ visible: true }).first().tap(); await page.waitForTimeout(450); }
@@ -483,6 +492,43 @@ try {
   await open('#tasks', ['#tk-bulk', '.tk-row [data-sel]'], '.tk-bulkbar button, .tk-bulkbar select', 'شريط تحديد المهام');
   await open('#board', ['#level-bar .lv-drop, #level-bar [data-lv-more]:not([hidden])'], '.lv-menu .lv-mi', 'قائمة المستوى');
   await open('#board', ['.fp-gbtn'], '.fp-pop:not([hidden]) button, .fp-pop:not([hidden]) label', 'ورقة الفلتر');
+  /* المنسدلات absolute في الترويسة والصفوف: قائمة الأدوات تصل إلى مكان الرسالة */
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await open('#today', ['#btn-tools'], '#tools-pop:not([hidden]) .tools-item', `${width}: قائمة الأدوات`);
+    await open('#today', ['#btn-account'], '#acct-pop:not([hidden]) .tools-item', `${width}: قائمة الحساب`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoHash(page, '#council?id=council_manzuma');
+  const seat = await page.evaluate(async () => { const m = [...document.querySelectorAll('details.gv-more')].find(e => e.getClientRects().length); if (!m) return null;
+    m.scrollIntoView(); scrollBy(0, m.getBoundingClientRect().top - (innerHeight - 260)); document.querySelectorAll('.toast').forEach(t => t.remove());
+    (await import('./js/components/toast.js')).toastUndo('رسالة الفحص', () => {}, { ms: 60000 }); m.open = true; await new Promise(r => setTimeout(r, 500));
+    const a = m.querySelector('.gv-more-a').getBoundingClientRect(), t = document.querySelector('.toast-undo').getBoundingClientRect(); return { a: [Math.round(a.top), Math.round(a.bottom)], t: [Math.round(t.top), Math.round(t.bottom)] }; });
+  check(seat && (seat.t[1] <= seat.a[0] || seat.t[0] >= seat.a[1]), 'قائمة المقعد ⋯ لا تغطيها الرسالة', JSON.stringify(seat));
+  /* ورقة المستوى تُغلق عند اللمس: لمسة «تراجع» معها تقع عليه لا على زر تحته */
+  for (const y of [0, 150, 420]) {
+    await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await gotoHash(page, '#tasks'); await undoOn();
+    await page.evaluate(v => scrollTo(0, v), y); await page.waitForTimeout(350);
+    await page.evaluate(() => document.querySelector('#level-bar .lv-more, #level-bar .lv-drop').click()); await page.waitForTimeout(500);
+    const b = await page.locator('.toast-undo .tu-btn').boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(700);
+    const u = await page.evaluate(() => [window.__undone || 0, document.querySelectorAll('.lv-menu').length, scrollY]);
+    check(b.y < 200 && u[0] === 1, `ورقة المستوى مفتوحة والتمرير ${y}: لمسة «تراجع» تتراجع مرة واحدة`, JSON.stringify({ y: b.y, u }));
+  }
+  /* والرسالة لا تبقى مجمّدة: رُفع الإصبع خارجها، أو أُلغي اللمس، أو اختفت وهو عليها */
+  await gotoHash(page, '#today');
+  const frozen = await page.evaluate(async () => {
+    const { toastUndo } = await import('./js/components/toast.js'), wait = (n) => new Promise(r => setTimeout(r, n)), out = [];
+    const c = document.querySelector('.toast-container'), up = () => c.classList.contains('is-top'), fire = (e, k) => e.dispatchEvent(new PointerEvent(k, { bubbles: true, pointerId: 7 }));
+    const sheet = Object.assign(document.createElement('div'), { style: 'position:fixed;inset:auto 0 0 0;height:300px;z-index:900' });
+    for (const end of ['pointerup', 'pointercancel', 'removed']) {
+      c.replaceChildren(); let t = toastUndo('رسالة الفحص', () => {}, { ms: 60000 }); await wait(400);
+      fire(t, 'pointerdown'); document.body.append(sheet); await wait(400); const during = up();
+      if (end === 'removed') { t.remove(); await wait(50); t = toastUndo('أخرى', () => {}, { ms: 60000 }); } else fire(document.body, end);
+      await wait(800); out.push([end, during, up()]); sheet.remove(); await wait(400); out.at(-1).push(up());
+    }
+    c.replaceChildren(); return out;
+  });
+  check(frozen.every(([, d, a, z]) => !d && a && !z), 'الرسالة ثابتة والإصبع على الشاشة، ثم تعود إلى قاعدتها كيفما انتهى اللمس', JSON.stringify(frozen));
   /* والرحلة نفسها بلمس حقيقي: أرشفتان متتاليتان */
   await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await gotoHash(page, '#admin?tab=works');
   for (const i of [0, 1]) {

@@ -21,10 +21,14 @@ function ensureContainer() {
 }
 
 /* S4: الرسالة على الهاتف أسفل الشاشة، والأوراق السفلية والقوائم وأشرطة التحديد أسفلها أيضاً: لمسة على «أرشفة» كانت تقع على «تراجع».
-   قاعدة واحدة بلا أسماء مكوّنات: إن كان تحت مكانها شيء عائم (fixed، أو ملتصق بأسفل الشاشة) غير الشريط السفلي، تعلو (is-top).
-   يُقاس عند ظهور الرسالة، وما بقيت ظاهرة: عند كل تغيّر في الصفحة أو تمرير */
+   قاعدة واحدة بلا أسماء مكوّنات: إن كان تحت مكانها شيء عائم (fixed، أو ملتصق بأسفل الشاشة، أو قائمة منسدلة) غير الشريط السفلي، تعلو (is-top).
+   يُقاس عند ظهور الرسالة، وما بقيت ظاهرة: عند كل تغيّر في الصفحة أو تمرير، ولا تتحرك وإصبع على الشاشة:
+   ورقة المستوى تُغلق عند اللمس لا عند النقر، فكانت الرسالة تنزل قبل أن يصل النقر إلى «تراجع» فيقع على زر في الصفحة */
 const PHONE = '(max-width:760px)';
-const floats = (e) => { const s = getComputedStyle(e); return s.position === 'fixed' || (s.position === 'sticky' && s.bottom !== 'auto'); };
+/* المنسدلة absolute: قائمة أو حوار بدوره (role)، أو محتوى details مفتوح، أو ما فتحه زر aria-haspopup قبله */
+const POPUP = '[role=menu], [role=listbox], [role=dialog], details[open] > :not(summary), [aria-haspopup][aria-expanded=true] ~ *';
+const floats = (e) => { const s = getComputedStyle(e);
+  return s.position === 'fixed' || (s.position === 'sticky' && s.bottom !== 'auto') || (s.position === 'absolute' && e.matches(POPUP)); };
 function overFloating(c) {
   const { width, height } = c.getBoundingClientRect();
   const nav = document.querySelector('.main-nav')?.getBoundingClientRect();
@@ -36,16 +40,25 @@ function overFloating(c) {
 }
 function keepClear(c) {
   if (typeof MutationObserver !== 'function') return;
-  let on = false, t = 0;
-  const place = () => { c.classList.toggle('is-top', !!c.children.length && matchMedia(PHONE).matches && overFloating(c)); };
+  let on = false, t = 0, held = false, h = 0;
+  const place = () => { if (held) return; c.classList.toggle('is-top', !!c.children.length && matchMedia(PHONE).matches && overFloating(c)); };
   const again = () => { place(); clearTimeout(t); t = setTimeout(place, 320); };   /* ومرة بعد حركة الفتح */
+  /* held: من لمس الشاشة إلى النقر. يُفك بالنقر، أو برفع الإصبع بلا نقر، أو بإلغاء اللمس (تمرير)، أو بمغادرة النافذة، وباللمسة التالية يبدأ من جديد */
+  const free = () => { clearTimeout(h); if (held) { held = false; if (on) again(); } };
+  const HOLD = { pointerdown: () => { clearTimeout(h); held = true; }, pointerup: () => { clearTimeout(h); h = setTimeout(free, 350); }, click: free, pointercancel: free,
+    blur: (e) => { if (e.target === window) free(); } };   /* blur العناصر يمر بالالتقاط أيضاً */
   const page = new MutationObserver(ms => { if (ms.some(m => !c.contains(m.target))) again(); });
   new MutationObserver(() => {
     const want = c.children.length > 0;
     if (want && !on) {
       page.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-open', 'open', 'class'] });
       addEventListener('scroll', place, { passive: true, capture: true });
-    } else if (!want && on) { page.disconnect(); clearTimeout(t); removeEventListener('scroll', place, { capture: true }); }
+      for (const [k, f] of Object.entries(HOLD)) addEventListener(k, f, { passive: true, capture: true });
+    } else if (!want && on) {
+      page.disconnect(); clearTimeout(t); clearTimeout(h); held = false;
+      removeEventListener('scroll', place, { capture: true });
+      for (const [k, f] of Object.entries(HOLD)) removeEventListener(k, f, { capture: true });
+    }
     on = want; place();
   }).observe(c, { childList: true });
 }
