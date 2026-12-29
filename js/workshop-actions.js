@@ -69,13 +69,17 @@ export function matchedTarget(card, rows, kind) {
 }
 async function approveInner(store, ws, card, opts) {
   const tag = tagOf(store, ws);
+  /* ورشة من اجتماع MI فيها نصه، وما تنشئه يقرؤه غير المالك: لا ملاحظة ولا اقتباس ولا عنوان اجتماع. الأصل في البطاقة وworkshop_id */
+  const isMi = !!ws.mi_meeting_id, notes = isMi ? {} : { notes: [card.note, tag].filter(Boolean).join('\n') };
   const created = [];
   let result = null;
   if (card.col === 'people') {
-    const m = matchedTarget(card, store.full?.individuals || [], 'individual');
-    if (m) result = { table: 'individuals', id: S(m.id), linked: true };
+    /* personId (v6_116): من اختاره المالك جواباً عن الاسم. personNew: أُنشئ الآن في العملية نفسها */
+    const m = opts.personId != null ? (store.full?.individuals || []).find(p => S(p.id) === S(opts.personId) && !p.deleted_at) : matchedTarget(card, store.full?.individuals || [], 'individual');
+    if (opts.personId != null && !m) throw new Error('اختر فرداً من الموارد');
+    if (m) result = { table: 'individuals', id: S(m.id), ...(opts.personNew ? {} : { linked: true }) };
     else {
-      const rec = { id: uid('ind'), name_ar: card.title, notes: [card.note, tag].filter(Boolean).join('\n'),
+      const rec = { id: uid('ind'), name_ar: card.title, ...notes,
         ...(store.full?.features?.resources ? { affiliation: 'external', affiliation_at: new Date().toISOString() } : {}) };
       const row = await addInsideOrNull(store, ws.org_id || councilOrg(store.full, ws.council_id), rec) || await store.actCreate('individuals', rec, 'فرد من ورشة');
       if (!row) throw new Error('لم يُنشأ الفرد');
@@ -85,7 +89,7 @@ async function approveInner(store, ws, card, opts) {
     const hit = matchedTarget(card, store.full?.entities || [], 'entity');
     if (hit) result = { table: 'entities', id: S(hit.id), linked: true };
     else {
-      const row = await store.actCreate('entities', { id: uid('ent'), name_ar: card.title, notes: [card.note, tag].filter(Boolean).join('\n') }, 'جهة من ورشة');
+      const row = await store.actCreate('entities', { id: uid('ent'), name_ar: card.title, ...notes }, 'جهة من ورشة');
       if (!row) throw new Error('لم تُنشأ الجهة');
       result = { table: 'entities', id: S(row.id) }; created.push({ table: 'entities', id: S(row.id) });
     }
@@ -101,7 +105,7 @@ async function approveInner(store, ws, card, opts) {
       const fp = flatWorkPlan(store.full, { portfolioId: pf.id, councilId: pf.council_id || null }, () => uid('cn'));
       if (fp.createLine) { await store.actCreate('concepts', fp.createLine, 'خط افتراضي للمحفظة'); created.push({ table: 'concepts', id: fp.createLine.id }); }
       const id = uid('itm');
-      const desc = [card.note || card.quote, `📍 وُلد في ${tag}`].filter(Boolean).join('\n\n');
+      const desc = isMi ? '' : [card.note || card.quote, `📍 وُلد في ${tag}`].filter(Boolean).join('\n\n');
       const row = await store.actCreate(table, { id, name: card.title, description: desc, is_active: true, ...fp.patch,
         ...(store.full?.features?.workshopOrigin ? { workshop_id: S(ws.id) } : {}) }, 'عمل من ورشة');
       if (!row) throw new Error('لم يُنشأ العمل');

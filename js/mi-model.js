@@ -3,6 +3,8 @@
  * الحالات: new | imported | ignored (الحالة في اللوحة، وMI يُبلَّغ بـack).
  * الجهة: مفتاح wb_orgs.id، و'general' = «عام».
  */
+import { nameText } from './person-names-model.js';
+
 const S = (v) => (v == null ? '' : String(v));
 const norm = (t) => S(t).toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
 export const MI_STATES = { new: 'جديد', imported: 'مستورد', ignored: 'متجاهَل' };
@@ -13,9 +15,10 @@ export const CONF_UNTAGGED = 0.5;  /* أقل منها: «بلا تصنيف» */
 const list = (v) => S(v).split(',').map(x => x.trim()).filter(Boolean);
 export function miParams(p = {}) {
   const st = MI_STATES[p.ms] ? p.ms : 'new';
-  return { q: S(p.mq), entities: list(p.me), state: st, from: S(p.mf), to: S(p.mt) };
+  return { q: S(p.mq), entities: list(p.me), state: st, from: S(p.mf), to: S(p.mt), ...(p.mid ? { mid: S(p.mid) } : {}) };
 }
-export function miQuery({ q = '', entities = [], state = 'new', from = '', to = '' } = {}) {
+export function miQuery({ q = '', entities = [], state = 'new', from = '', to = '', mid = '' } = {}) {
+  if (mid) return { mid };   /* اجتماع واحد: لا حالة ولا فلاتر معه */
   const o = {};
   if (q) o.mq = q; if (entities.length) o.me = entities.join(','); if (state !== 'new') o.ms = state; if (from) o.mf = from; if (to) o.mt = to;
   return o;
@@ -58,7 +61,8 @@ export function defaultEntity(row = {}, full = {}) {
   return known ? b.key : '';
 }
 
-export function filterMi(rows = [], { q = '', entities = [], state = 'new', from = '', to = '' } = {}, full = {}) {
+export function filterMi(rows = [], { q = '', entities = [], state = 'new', from = '', to = '', mid = '' } = {}, full = {}) {
+  if (mid) return rows.filter(r => !r.deleted_at && S(r.id) === mid);
   const nq = norm(q);
   return rows.filter(r => !r.deleted_at && (r.state || 'new') === state
     && (!entities.length || entities.includes(r.state === 'imported' ? S(r.entity_key) : (miBadge(r, full).key || '')))
@@ -89,7 +93,7 @@ export function withApplied(applied = {}, kind, i, id) {
 /* opts (v6_115): { wide: المصدر «اجتماع» مقبول في القاعدة، share: ما اختاره المعتمِد في «من يراها؟» } */
 export function taskFromAction(row = {}, a = {}, itemId = null, { wide = false, share = {} } = {}) {
   return { title: S(a.text).slice(0, 300), link_level: itemId ? 'item' : null, link_id: itemId ? S(itemId) : null, confidence: 'confirmed',
-    due_date: /^\d{4}-\d{2}-\d{2}$/.test(S(a.due)) ? a.due : null, assignee: S(a.owner).trim() || null, source: wide ? 'mi' : 'manual', ...share, is_new: true,   /* قيد القاعدة لا يقبل 'mi'؛ الأصل في السجل */
+    due_date: /^\d{4}-\d{2}-\d{2}$/.test(S(a.due)) ? a.due : null, assignee: nameText(a.owner) || null, source: wide ? 'mi' : 'manual', ...share, is_new: true,   /* قيد القاعدة لا يقبل 'mi'؛ الأصل في السجل */
     history: [{ text: `من اجتماع MI: ${S(row.title)}`, mi_meeting: S(row.id) }] };
 }
 

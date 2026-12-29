@@ -8,6 +8,8 @@ import { inOneOp } from './one-op.js';
 
 const KEY = 'manzuma_mi_cache_v1';
 let rows = null;
+let fetched = false;        /* قُرئت من الجدول في هذه الجلسة */
+export const miFetched = () => fetched;
 let entitiesSent = false;   /* MI يرفض ack بجهة لا يعرفها: تُرسل الكيانات قبل أول استيراد في الجلسة */
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null')?.rows || []; } catch { return []; } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ at: new Date().toISOString(), rows })); } catch { /* التخزين ممتلئ أو محجوب */ } };
@@ -34,6 +36,7 @@ export async function miRefresh(store, { sync = true } = {}) {
   let synced = null, syncError = null;
   if (sync) { try { synced = await store.adapter.miCall('sync'); } catch (e) { syncError = e?.message || String(e); } }
   rows = await store.adapter.miRows();
+  fetched = true;
   save();
   return { rows, added: synced?.added || 0, syncError };
 }
@@ -99,7 +102,9 @@ async function miApproveActionsIn(store, row, idxs, itemId = null, share = {}) {
   for (const i of idxs) {
     const a = pending(cur).actions[i];
     if (!a || a.done) continue;
-    const t = await store.taskCreate(taskFromAction(cur, a, itemId, { wide: sharingOn(store.full), share }));
+    let t;   /* share دالة: لكل تكليف منفّذه (v6_116). وما أُنشئ قبل الفشل يعود مع الخطأ */
+    try { t = await store.taskCreate(taskFromAction(cur, a, itemId, { wide: sharingOn(store.full), share: typeof share === 'function' ? share(a) : share })); }
+    catch (e) { throw Object.assign(e, { created, row: cur }); }
     if (!t) continue;
     try { cur = await patchApplied(store, cur, 'a', i, t.id); }
     catch (e) {   /* لا مهمة يتيمة: ما لم يُسجَّل في الاجتماع يُحذف، وما سبقه يبقى قابلاً للتراجع */

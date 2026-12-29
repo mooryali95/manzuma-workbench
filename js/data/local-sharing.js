@@ -187,3 +187,32 @@ export function writeContact(s, personId, { phone = null, email = null } = {}, c
   if (!c.owner) deny('بيانات التواصل يكتبها المالك وحده');
   return ((s.person_contacts ??= {})[S(personId)] = { phone: S(phone).trim() || null, email: S(email).trim() || null, updated_at: now() });
 }
+
+/* ─── v6_116: قرارات المالك في أسماء الاجتماعات والورش ─── */
+/* مفتاح الفحص: '0' = كأن v6_116 لم يُطبَّق (وهو يحتاج v6_115) */
+export function localNamesOn() { try { return localSharingOn() && globalThis.localStorage?.getItem('mw-local-names') !== '0'; } catch { return localSharingOn(); } }
+const needNames = () => { if (!localNamesOn()) deny("Could not find the table 'public.wb_person_names' in the schema cache", 'PGRST205'); };
+const person = (s, id) => (s.individuals || []).some(p => same(p.id, id));
+export function readNames(s, c) {
+  needNames();
+  return c.owner ? (s.person_names || []).filter(r => r.individual_id == null || person(s, r.individual_id)).map(r => ({ ...r, task_ids: [...(r.task_ids || [])] })) : [];
+}
+export function writeNames(s, rows, c) {
+  needNames();
+  if (!c.owner) deny('أسماء الاجتماعات والورش للمالك وحده');
+  const all = (s.person_names ??= []);
+  return (rows || []).map(r => {
+    if (r.individual_id != null && !person(s, r.individual_id)) deny('الفرد غير موجود', '23503');
+    const v = { individual_id: r.individual_id ?? null, task_ids: (r.task_ids || []).map(S), ...(r.created_at ? { created_at: r.created_at } : {}) };
+    let row = r.id && all.find(x => same(x.id, r.id)) || all.find(x => x.source === r.source && same(x.source_id, r.source_id) && x.name_key === r.name_key);
+    if (row) Object.assign(row, v);
+    else all.push(row = { id: 'pn_' + Math.random().toString(36).slice(2, 11), source: r.source, source_id: S(r.source_id), name_key: r.name_key, heard: r.heard, created_by: c.me, created_at: now(), ...v });
+    return { ...row, task_ids: [...row.task_ids] };
+  });
+}
+export function dropNames(s, ids, c) {
+  needNames();
+  if (!c.owner) deny('أسماء الاجتماعات والورش للمالك وحده');
+  s.person_names = (s.person_names || []).filter(r => !(ids || []).some(id => same(id, r.id)));
+  return true;
+}

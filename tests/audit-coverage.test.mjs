@@ -61,13 +61,13 @@ export const LOGGED_114 = LOG_SQL.match(/FOREACH t IN ARRAY ARRAY\[([\s\S]*?)\] 
 const LATER = readdirSync(MIG).filter(f => f.endsWith('.sql') && f !== 'v6_114_activity_log.sql').map(f => strip(read(MIG + f))).join('\n');
 const LATER_TRG = [...LATER.matchAll(/CREATE TRIGGER wb_audit_trg AFTER INSERT OR UPDATE OR DELETE ON public\.(wb_\w+)/g)].map(m => m[1]).filter(t => !LOGGED_114.includes(t));
 /* مسجَّل بمشغّله الخاص لأن قيمه لا تدخل السجل، ولا يجوز أن يُربط بـwb_audit_row */
-const OWN_TRIGGER = ['wb_person_contacts'];
+const OWN_TRIGGER = ['wb_person_contacts', 'wb_person_names'];
 export const LOGGED = [...LOGGED_114, ...LATER_TRG, ...OWN_TRIGGER];
 
-test('48 جدولاً مسجَّلاً في v6_114 وجدولا v6_115 بلا تكرار، ولا جدول مسجَّل ومستثنى معاً', () => {
+test('48 جدولاً مسجَّلاً في v6_114 وجدولا v6_115 وجدول v6_116 بلا تكرار، ولا جدول مسجَّل ومستثنى معاً', () => {
   assert.equal(LOGGED_114.length, 48);
   assert.deepEqual(LATER_TRG, ['wb_person_accounts']);
-  assert.equal(new Set(LOGGED).size, 50);
+  assert.equal(new Set(LOGGED).size, 51);
   assert.deepEqual(LOGGED.filter(t => EXCLUDED[t]), []);
 });
 
@@ -85,6 +85,14 @@ test('v6_115: بيانات التواصل بمشغّلها الذي يكتب ا�
   const body = s.slice(s.indexOf('FUNCTION public.wb_person_contacts_audit()'), s.indexOf('TRIGGER wb_person_contacts_audit AFTER'));
   assert.match(body, /jsonb_object_agg\(k, '\[لا يُسجَّل نصه\]'\)/);
   assert.ok(!/VALUES \([^;]*\b(o|n)\b/.test(body), 'لا تُكتب صورة الصف');
+});
+
+test('v6_116: أسماء الاجتماعات بمشغّلها الذي يكتب الفرد وحده', () => {
+  const s = strip(read(MIG + 'v6_116_person_names.sql'));
+  assert.ok(!/wb_audit_trg|wb_audit_row/.test(s));
+  assert.match(s, /TRIGGER wb_person_names_audit AFTER INSERT OR UPDATE OR DELETE ON public\.wb_person_names/);
+  const body = s.slice(s.indexOf('FUNCTION public.wb_person_names_audit()'), s.indexOf('TRIGGER wb_person_names_audit AFTER'));
+  assert.ok(!/(OLD|NEW)\.(heard|source_id|name_key|task_ids|source)\b/.test(body), 'لا اسم مسموعاً ولا اجتماعاً');
 });
 
 /* أعمدة لا تصل إلى العرض وحدها. وما عداها يصل: أعمدة الآلة مع الإضافة والحذف، والمحجوب نصه باسمه بلا قيمته */

@@ -20,7 +20,7 @@ jobs:
       - name: الاختبارات
         run: node --test 'tests/*.test.mjs'
       - name: اختبار الترحيلات والصلاحيات في PostgreSQL معزول
-        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3 && node tests/sql/governance.mjs && node tests/sql/plan-deck.mjs && node tests/sql/activity-log.mjs && node tests/sql/people-sharing.mjs
+        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3 && node tests/sql/governance.mjs && node tests/sql/plan-deck.mjs && node tests/sql/activity-log.mjs && node tests/sql/people-sharing.mjs && node tests/sql/person-names.mjs
   quality:
     # WP9: بوابات الجودة — ميزانية الفحص (lint ratchet)، سجل الترحيلات، النسخ التوأم
     runs-on: ubuntu-latest
@@ -259,6 +259,9 @@ jobs:
       - name: "مدير المشروع (e2e): «مشاريعي» وصلاحيته على عمله"
         if: matrix.group == 'governance'
         run: node tests/e2e/pm.e2e.mjs
+      - name: "أسماء الاجتماعات والورش (e2e، v6_116: السؤال والربط والتراجع، وملف الفرد، والدمج، وغير المالك، وقبل الترحيل)"
+        if: matrix.group == 'governance'
+        run: node tests/e2e/person-names.e2e.mjs
       - name: المنظورات القديمة في بيوتها الجديدة (e2e)
         if: matrix.group == 'consistency'
         run: node tests/e2e/lenses.e2e.mjs

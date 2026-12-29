@@ -22,6 +22,7 @@ import { sharingOn } from '../task-core.js';
 import { canAddInside } from '../person-add.js';
 import { isOwner } from '../person-model.js';
 import { renderPerson } from './person.js';
+import { ensureNames, openNames, openCount, heldFor, linkedTaskIds, mergeNamesLine } from '../person-names-actions.js';   /* v6_116 */
 
 const NOTES_HELP = 'لا تكتب هنا هاتفاً ولا بريداً؛ مكانهما «بيانات التواصل».';
 
@@ -53,6 +54,7 @@ export function renderResources(root, store, router, params = {}) {
   }
   const k = kindKey(params.rt);
   const full = store.full || {};
+  if (k === 'ind') openNames(store, () => router?.softRefresh?.());
   if (params.rid) {
     const rec = listOf(full, k).find(r => String(r.id) === String(params.rid));
     if (rec) return k === 'ind' && sharingOn(full) ? renderInd(root, store, router, rec, params) : renderOne(root, store, router, k, rec);
@@ -62,7 +64,7 @@ export function renderResources(root, store, router, params = {}) {
 
 /* صفحة الفرد (v6_115). خارج النطاق تُفتح كاملة وتقول ذلك، بدل العودة إلى القائمة بصمت */
 function renderInd(root, store, router, rec, params) {
-  const scope = currentScope(store), ids = scopeCouncilIds(store, scope), index = resourceTaskIndex(store.full);
+  const scope = currentScope(store), ids = scopeCouncilIds(store, scope), index = resourceTaskIndex(store.full, heldFor(store));
   const outside = ids.length && !resourceRows(store, [rec], 'ind', scope, ids, {}, index).length ? String(scope.label?.text || 'النطاق الحالي').replace(/^●\s*/, '') : '';
   renderPerson(root, store, router, rec, { hrefOf, tab: params.tab, outside, index, ids: outside ? [] : ids, orgId: outside ? null : wholeOrg(scope),
     redraw: () => renderResources(root, store, router, hashRoute().params), bindActions: (draw) => bindActions(root, store, router, 'ind', rec, draw) });
@@ -76,9 +78,10 @@ function renderList(root, store, router, k, params) {
   const scoped = scope.label?.kind && scope.label.kind !== 'all';
   const all = listOf(full, k);
   const duplicateIds = new Set(dupCandidates(all).flat().map(r => r.id));
-  const taskIndex = resourceTaskIndex(full);
+  const taskIndex = resourceTaskIndex(full, heldFor(store));
   const base = resourceRows(store, all, k, scope, ids, params, taskIndex);
   const can = canEditResources(store);
+  const asks = k === 'ind' ? openCount(store) : 0;   /* v6_116: للمالك وحده */
   const sectors = sectorsOf(scoped ? base : all);
   const draw = (p = hashRoute().params) => renderList(root, store, router, k, p);
 
@@ -89,7 +92,7 @@ function renderList(root, store, router, k, params) {
         <p class="rs-sub">الأفراد والجهات وأين يعمل كل منهم.</p>
         ${scoped ? `<p class="rs-sub rs-scope" data-scope-note>ضمن النطاق: ${esc(String(scope.label.text || '').replace(/^●\s*/, ''))} — يظهر الأعضاء والموارد المرتبطة بالنطاق.</p>` : ''}
       </div>
-      ${can ? '<button type="button" class="btn primary" data-add>＋ مورد</button>' : ''}
+      ${can || asks ? `<div class="rs-hero-acts">${asks ? `<a class="rs-names" href="#workshops?sub=names" data-names-link>أسماء بلا مورد <span class="rs-n tnum">${asks}</span></a>` : ''}${can ? '<button type="button" class="btn primary" data-add>＋ مورد</button>' : ''}</div>` : ''}
     </section>
     <div class="rs-tabs" role="tablist" aria-label="نوع المورد">
       ${['ind', 'ent'].map(x => `<a role="tab" class="rs-tab" href="${attr(hrefOf({ rt: x }))}" data-rt="${x}" aria-selected="${x === k}">${KIND[x].icon} ${KIND[x].plural}
@@ -186,7 +189,7 @@ function renderOne(root, store, router, k, rec0) {
   const draw = () => renderOne(root, store, router, k, rec);
   const can = canEditResources(store);
   const scope = currentScope(store), ids = scopeCouncilIds(store, scope);
-  const index = resourceTaskIndex(full);
+  const index = resourceTaskIndex(full, heldFor(store));
   if (ids.length && !resourceRows(store, [rec], k, scope, ids, {}, index).length) {
     replaceRoute(router, { rt: k, rid: null }); return renderList(root, store, router, k, hashRoute().params);
   }
@@ -284,11 +287,12 @@ function bindActions(root, store, router, k, rec, draw) {
         const plan = into && mergePlan(full, k, rec, into);
         if (!plan) return false;
         /* ما يمنع الدمج يُقال قبل زر «ادمج»، لا بعده */
-        const ties = titled ? await mergeTies(store, rec) : [];
+        if (titled) await ensureNames(store);
+        const ties = titled ? await mergeTies(store, rec, linkedTaskIds(store, rec.id)) : [], names = titled ? mergeNamesLine(store, rec.id) : '';
         if (ties.length) { setTimeout(() => confirmDlg({ title: 'لا يُدمج بعد', message: `انقل هذه أولاً أو أزلها:\n${ties.map(t => '• ' + t).join('\n')}`, confirmLabel: 'افتح الملف',
           onConfirm: () => { location.hash = hrefOf({ rt: 'ind', rid: rec.id, tab: 'works' }); } }), 50); return; }
         setTimeout(() => confirmDlg({ title: 'معاينة الدمج',
-          message: `«${rec.name_ar}» ← «${into.name_ar}»: يُنقل ${plan.line}${plan.clash.length ? ' — تعارض: الاثنان في مقعدين بالمجلس نفسه' : ''}، ثم يُحذف «${rec.name_ar}» (قابل للتراجع).${titled ? '\nالمهام المنجزة ومهام كتبها غيرك تبقى على الاسم القديم.' + (isOwner(store) ? '' : '\nوبيانات التواصل إن وُجدت لا تنتقل؛ يراها المالك.') : ''}`,
+          message: `«${rec.name_ar}» ← «${into.name_ar}»: يُنقل ${plan.line}${plan.clash.length ? ' — تعارض: الاثنان في مقعدين بالمجلس نفسه' : ''}، ثم يُحذف «${rec.name_ar}» (قابل للتراجع).${names ? `\n${names}.` : ''}${titled ? '\nالمهام المنجزة ومهام كتبها غيرك تبقى على الاسم القديم.' + (isOwner(store) ? '' : '\nوبيانات التواصل إن وُجدت لا تنتقل؛ يراها المالك.') : ''}`,
           confirmLabel: 'ادمج', danger: true,
           onConfirm: () => mergeResource(store, k, rec, into, { after: () => { replaceRoute(router, { rt: k, rid: into.id }); renderResources(root, store, router, hashRoute().params); } }) }), 50);
       } });

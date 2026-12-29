@@ -50,5 +50,12 @@ export function renderSectionTabs(host, store) {
 }
 
 /* قبل S-1 كانت الصفحات ترسم شريط المحفظة بنفسها؛ صار الغلاف يرسمه للأقسام كلها، فهذه للتوافق ولا ترسم شيئاً */
+/* شريط تبويبات أعرض من الشاشة: المفتوح منها ظاهر كاملاً */
+export function revealTab(root) {
+  const on = root.querySelector('.it-tab.on'), bar = on?.parentElement;
+  if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+  const a = on.getBoundingClientRect(), b = bar.getBoundingClientRect();
+  bar.scrollLeft += a.left < b.left ? a.left - b.left : a.right > b.right ? a.right - b.right : 0;
+}
 export function hubTabsHtml() { return ''; }
 export function prependHubTabs() { /* الشريط في الغلاف (#section-tabs) */ }

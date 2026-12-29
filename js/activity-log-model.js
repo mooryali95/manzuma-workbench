@@ -38,7 +38,7 @@ import { DAY_NAMES } from './brief-schedule.js';
 export const HIDDEN = new Set(['id','sort_order','created_at','created_by','template_id','plan_id','mi_meeting_id',
   'key','auto_kind','close_sync','red_since','score','imported_from','snap_id','self_approved','supersedes_id','superseded_by','superseded_at',
   'ruya_project_id','ruya_risk_id','ruya_company_id','ruya_change_order_id','table_name','target_table','record_id','entity_key',
-  'affiliation_at','follow_prev_id','merge_src','moved','by','seq',
+  'affiliation_at','follow_prev_id','merge_src','moved','by','seq','source_id','name_key','task_ids',
   'status_at','spent_updated_at','imported_at','synced_at','last_used_at','last_ok_at','last_seen','hits','fail_count','is_new','confidence',   /* ضجيج الترحيل: يصل مع الإضافة والحذف */
   'applied','ack_pending','provider','has_summary','summary_preview','suggested_entity','tag']);
 export const isHidden = (k) => k !== 'contracted_by' && (HIDDEN.has(k) || /_(batch|by|prev_status)$/.test(k));
@@ -46,7 +46,7 @@ export const isHidden = (k) => k !== 'contracted_by' && (HIDDEN.has(k) || /_(bat
 export const FIELD_MORE = {
   parent_id:'المفهوم', portfolio_override_id:'المحفظة', deleted_at:'النقل إلى المحذوفات', archived_at:'الأرشفة',
   tags:'الوسوم', close_note:'ملاحظة الإغلاق', closed_at:'تاريخ الإغلاق', plan_state:'حالة الخطة', plan_lane:'المسار', ref_code:'الرمز',
-  done:'الإنجاز', done_at:'وقت الإنجاز', recur:'التكرار', source:'المصدر', link_id:'مرتبطة بـ', link_level:'مستوى الارتباط', assignee_individual_id:'المكلَّف', assignee:'المكلَّف (نص)',
+  heard:'الاسم المسموع', done:'الإنجاز', done_at:'وقت الإنجاز', recur:'التكرار', source:'المصدر', link_id:'مرتبطة بـ', link_level:'مستوى الارتباط', assignee_individual_id:'المكلَّف', assignee:'المكلَّف (نص)',
   alts:'الصيغ البديلة', history:'سجل المهمة', promoted:'مرفوعة إلى الأعمال', seat_gap_id:'المقعد الشاغر', pf_kind:'محفظة المهمة',
   is_milestone:'معلم', depends_on_phase_id:'تعتمد على', all_councils:'كل المجالس', allowed_views:'الصفحات المسموحة', can_finance:'المالية',
   cap:'الصلاحية', effect:'الأثر', scope_type:'النطاق', scope_id:'مكان النطاق', scope:'النطاق', expires_at:'تنتهي في', reason:'السبب',
@@ -89,7 +89,7 @@ export const TABLE_NOUN = {
   wb_invites:[['دعوة','دعوتان','دعوات','دعوة'],'دعوة'], wb_capture_tokens:[['رمز التقاط','رمزا التقاط','رموز التقاط','رمز التقاط'],'رمز التقاط'],
   wb_baseline:[['خط أساس','خطا أساس','خطوط أساس','خط أساس'],'خط أساس «{n}»'],
   wb_individuals:[['شخص','شخصان','أشخاص','شخصاً'],'شخص'], wb_entities:[['جهة','جهتان','جهات','جهة'],'جهة'],
-  wb_person_accounts:[['ربط حساب','ربطا حساب','روابط حسابات','ربط حساب'],'ربط حساب'], wb_person_contacts:[['بيانات تواصل','بيانات تواصل','بيانات تواصل','بيانات تواصل'],'بيانات تواصل'],
+  wb_person_names:[['ربط اسم','ربطا اسم','روابط أسماء','ربط اسم'],'ربط اسم'], wb_person_accounts:[['ربط حساب','ربطا حساب','روابط حسابات','ربط حساب'],'ربط حساب'], wb_person_contacts:[['بيانات تواصل','بيانات تواصل','بيانات تواصل','بيانات تواصل'],'بيانات تواصل'],
   wb_resource_orgs:[['تبعية مورد','تبعيتا مورد','تبعيات موارد','تبعية مورد'],'تبعية مورد'], wb_assessments:[['تقييم','تقييمان','تقييمات','تقييماً'],'تقييم'],
   wb_council_orgs:[['ربط مجلس بكيان','ربطا مجلس بكيان','روابط مجالس بكيانات','ربط مجلس بكيان'],'ربط كيان بـ«{n}»'],
   wb_council_seats:[['مقعد','مقعدان','مقاعد','مقعداً'],'مقعد في «{n}»'], wb_council_terms:[['دورة مجلس','دورتا مجلس','دورات مجالس','دورة مجلس'],'دورة «{n}»'],
