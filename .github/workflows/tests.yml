@@ -259,6 +259,9 @@ jobs:
       - name: "مدير المشروع (e2e): «مشاريعي» وصلاحيته على عمله"
         if: matrix.group == 'governance'
         run: node tests/e2e/pm.e2e.mjs
+      - name: "أسماء الاجتماعات والورش (e2e، v6_116: السؤال والربط والتراجع، وملف الفرد، والدمج، وغير المالك، وقبل الترحيل)"
+        if: matrix.group == 'governance'
+        run: node tests/e2e/person-names.e2e.mjs
       - name: المنظورات القديمة في بيوتها الجديدة (e2e)
         if: matrix.group == 'consistency'
         run: node tests/e2e/lenses.e2e.mjs
