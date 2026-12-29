@@ -408,12 +408,24 @@ try {
   const dt = await page.evaluate(tapsInPage, allow);
   check(!dt.small.length, 'وأهداف الدرج 44 فأكثر', dt.small.slice(0, 6).join(' | '));
   await page.keyboard.press('Escape');
+  await gotoHash(page, '#today');   /* بلا درج: الرسالة في موضعها المعتاد */
   const ts = await page.evaluate(async () => {
     (await import('./js/components/toast.js')).toastInfo('رسالة الفحص'); await new Promise(r => setTimeout(r, 500));
     const t = [...document.querySelectorAll('.toast')].at(-1).getBoundingClientRect();
     return { top: Math.round(t.top), bottom: Math.round(t.bottom), head: Math.round(document.querySelector('.app-header').getBoundingClientRect().bottom), nav: Math.round(document.querySelector('.main-nav').getBoundingClientRect().top) };
   });
   check(ts.bottom <= ts.nav && ts.top > ts.head, 'الرسالة فوق الشريط السفلي ولا تغطي الترويسة', JSON.stringify(ts));
+  /* ورسالة «تراجع» الباقية لا تغطي زر تأكيد نافذة فُتحت بعدها (كان النقر يُحجب) */
+  await gotoHash(page, '#item?id=w1');
+  await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'ops')); await page.reload(); await page.waitForSelector('[data-edit-item], .it-hero', { timeout: 15000 });
+  await page.evaluate(async () => {
+    (await import('./js/components/toast.js')).toastUndo('رسالة الفحص', () => {});
+    (await import('./js/components/modal.js')).openForm({ title: 'نافذة الفحص', fields: Array.from({ length: 8 }, (_, i) => ({ name: 'f' + i, label: 'حقل ' + i })), confirmLabel: 'احفظ' });
+  });
+  await page.waitForTimeout(500);
+  const cov = await page.evaluate(() => ['#modal-confirm', '#modal-cancel'].map(q => { const b = document.querySelector(q), r = b.getBoundingClientRect(), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!h && (h === b || b.contains(h)); })
+    .concat(!!document.querySelector('.toast-undo')));
+  check(cov.every(Boolean), 'والرسالة لا تغطي أزرار النافذة المفتوحة', JSON.stringify(cov));
   await ctx.close();
 } finally { await browser.close(); server.close(); }
 if (failures.length) { console.error(`\nفشل فحص الإتاحة (${failures.length}):\n` + failures.join('\n')); process.exit(1); }
