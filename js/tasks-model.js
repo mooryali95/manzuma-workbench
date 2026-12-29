@@ -252,7 +252,9 @@ export function groupTasks(tasks, now = Date.now()) {
 /* المصدر المقبول في القاعدة (قيد v6_10)، وأصل المهمة للعرض والفلترة:
    ما جاء من اجتماع MI أو ورشة يُحفظ «manual» وأصله في سجل المهمة، والصفوف الأقدم تحمله في source نفسه */
 export const TASK_SOURCES = ['manual', 'siri', 'photo'];
-export const dbSource = (t) => (TASK_SOURCES.includes(t?.source) ? t.source : 'manual');
+/* v6_115 توسّع القيد: الاجتماع والورشة مصدران بذاتهما (wide = المشاركة مفعّلة) */
+export const sourcesOf = (wide) => (wide ? [...TASK_SOURCES, 'mi', 'workshop'] : TASK_SOURCES);
+export const dbSource = (t, wide = false) => (sourcesOf(wide).includes(t?.source) ? t.source : 'manual');
 export function taskSource(t) {
   if (t?.source && t.source !== 'manual') return t.source;
   const h = Array.isArray(t?.history) ? t.history : [];

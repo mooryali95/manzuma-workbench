@@ -10,6 +10,7 @@ import { openForm, fieldError } from './modal.js';
 import { homeChoices, worksWithin, PICK_PF } from '../home-choices.js';   /* P1b */
 import { resolveHome } from '../hierarchy-model.js';
 import { confirmDiff } from './impact-dialog.js';
+import { shareInModal } from './share-field.js';
 import { toastError, toastSuccess, toastInfo } from './toast.js';
 import { offerUndo } from './undo.js';
 import { dualDate, dateTime } from '../dates.js';
@@ -304,11 +305,12 @@ async function approveTasks(store, r, panel, again) {
   const idxs = [...card.querySelectorAll('[data-mi="tpick"]:checked')].map(x => Number(x.value));
   if (!idxs.length) { toastInfo('اختر تكليفاً واحداً على الأقل'); return; }
   const p = pending(r).actions.filter(a => idxs.includes(a.i));
-  const ok = await confirmDiff({ title: 'معاينة التكليفات', summary: `ستُضاف ${p.length} مهمة${r.item_id ? ' مرتبطة بالعمل' : ''}.`,
+  const wait = confirmDiff({ title: 'معاينة التكليفات', summary: `ستُضاف ${p.length} مهمة${r.item_id ? ' مرتبطة بالعمل' : ''}.`,
     items: p.map(a => ({ head: a.text, plus: [a.owner, a.due && dualDate(a.due)].filter(Boolean) })), confirmLabel: 'أضف إلى المهام' });
-  if (!ok) return;
+  const sf = shareInModal(store, () => (r.item_id ? { link_level: 'item', link_id: S(r.item_id) } : {}));
+  if (!(await wait)) return;
   let res;
-  try { res = await miApproveActions(store, r, idxs, r.item_id || null); }
+  try { res = await miApproveActions(store, r, idxs, r.item_id || null, sf?.patch() || {}); }
   catch (e) { toastError(e?.message || String(e)); res = e?.created?.length ? { row: e.row, created: e.created } : null; if (!res) { again(); return; } }
   again();
   if (res.created.length) offerUndo(`أُضيفت ${res.created.length} مهمة`, async () => { await miUndoActions(store, res.row, res.created); }, again);

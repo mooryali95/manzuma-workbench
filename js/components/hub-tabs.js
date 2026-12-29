@@ -26,7 +26,8 @@ export const viewMode = (opts = null) => (opts && (opts.mode === 'lead' || opts.
 export const isLeadView = (opts = null) => viewMode(opts) === 'lead';
 /* P1b: صفحات التفاصيل في «القيادة» للقراءة، وزرّ واحد ظاهر يبدّل الوضع ويبقى في الصفحة (js/app.js يعالجه).
    can: من يملك التعديل فعلاً؛ فالزر لا يعد بما لا تتيحه الصلاحية */
-export const editInOpsHtml = (can, cls = 'btn primary') => (can && isLeadView() ? `<button type="button" class="${cls}" data-to-ops>✎ عدّل في التشغيل</button>` : '');
+export const FINISH_IN_OPS = 'أنجزها في التشغيل';   /* v6_115: لمن ينجز مهمة معروضة هنا ولا يعدّل الصفحة */
+export const editInOpsHtml = (can, cls = 'btn primary', label = '✎ عدّل في التشغيل') => (can && isLeadView() ? `<button type="button" class="${cls}" data-to-ops>${esc(label)}</button>` : '');
 
 /* الشريط الفرعي للصفحة الحالية (أزرار «الكيانات» الخمسة) يرسمه الغلاف فوقها. '' إن لم يكن للصفحة شريط */
 export function sectionTabsHtml(store, route = location.hash.slice(1)) {

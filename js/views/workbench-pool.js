@@ -20,9 +20,11 @@ const POOL_ACTIONS = [
 ];
 import { uid, SECTORS, ENTITY_KINDS } from '../models.js';
 import { escapeText, svgPerson, svgBuilding } from '../utils.js';
+import { ownerField, ownerPatch } from '../responsible.js';
 import { renderWorkbench } from './workbench.js';
 import { openAssessmentModal } from '../components/assessment.js';
 import { prefs } from '../prefs.js';
+import { addInsideOrNull, councilOrg } from '../person-add.js';
 
 export function renderPool(store, router, viewRoot) {
   const pool = document.createElement('aside');
@@ -99,7 +101,7 @@ export function renderPool(store, router, viewRoot) {
         { name:'concept_id', label:'المفهوم الأم', type:'select', required:true,
           value:String(concepts[0].id),
           options: concepts.map(c => ({ value:String(c.id), label:c.name })) },
-        { name:'owner', label:'المسؤول (اختياري)' }
+        ownerField(store.full)
       ],
       confirm: async (data) => {
         if (!data.name || !data.concept_id) return false;
@@ -108,7 +110,7 @@ export function renderPool(store, router, viewRoot) {
         try {
           const row = await store.actCreate(tbl, {
             id: uid('itm'), name: data.name, parent_id: data.concept_id,
-            entity_type: kind, owner: data.owner || null, is_active: true
+            entity_type: kind, ...ownerPatch(store.full, data.owner), is_active: true
           });
           await store.logAudit({ action:'item_create', entity_type: tbl.replace(/s$/,''),
             entity_id:String(row.id), summary_ar:`إضافة ${kind}: «${data.name}» (من الورشة)` });
@@ -338,7 +340,8 @@ function addIndividual(store, viewRoot, router) {
     confirm: async (data) => {
       if (!data.name_ar) return false;
       try {
-        await store.actCreate('individuals', { id: uid('ind'), ...data });
+        const rec = { id: uid('ind'), ...data };
+        await addInsideOrNull(store, councilOrg(store.full, store.councilId), rec) || await store.actCreate('individuals', rec);
         await store.logAudit({ action:'individual_create', entity_type:'individual', summary_ar:`إضافة فرد: «${data.name_ar}»` });
         toastSuccess('تم الإضافة');
         renderWorkbench(viewRoot, store, router, {});

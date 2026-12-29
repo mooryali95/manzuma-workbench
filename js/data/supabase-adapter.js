@@ -24,6 +24,7 @@
 import { restorable, NEW_TABLES, NEW_TBL, RESTORE_AFTER, INSERT_ONLY, restorePlan, newRealtimeTables } from './realtime-tables.js';   /* G */
 import { hexOf } from '../baseline-model.js';   /* v6.85 */
 import { DataAdapter } from './adapter.js';
+import { goneText } from '../outbox-model.js';
 import { SUPABASE } from '../../config.js';
 import { opClient } from '../one-op.js';   /* «سجل المنصة»: معرّف العملية */
 import { AMOUNTS_ENABLED } from '../finance-model.js';   /* v6.76 */
@@ -62,7 +63,7 @@ const TBL = {
   councils:           'wb_councils',   /* v6.1 */
   decisions:          'wb_decisions',   /* v6.7 */
   brands:             'wb_brands',     /* v6.10 */
-  tasks:              'wb_tasks',      /* v6.10: مهام عارضة شخصية (RLS بالمالك) */
+  tasks:              'wb_tasks',      /* v6.10: لكاتبها، ومع v6_115 لمن شاركها معه (RLS) */
   risks:              'wb_risks',      /* v6.70: سجل المخاطر */
   orgs:               'wb_orgs',       /* v6.71: الكيانات */
   council_kinds:      'wb_council_kinds',
@@ -148,6 +149,20 @@ export class SupabaseAdapter extends DataAdapter {
     return true;
   }
 
+  /* v6_115: المشاركة وحسابات الأفراد. العمود أو الجدول الغائب وحده يعني أن الترحيل لم يُطبَّق؛ وفشل القراءة يُعاد مرة،
+     ثم يبقى ما عُرف من قبل، وإلا فشل التحميل. وحسابات لم تُقرأ ليست «لا حساب»: تبقى السابقة، وإلا accountsUnknown */
+  async _readSharing(probe, readAccounts) {
+    const absent = (r) => ['42703', 'PGRST204', '42P01', 'PGRST205'].includes(String(r.error?.code));
+    let r = await probe();
+    if (r.error && !absent(r)) r = await probe();
+    if (r.error && !absent(r) && this._sharing == null) return { on: false, error: r.error };
+    this._sharing = r.error ? !absent(r) && this._sharing : true;
+    if (!this._sharing) return { on: false };
+    const a = await readAccounts();
+    if (!a.error) this._accounts = a.data || [];
+    return { on: true, accounts: this._accounts || null };
+  }
+
   async loadAll() {
     const c = this.client;
     /* v6.74: تقدّم التحميل — مجموع الصفوف المجلوبة لكل جدول يُبلَّغ لـ onLoadProgress (شريط الاتصال) */
@@ -182,6 +197,8 @@ export class SupabaseAdapter extends DataAdapter {
     const tagsP = c.from('wb_items').select('tags').limit(1);   /* C3 (v6_113): الوسوم الحرة */
     const gradP = c.from('wb_orgs').select('born_from_item_id, born_relation, born_at').limit(1);   /* N3 (v6_111): تخرّج المنتج إلى كيان */
     const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
+    const shareP = this._readSharing(() => c.from('wb_tasks').select('id,follow_council_id,follow_work,share_person_id,phase_id').limit(1),
+      () => fetchAll(() => c.from('wb_person_accounts').select('*'), P('person_accounts', 'individual_id')));
     const annualP = Promise.all(NEW_TABLES.filter(t => t.feature === 'annual').map(async t =>
       [t.table, await fetchAll(() => c.from(t.db).select('*').order('id'), P(t.table))]));
     const governanceP = Promise.all(NEW_TABLES.filter(t => t.feature === 'governance').map(async t =>
@@ -268,6 +285,10 @@ export class SupabaseAdapter extends DataAdapter {
     features.councilSeats = !seatsR.error;   /* U3: بلا الترحيل يظهر تنبيه التفعيل */
     features.itemLinks = !itemLinksR.error;   /* S-2: بلا الترحيل تختفي الروابط بهدوء */
     features.workshops = !wsR.error; features.workshopOrigin = !(await wsItemP).error;   /* W1 */   /* v6.56، v6.64، v6_96 */
+    const share = await shareP;
+    if (this.hasTasks && share.error) throw new Error(`Load failed (sharing): ${share.error.message}`);
+    features.sharing = this.hasTasks && share.on;
+    features.accountsUnknown = features.sharing && !share.accounts;
     this.featureFlags = features;   /* G: الاشتراك الحي يشمل جداول الميزات المطبَّقة فقط */
     /* v6.48: المفاهيم والعناصر المحذوفة (is_active=false) تُحمَّل للمحذوفات ما دام deleted_at مختوماً */
     if (features.trash) {
@@ -338,6 +359,7 @@ export class SupabaseAdapter extends DataAdapter {
       brand_orgs:           brOrgsR.error ? [] : (brOrgsR.data || []),
       brand_stages:         brStagesR.error ? [] : (brStagesR.data || []),
       brand_relation_kinds: brKindsR.error ? [] : (brKindsR.data || []),
+      person_accounts:    (features.sharing && share.accounts) || [],
       affiliation_log:    affLogR.error ? [] : (affLogR.data || []),
       councils:           this.hasCouncils ? (councils.data || []) : undefined,
       orbit_stages:       this.hasStages ? (stages.data || []) : undefined,
@@ -509,27 +531,22 @@ export class SupabaseAdapter extends DataAdapter {
     const dbTbl = TBL[table];
     if (!dbTbl) throw new Error('Unknown table: ' + table);
     const { data, error } = await this.client.from(dbTbl).update(patch).eq('id', id).select().single();
-    if (error) throw error;
+    if (error) throw table === 'tasks' && this.featureFlags?.sharing && error.code === 'PGRST116' ? Object.assign(new Error(goneText('tasks')), { code: error.code }) : error;
     return data;
   }
 
   async remove(table, id) {
-    /* Soft-delete for concepts & items to preserve history */
-    if (table === 'concepts') {
-      const { error } = await this.client.from('wb_concepts').update({ is_active:false }).eq('id', id);
-      if (error) throw error;
-      return true;
-    }
-    if (ITEM_KIND[table]) {
-      const { error } = await this.client.from('wb_items').update({ is_active:false }).eq('id', id);
-      if (error) throw error;
-      return true;
-    }
-    /* Hard delete for everything else (individuals, entities, formations, phases…) */
-    const dbTbl = TBL[table];
+    const dbTbl = ITEM_KIND[table] ? 'wb_items' : TBL[table];
     if (!dbTbl) throw new Error('Unknown table: ' + table);
-    const { error } = await this.client.from(dbTbl).delete().eq('id', id);
+    /* Soft-delete for concepts & items to preserve history; hard delete for everything else (individuals, entities, formations, phases…) */
+    const soft = table === 'concepts' || !!ITEM_KIND[table], q = this.client.from(dbTbl);
+    const { data, error } = await (soft ? q.update({ is_active:false }) : q.delete()).eq('id', id).select('id');
     if (error) throw error;
+    /* لم يُحذف شيء: ما زال قائماً ← لا صلاحية، ولا يُقال «حُذف». وما غاب من قبل فقد حُذف */
+    if (Array.isArray(data) && !data.length) {
+      const row = await this.fetchRow(table, id);
+      if (row && !(soft && row.is_active === false)) throw Object.assign(new Error('لم يُحذف: لا تملك صلاحية حذف هذا السجل'), { code: '42501' });
+    }
     return true;
   }
 
@@ -1053,6 +1070,40 @@ export class SupabaseAdapter extends DataAdapter {
   }
   get captureUrl() { return SUPABASE.url + '/functions/v1/capture'; }
 
+  /* ─── v6_115: بيانات التواصل والحساب وإضافة فرد داخل كيان. تُقرأ عند فتح القسم وحده، ولا تدخل store.full ─── */
+  async personContact(id) {
+    const { data, error } = await this.client.from('wb_person_contacts').select('phone, email').eq('individual_id', id).maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+  async savePersonContact(id, { phone = null, email = null } = {}) {
+    const { error } = await this.client.from('wb_person_contacts').upsert({ individual_id: id, phone: phone || null, email: email || null }, { onConflict: 'individual_id' });
+    if (error) throw error;
+    return true;
+  }
+  async linkAccount(personId, userId) {
+    const { data, error } = await this.client.from('wb_person_accounts').insert({ individual_id: personId, user_id: userId }).select().single();
+    if (error) throw error;
+    return data;
+  }
+  async unlinkAccount(personId) {
+    const { error } = await this.client.from('wb_person_accounts').delete().eq('individual_id', personId);
+    if (error) throw error;
+    return true;
+  }
+  /* «تراجع» عن مقعد: القاعدة تعيد الانتماء الذي حفظته قبله (seat-affiliation.js) */
+  async seatUndo(councilId, personId) {
+    const { data, error } = await this.client.rpc('wb_seat_undo', { p_council: councilId, p_person: personId });
+    if (error) throw error;
+    return data === true;
+  }
+  async addPersonIn(orgId, p) {
+    const { data, error } = await this.client.rpc('wb_add_person_in', { p_org: orgId, p_id: p.id, p_name: p.name_ar, p_affiliation: p.affiliation || 'external',
+      p_job_title: p.job_title || null, p_sector: p.sector || null, p_notes: p.notes || null, p_entity: p.entity_id || null });
+    if (error) throw error;
+    return Array.isArray(data) ? data[0] : data;
+  }
+
   /* ─── الموجز بالبريد (v6.27) — المالك وحده (RLS) ─── */
   async getBriefSettings() {
     const { data, error } = await this.client.from('wb_brief_settings').select('*').eq('id', 1).maybeSingle();
@@ -1243,7 +1294,12 @@ export class SupabaseAdapter extends DataAdapter {
     await up('wb_formation_entities', snap.formation_entities, 'formation_id,entity_id');
     await up('wb_project_phases', snap.project_phases);
     /* G: جداول v6_98..v6_103 (بعد آبائها) */
-    for (const t of RESTORE_AFTER) if (has(t)) await up(NEW_TBL[t], restorable(t, snap[t]), 'id', INSERT_ONLY.has(t));   /* السجل: on conflict do nothing */
+    for (const t of RESTORE_AFTER) if (has(t) && t === 'person_accounts') {   /* من رُبط من قبل يبقى على ربطه، والحساب الذي لم يعد موجوداً لا يوقف الاستعادة */
+      const { data: now } = await c.from('wb_person_accounts').select('individual_id, user_id');
+      const taken = new Set((now || []).flatMap(r => [String(r.individual_id), String(r.user_id)]));
+      const rows = (snap.person_accounts || []).filter(r => !taken.has(String(r.individual_id)) && !taken.has(String(r.user_id))).map(({ individual_id, user_id }) => ({ individual_id, user_id }));
+      await up('wb_person_accounts', rows, 'individual_id', true).catch(e => { counts.wb_person_accounts = 0; console.warn('person accounts skipped:', e.message); });
+    } else if (has(t)) await up(NEW_TBL[t], restorable(t, snap[t]), 'id', INSERT_ONLY.has(t));   /* السجل: on conflict do nothing */
     return counts;
   }
 

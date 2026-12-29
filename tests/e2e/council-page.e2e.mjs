@@ -66,8 +66,8 @@ const FIXTURE = {
     { id: 'lk3', item_id: 'p1', target_kind: 'council', target_id: 'cc', target_council_id: 'cc', role: 'serves' }],
   entities: [], decisions: [],
   tasks: [
-    { id: 't1', title: 'مراجعة لائحة المجلس', link_level: 'council', link_id: 'ca', due_date: day(-3), done: false, assignee: 'سارة' },
-    { id: 't2', title: 'تحديث سجل الأعضاء', link_level: 'council', link_id: 'ca', due_date: day(6), done: false },
+    { id: 't1', title: 'مراجعة لائحة المجلس', link_level: 'council', link_id: 'ca', follow_council_id: 'ca', due_date: day(-3), done: false, assignee: 'سارة' },
+    { id: 't2', title: 'تحديث سجل الأعضاء', link_level: 'council', link_id: 'ca', follow_council_id: 'ca', due_date: day(6), done: false },
     { id: 't3', title: 'مهمة على العمل', link_level: 'item', link_id: 'w_pf', due_date: day(4), done: false },
     { id: 'mb', title: MEET + 'مجلس الأمناء', link_level: 'council', link_id: 'cb', due_date: day(12), done: false }],
   individuals: [{ id: 'n1', name_ar: 'خالد العتيبي', affiliation: 'internal' }, { id: 'n2', name_ar: 'سارة الحربي', affiliation: 'external' },

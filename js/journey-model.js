@@ -13,7 +13,7 @@
  */
 import { resolveHome } from './hierarchy-model.js';
 import { orgHref } from './created-by-model.js';
-import { ownTasks } from './task-core.js';
+import { visibleTasksOn, isMine } from './task-core.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const WORK_TABLES = ['products', 'initiatives', 'projects'];
@@ -78,11 +78,11 @@ export function buildJourney(full, { kind = 'item', id } = {}, opts = {}) {
   const d = decisionStep(f, it); if (d) out.push(d);
   if (product) out.push({ key: 'product', icon: '💡', label: `منتج «${S(product.name || product.name_ar)}»`,
     href: `#item?id=${enc(product.id)}`, ...(isProduct ? { current: true } : {}) });
-  const ts = ownTasks(f, it.id, opts.me);
+  const ts = visibleTasksOn(f, it.id, opts.me), all = ts.every(t => isMine(t, opts.me, f));
   if (ts.length) {
     const done = ts.filter(t => !!t.done).length;
     out.push({ key: 'tasks', icon: '📋', label: `مهام (${done}/${ts.length})`, done, total: ts.length,
-      href: `#tasks?node=${enc('item:' + it.id)}&scope=self` });
+      href: all ? `#tasks?node=${enc('item:' + it.id)}&scope=self` : `#item?id=${enc(it.id)}&tab=plan` });   /* القائمة التي تعدّها */
   }
   const g = product ? find(f.orgs, product.graduated_to_org_id) : null;
   if (alive(g) && isProduct) {

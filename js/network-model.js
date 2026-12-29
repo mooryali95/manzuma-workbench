@@ -162,7 +162,7 @@ export function buildNetwork(full = {}, level = TOP, access = null, opts = {}) {
   }
 
   /* المهام بعد كل فلتر وبحث: تُحسب المهمة فقط إن كان موطنها (أعمق عقدة) مرسوماً، ثم على أصوله المرسومة ومجلسه الحاكم */
-  const tasks = (f.tasks || []).filter(t => t && !t.done && !t.deleted_at && t.link_level && t.link_level !== 'cmo');
+  const tasks = (opts.tasks || f.tasks || []).filter(t => t && !t.done && !t.deleted_at && t.link_level && t.link_level !== 'cmo');
   const brandLive = (b) => !!b && !b.deleted_at && !b.archived_at && b.is_active !== false;
   const levelOk = (t) => !flt.pk || taskPfKind(f, t) === flt.pk;
   const homeOf = (t) => {

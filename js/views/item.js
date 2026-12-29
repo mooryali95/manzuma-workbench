@@ -19,7 +19,7 @@ import { riyadhToday } from '../dates.js';
 import { beside } from '../ar.js';
 import { itemContext, conceptContext, KIND, itemChips, troubledSiblings } from '../item-model.js';
 import { mapHref } from '../map-model.js';
-import { CLIENT_STATUS } from '../hierarchy-model.js';
+import { CLIENT_STATUS, resolveHome } from '../hierarchy-model.js';
 import { ORBIT } from '../orbit-config.js';
 import { resolveStage } from '../orbit-model.js';
 import { historyOf, actionState } from '../decisions-model.js';
@@ -33,7 +33,7 @@ import { runConceptAction, conceptGearHtml } from '../components/concept-actions
 import { gearHtml, wireGears } from '../components/gear.js';
 import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { openQuickCreate } from '../components/quick-create.js';
-import { isLeadView, editInOpsHtml } from '../components/hub-tabs.js';   /* C3 */
+import { isLeadView, editInOpsHtml, FINISH_IN_OPS } from '../components/hub-tabs.js';   /* C3 */
 import { mountTagInput } from '../components/tag-input.js';
 import { tagsOf, tagStats, tagsOn } from '../tags-model.js';
 
@@ -53,6 +53,8 @@ import { canGraduate, graduatedBadgeHtml, openGraduationWizard } from '../compon
 import { closeStateOf, splitClosed } from '../close-model.js';   /* C1 */
 import { workVerdictHtml, plannerLineHtml, lateNextHtml, findGone, goneHtml, doneState } from '../components/work-verdict.js';   /* P1a */
 import { workPage } from '../components/work-plan.js';   /* P3 */
+import { peopleChips, openPeople, openFollow } from '../components/work-people.js';
+import { sharingOn, visibleTasksOn, isOpenTask, mayFinish } from '../task-core.js';
 import { openCloseSheet, reopenWork, closeBadgeHtml, closedSectionHtml, canCloseWork, closeDenyReason } from '../components/close-work.js';   /* C1 */
 
 const TABS = [
@@ -105,6 +107,8 @@ export function renderItem(root, store, router, params = {}) {
   const canWrite = mayWrite && !lead;
   const canEdit = mayEdit && !lead;   /* v6.74: مدير العمل يعدّله */
   const isPm = !canWrite && canEdit;
+  /* v6_115: من لا يعدّل العمل وله أن ينجز مهمة عليه */
+  const mayDo = lead && !mayEdit && sharingOn(store.full) && store.tasksEnabled && visibleTasksOn(store.full, item.id, store.myUserId).some(t => isOpenTask(t) && mayFinish(store, t));
   /* C1: الإغلاق للأعمال (مبادرة أو مشروع) لمن يعدّلها، وخارج «وضع القيادة» (قراءة فقط) */
   const closeSt = kind !== 'product' ? closeStateOf(store, item) : 'open';
   const isClosedNow = closeSt === 'closed' || closeSt === 'closed_pending';
@@ -121,6 +125,8 @@ export function renderItem(root, store, router, params = {}) {
   root.appendChild(itemNavBar(store, item.id, { mapKey: 'item:' + item.id, hrefOf: (id) => `#item?id=${encodeURIComponent(id)}`, from: params.from, router }));
 
   /* ─── الواجهة ─── */
+  /* المجلس المتابع هو مجلس العمل: يُذكر مرة، في «يتابعه» */
+  const followsHome = sharingOn(store.full) && kind !== 'project' && page.item.follow_council_id != null && String(resolveHome(page.item, store.full).councilId) === String(page.item.follow_council_id);
   const hero = document.createElement('header');
   hero.className = 'it-hero';
   hero.dataset.kind = kind;
@@ -132,10 +138,10 @@ export function renderItem(root, store, router, params = {}) {
       ${general ? plannerLineHtml(store, item) : ''}
       <div class="it-chips">
         ${closeBadgeHtml(closeSt, item)}
-        ${workBadgesHtml(store.full, item)}
+        ${workBadgesHtml(store.full, item, followsHome ? { skip: ['c'] } : {})}
         ${kind === 'product' ? (() => { const n = resolveList(store.full || store.state, `product:${item.id}:works`)?.count ?? 0;   /* C2: الرقم من قائمته */
           return !n ? '' : `<button type="button" class="it-chip is-drill" ${drillAttrs('product', item.id, 'works', n)}><b class="tnum">${n}</b> ${beside(n, 'work')} تحته</button>`; })() : ''}
-        ${owner ? `<span class="it-chip">👤 المسؤول: ${esc(nm(owner))}</span>` : finished ? '' : '<span class="it-chip is-none">👤 بلا مسؤول</span>'}
+        ${sharingOn(store.full) ? peopleChips(store, page.item, kind, { canEdit, finished, lead }) : owner ? `<span class="it-chip">👤 المسؤول: ${esc(nm(owner))}</span>` : finished ? '' : '<span class="it-chip is-none">👤 بلا مسؤول</span>'}
         ${kind !== 'product' ? (ent
           ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(nm(ent.name_ar))}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
           : finished ? '' : '<span class="it-chip is-warn">بلا عميل بعد</span>') : ''}
@@ -147,7 +153,7 @@ export function renderItem(root, store, router, params = {}) {
         ${isPm ? '<span class="it-chip it-pm-chip" title="تعدّل هذا العمل بصفتك مديره">مدير المشروع (PM)</span>' : ''}
       </div>
       <div class="it-actions">
-        ${canEdit ? '<button class="btn primary" type="button" data-a="edit">✎ تعديل</button>' : ''}${editInOpsHtml(mayEdit)}
+        ${canEdit ? '<button class="btn primary" type="button" data-a="edit">✎ تعديل</button>' : ''}${editInOpsHtml(mayEdit || mayDo, 'btn primary', mayEdit ? undefined : FINISH_IN_OPS)}
         ${canClose && !isClosedNow ? `<button class="btn${closeSt === 'ready' ? ' primary' : ''}" type="button" data-a="close-work">✅ ${kind === 'project' ? 'أغلق المشروع' : 'أغلق المبادرة'}</button>` : ''}
         ${canClose && isClosedNow ? '<button class="btn" type="button" data-a="reopen-work">↺ أعد فتح</button>' : ''}
         ${kind === 'project' && item.planner_project_id ? `<button class="btn it-open-planner" type="button" data-a="open-plan" title="يفتح خطته المربوطة${plan?.name ? ' «' + attr(plan.name) + '»' : ''} في المخطِّط">فتح في المخطِّط ↗</button>` : ''}
@@ -247,6 +253,8 @@ export function renderItem(root, store, router, params = {}) {
   const liveItem = () => (store.full?.[table] || []).find(r => String(r.id) === String(item.id)) || item;
   const heroAct = (a, _d, g) => {
     if (a === 'edit') openEditItemModal(store, router, withKind);
+    else if (a === 'people') openPeople(store, liveItem(), kind, { after: () => router.refresh() });
+    else if (a === 'follow') openFollow(store, liveItem(), kind, { after: () => router.refresh() });
     else if (a === 'manage') openObjectSheet({ store, router, kind: 'work', id: item.id, anchor: g || null, onDone: () => router.refresh() });
     else if (a === 'delete') deleteItem(store, { refresh: () => router.navigate('structure', {}) }, withKind);
     else if (a === 'open-plan') openInPlanner(item.planner_project_id);

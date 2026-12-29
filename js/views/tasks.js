@@ -29,9 +29,12 @@ import { renderTaskTimeline, smoothly } from './tasks-timeline.js';
 import { openLinkPicker } from '../components/link-picker.js';
 import { linkIndex, searchLinks, recentLinks, rememberLink, openCounts } from '../link-picker-model.js';
 import { duePatch } from '../task-timeline-model.js';
-import { removeTaskWithUndo } from '../task-actions.js';
-import { myTasks, worksUnder } from '../task-core.js';
-import { finishWithToast } from '../components/task-done.js';
+import { removeTaskWithUndo, assigneeOf } from '../task-actions.js';
+import { myTasks, writtenTasks, mayEdit, mayFinish, worksUnder, sharingOn } from '../task-core.js';
+import { reachText, fromText, historyText, isPrivate, arrived, markSeen, linkWas, linkBack } from '../task-share.js';
+import { openTaskForm } from '../components/task-form.js';
+import { shareField } from '../components/share-field.js';
+import { finishWithToast, reopenWithToast, tooSoon, oneKey } from '../components/task-done.js';
 import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
 import { prefs } from '../prefs.js';
@@ -43,7 +46,7 @@ import { inOneOp, undoable } from '../one-op.js';
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة', mi: 'اجتماع', workshop: 'ورشة' };
 const SRC_F = { ...SRC, decision: 'قرار' };   /* v6.24: فلتر المصدر يشمل تكليفات القرارات */
 const VKEY = 'tk_view';
-const ui = { bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false,
+const ui = { arrived: new Set(), bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false,
   view: prefs.get(VKEY) === 'timeline' ? 'timeline' : 'list' };
 const tkFilter = getFilter('tasks');   /* v6.14 */
 let lastQ = tkFilter.q;
@@ -83,9 +86,28 @@ function dueLabel(d) {
   return shortDate(d);
 }
 
+/* v6_115: مهمة كتبها غيري وتصل إليّ: تُنجز ولا تُعدّل، بلا أزرار معطلة */
+function othersRow(store, t, late) {
+  const pr = Number(t.priority) || 2, hist = Array.isArray(t.history) && t.history.length ? historyText(store.full, t.history[t.history.length - 1]) : '';
+  return `
+  <li class="tk-row is-others${t.done ? ' is-done' : ''}${store.taskPriorityEnabled && pr === 3 && !t.done ? ' is-urgent' : ''}" data-id="${attr(t.id)}">
+    ${!mayFinish(store, t) ? '<span class="tk-dec-dot" aria-hidden="true">•</span>' : ui.bulk ? `<input type="checkbox" class="tk-check" data-sel="${attr(t.id)}" ${ui.sel.has(String(t.id)) ? 'checked' : ''} aria-label="تحديد المهمة">`
+      : `<input type="checkbox" class="tk-check" data-done="${attr(t.id)}" ${t.done ? 'checked' : ''} aria-label="تمّت: ${attr(t.title)}">`}
+    <div class="tk-body">
+      <div class="tk-title">${esc(t.title)}${ui.arrived.has(String(t.id)) ? ' <span class="tk-new">وصلتك الآن</span>' : ''}</div>
+      <div class="tk-meta">${pathHtml(store, taskKey(t))} ${pfBadge(store, t)}</div>
+      <p class="tk-reach">${esc([fromText(store.full, t, store.myUserId), late ? '' : t.due_date ? `الموعد: ${dueLabel(t.due_date)}` : 'بلا موعد', t.recur ? `↻ ${RECUR[t.recur]}` : ''].filter(Boolean).join(' · '))}${late ? ` · <b class="late">${esc(dueLabel(t.due_date))}</b>` : ''}</p>
+      ${hist ? `<div class="tk-hist">↺ ${esc(hist)}</div>` : ''}
+    </div>
+  </li>`;
+}
+const srcLabel = (store, s) => (sharingOn(store.full) && { mi: 'من اجتماع', workshop: 'من ورشة' }[s]) || SRC[s] || 'يدوي';
+
 function taskRow(store, t, { brief = false } = {}) {
   const key = taskKey(t);
   const late = t.due_date && !t.done && t.due_date < todayISO();
+  if (!mayEdit(store, t)) return othersRow(store, t, late);
+  const share = sharingOn(store.full), mine = share && isPrivate(store.full, t);
   const alts = t.confidence === 'low' && Array.isArray(t.alts) && t.alts.length > 1
     ? `<div class="tk-suggest">⚠ الربط غير مؤكد. هل تقصد:
         ${t.alts.map(a => {
@@ -93,7 +115,7 @@ function taskRow(store, t, { brief = false } = {}) {
           const n = store.hierarchy.nodes.get(k);
           return n ? `<button class="tk-alt" data-quick="${attr(t.id)}" data-key="${attr(k)}">${LEVEL[n.kind]?.icon || ''} ${esc(nm(nodeLabel(n)))}</button>` : '';
         }).join('<span class="tk-or">أو</span>')}</div>` : '';
-  const hist = Array.isArray(t.history) && t.history.length ? `<div class="tk-hist">↺ ${esc(t.history[t.history.length - 1].text || '')}</div>` : '';
+  const hist = Array.isArray(t.history) && t.history.length ? `<div class="tk-hist">↺ ${esc(historyText(store.full, t.history[t.history.length - 1]))}</div>` : '';
   const P = store.taskPriorityEnabled;
   const pr = Number(t.priority) || 2;
   const prioCtl = P && !t.done ? `<label class="tk-act tk-prio p${pr}" title="الأولوية">${pr === 3 ? '▲ ' : ''}${PRIORITY[pr]}
@@ -106,12 +128,13 @@ function taskRow(store, t, { brief = false } = {}) {
       ? `<input type="checkbox" class="tk-check" data-sel="${attr(t.id)}" ${ui.sel.has(String(t.id)) ? 'checked' : ''} aria-label="تحديد المهمة">`
       : `<input type="checkbox" class="tk-check" data-done="${attr(t.id)}" ${t.done ? 'checked' : ''} aria-label="تمّت">`}
     <div class="tk-body">
-      <div class="tk-title">${esc(t.title)}${t.assignee ? `<span class="tk-assignee">← ${esc(t.assignee)}</span>` : ''}</div>
+      <div class="tk-title">${esc(t.title)}${mine ? ' <span class="wp-lock" role="img" aria-label="تراها أنت وحدك" title="تراها أنت وحدك">🔒</span>' : ''}${t.assignee ? `<span class="tk-assignee">← ${esc(t.assignee)}</span>` : ''}</div>
       <div class="tk-meta">${pathHtml(store, key)} ${pfBadge(store, t)}</div>
+      ${share && !mine ? `<p class="tk-reach" data-reach>${esc(reachText(store.full, t, store.myUserId))}</p>` : ''}
       ${alts}
       <div class="tk-tags">
         ${prioCtl}
-        <span class="tk-tag tk-src-${attr(taskSource(t))}">${SRC[taskSource(t)] || 'يدوي'}</span>
+        <span class="tk-tag tk-src-${attr(taskSource(t))}">${srcLabel(store, taskSource(t))}</span>
         <label class="tk-due${late ? ' late' : ''}" title="الموعد">
           <span>${t.start_date && t.due_date && t.start_date < t.due_date ? `من <span title="${attr(hijri(t.start_date))}">${esc(shortDate(t.start_date))}</span> حتى ` : ''}${t.due_date ? esc(dueLabel(t.due_date)) : '＋ موعد'}</span>
           <input type="date" data-due="${attr(t.id)}" value="${attr(t.due_date || '')}" aria-label="تغيير الموعد">
@@ -124,6 +147,7 @@ function taskRow(store, t, { brief = false } = {}) {
           <option value="sunday">الأحد القادم</option><option value="week">بعد أسبوع</option></select></label>` : ''}
         ${t.promoted ? '<span class="tk-tag">أُرسلت للخطة</span>'
           : key && t.link_level === 'item' ? `<button class="tk-act" data-promote="${attr(t.id)}" title="إرسالها للمخطِّط كطلب إضافة">↑ للخطة</button>` : ''}
+        ${share ? `<button class="tk-act" data-te="${attr(t.id)}" aria-label="تعديل: ${attr(t.title)}">✎ تعديل</button>` : ''}
         <button class="tk-act tk-del" data-del="${attr(t.id)}" aria-label="حذف المهمة">حذف</button>
       </div>
       ${hist}
@@ -140,7 +164,7 @@ function reviewCard(store, t) {
   const alts = reviewAlts(t, k => N.has(k));
   return `
   <li class="tk-rv-card" data-id="${attr(t.id)}">
-    <div class="tk-title">${esc(t.title)}${taskSource(t) !== 'manual' && SRC[taskSource(t)] ? `<span class="tk-rv-src">${SRC[taskSource(t)]}</span>` : ''}</div>
+    <div class="tk-title">${esc(t.title)}${taskSource(t) !== 'manual' && SRC[taskSource(t)] ? `<span class="tk-rv-src">${srcLabel(store, taskSource(t))}</span>` : ''}</div>
     <div class="tk-meta">${pathHtml(store, key)}</div>
     ${alts.length ? `<div class="tk-rv-alts"><span class="tk-rv-lbl">أو:</span>${alts.map(a => {
       const n = N.get(a.key);
@@ -226,13 +250,18 @@ export function renderTasks(root, store, router, params = {}) {
   const fpred = taskPredicate(tkFilter, ctx);
   const all = fpred ? scoped.filter(fpred) : scoped;
   const acts = fpred ? scopedActs.filter(fpred) : scopedActs;
-  const brief = scopeKey ? { fresh: [] } : briefOf(all);
+  /* v6_115: ما وصلني يُعرض هنا، فلا تعدّه الشارة ولا «وصلتك» بعد الآن. ومراجعة الجديد لكاتبه وحده */
+  const came = arrived(store).filter(t => all.includes(t));
+  for (const t of came) ui.arrived.add(String(t.id));
+  markSeen(store, came);
+  const own = (t) => mayEdit(store, t);
+  const brief = scopeKey ? { fresh: [] } : briefOf(all.filter(own));
   const freshIds = new Set(brief.fresh.map(t => String(t.id)));
   const g = groupTasks(all.filter(t => !freshIds.has(String(t.id))));
   const scopeNode = scopeKey ? H.nodes.get(scopeKey) : null;
   const isTl = ui.view === 'timeline';   /* v6.44 */
   /* v6.56: «تحتاج مراجعة»، بلا ما يظهر في «منذ آخر زيارة» */
-  const review = reviewQueue(all.filter(t => !freshIds.has(String(t.id))));
+  const review = reviewQueue(all.filter(t => own(t) && !freshIds.has(String(t.id))));
 
   const section = (title, list, cls = '') => list.length ? `
     <section class="tk-group ${cls}"><h3 class="tk-gh">${title}<span class="tk-count">${list.length}</span></h3>
@@ -268,7 +297,7 @@ export function renderTasks(root, store, router, params = {}) {
       ${capPinHtml(store, scopeKey)}
       <button class="btn primary sm" type="submit">التقط</button>
       <ul class="tk-ac" id="tk-ac" role="listbox" aria-label="الجهات" hidden></ul>
-      <div class="tk-cap-preview" id="tk-cap-preview" aria-live="polite"></div>
+      <div class="tk-cap-preview" id="tk-cap-preview" aria-live="polite"></div>${sharingOn(store.full) ? '\n      <div class="tk-cap-share" id="tk-cap-share" hidden></div>' : ''}
     </form>
 
     <div id="tk-filters"></div>
@@ -288,7 +317,7 @@ export function renderTasks(root, store, router, params = {}) {
         ${brief.sure.length ? `<button class="btn sm primary" id="tk-confirm-all">${brief.low.length || brief.inbox.length ? 'أكّد المربوط بثقة' : 'كله صحيح ✓'}</button>` : ''}
       </header>
       <ul class="tk-list">${[...brief.low, ...brief.inbox, ...brief.sure].map(t => taskRow(store, t, { brief: true })).join('')}</ul>
-    </section>` : (!scopeKey ? '<p class="tk-allclear">✓ لا جديد منذ آخر زيارة، وكل الروابط مؤكدة.</p>' : '')}
+    </section>` : (!scopeKey && !all.some(t => ui.arrived.has(String(t.id))) ? '<p class="tk-allclear">✓ لا جديد منذ آخر زيارة، وكل الروابط مؤكدة.</p>' : '')}
 
     ${review.length ? `
     <section class="tk-group tk-review" id="tk-review"><h3 class="tk-gh">تحتاج مراجعة<span class="tk-count">${review.length}</span>
@@ -353,10 +382,10 @@ function mountTaskFilters(root, store, router, scoped, shownOpen, ctx) {
       .filter(o => o.count || tkFilter.sets.pf?.includes(o.value)) },   /* N1 */
     ...(people.length ? [{ key: 'assignee', label: 'المسؤول', options: [
       ...people.map(p => ({ value: p, label: p, count: cnt(t => t.assignee === p) })),
-      { value: '_none', label: 'أنا', count: cnt(t => !t.assignee) }] }] : []),
+      { value: '_none', label: sharingOn(store.full) ? 'بلا مسؤول' : 'أنا', count: cnt(t => !t.assignee) }] }] : []),
     ...(store.taskPriorityEnabled ? [{ key: 'priority', label: 'الأولوية', options: [3, 2, 1].map(v =>
       ({ value: String(v), label: PRIORITY[v], count: cnt(t => (Number(t.priority) || 2) === v) })).filter(o => o.count) }] : []),
-    { key: 'source', label: 'المصدر', options: Object.entries(SRC_F).map(([v, l]) => ({ value: v, label: l, count: cnt(t => taskSource(t) === v) }))
+    { key: 'source', label: 'المصدر', options: Object.entries(SRC_F).map(([v, l]) => ({ value: v, label: v === 'decision' ? l : srcLabel(store, v), count: cnt(t => taskSource(t) === v) }))
       .filter(o => o.count) }
   ];
   const flags = [
@@ -393,8 +422,13 @@ function bind(root, store, router, params) {
     if (scopeKey) { const n = H.nodes.get(scopeKey); return { level: n.level, id: n.id, said: null, confidence: 'confirmed', alts: null }; }
     return null;
   };
+  /* v6_115: «من يراها؟» قبل الحفظ. «@سارة» تُربط بالفرد إن طابق الاسم فرداً واحداً */
+  const capShare = root.querySelector('#tk-cap-share'), capMem = {};
+  const capDraft = () => { const pc = parseCapture(inp.value.replace(/#\S*$/, '').trim()), m = capLink(pc.text); return { link_level: m?.level || null, link_id: m ? m.id : null, ...(pc.assignee ? assigneeOf(store, pc.assignee) : {}) }; };
+  const sf = shareField(capShare, store, capDraft, { mem: capMem });
   const showPreview = () => {
     const v = inp.value.replace(/#\S*$/, '').trim();
+    if (capShare) { capShare.hidden = !v; if (v) sf.sync(); }
     if (!v) { prev.innerHTML = ''; return; }
     const pc = parseCapture(v);
     const m = capLink(pc.text);
@@ -437,7 +471,7 @@ function bind(root, store, router, params) {
         title: cleanTitle(v, m?.said),
         link_level: m?.level || null, link_id: m ? m.id : null,
         confidence: m?.confidence || 'confirmed', alts: m?.alts || null,
-        due_date: pc.due || (m ? todayISO() : null), assignee: pc.assignee || null, source: 'manual',
+        due_date: pc.due || (m ? todayISO() : null), ...(capShare && pc.assignee ? assigneeOf(store, pc.assignee) : { assignee: pc.assignee || null }), source: 'manual', ...sf.patch(),
         ...(store.taskPriorityEnabled ? { priority: pc.priority || 2, recur: pc.recur || null } : {})
       });
       if (m) rememberLink(m.level === 'cmo' ? 'cmo:cmo' : `${m.level}:${m.id}`);
@@ -447,12 +481,13 @@ function bind(root, store, router, params) {
     } catch (err) { toastFail('حفظ المهمة', err); }
   });
 
+  oneKey(store, root.querySelectorAll('[data-done]'));
   root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
-    try {
-      if (c.checked) return void await finishWithToast(store, c.dataset.done, refresh);
-      await store.taskUpdate(c.dataset.done, { done: false, done_at: null, is_new: false });
-      refresh();
-    } catch (err) { toastFail('تحديث المهمة', err); refresh(); }
+    if (!tooSoon(store, c)) await (c.checked ? finishWithToast(store, c.dataset.done, refresh) : reopenWithToast(store, c.dataset.done, refresh, { before: { is_new: false } }));
+  }));
+  root.querySelectorAll('[data-te]').forEach(b => b.addEventListener('click', () => {
+    const t = store.tasks.find(x => String(x.id) === b.dataset.te);
+    if (t) openTaskForm(store, { title: 'تعديل المهمة', task: t, after: refresh });
   }));
   root.querySelectorAll('[data-prio]').forEach(sel => sel.addEventListener('change', async () => {
     try { await store.taskUpdate(sel.dataset.prio, { priority: Number(sel.value) }); refresh(); }
@@ -519,7 +554,7 @@ function bind(root, store, router, params) {
     } catch (err) { toastFail('الحذف', err); }
   }));
   root.querySelector('#tk-confirm-all')?.addEventListener('click', async () => {
-    const sure = briefOf(myTasks(store)).sure;
+    const sure = briefOf(writtenTasks(store)).sure;
     try {
       await inOneOp(store, (s) => Promise.all(sure.map(t => s.taskUpdate(t.id, { is_new: false, confidence: 'confirmed' }))));
       toastSuccess(`أُكّدت ${sure.length} مهام`);
@@ -537,7 +572,7 @@ function bind(root, store, router, params) {
     move: () => openLinkPicker(store, { title: 'اربط المحدد بـ', count: ui.sel.size,
       onPick: (key) => { const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear(); moveTasks(store, router, ids, key); } }),
     done: async () => {
-      const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear();
+      const ids = [...ui.sel].filter(id => mayFinish(store, store.tasks.find(x => String(x.id) === id))); ui.bulk = false; ui.sel.clear();
       await finishWithToast(store, ids, refresh);
     }
   } });
@@ -558,8 +593,8 @@ async function moveTasks(store, router, ids, key) {
     const undo = await undoable(store, async (s) => {
     for (const id of ids) {
       const t = store.tasks.find(x => String(x.id) === String(id));
-      if (!t) continue;
-      before.push({ id, link_level: t.link_level, link_id: t.link_id, confidence: t.confidence, alts: t.alts, history: t.history || [], due_date: t.due_date, is_new: t.is_new });
+      if (!t || !mayEdit(store, t)) continue;   /* مهمة كتبها غيري لا تُنقل */
+      before.push({ id, link_level: t.link_level, link_id: t.link_id, confidence: t.confidence, alts: t.alts, history: t.history || [], due_date: t.due_date, is_new: t.is_new, ...linkWas(store.full, t) });
       const fromKey = taskKey(t);
       const from = fromKey ? pathOf(H.nodes, fromKey).map(nodeLabel).join(' › ') : 'الصندوق';
       const to = pathOf(H.nodes, key).map(nodeLabel).join(' › ');
@@ -570,10 +605,11 @@ async function moveTasks(store, router, ids, key) {
         history: fromKey === key ? (t.history || []) : [...(t.history || []), entry]
       });
     }
-    return async () => { for (const b of before) { const { id, ...patch } = b; await s.taskUpdate(id, patch); } };
+    return async () => { for (const b of before) { const { id, ...patch } = b; await s.taskUpdate(id, linkBack(store.full, patch)); } };
     });
     router.refresh();
-    undoBar(`نُقلت ${ids.length > 1 ? ids.length + ' مهام' : 'المهمة'} إلى ${nodeLabel(n)}`, async () => {
+    if (!before.length) return void toastInfo('لا تُنقل مهمة كتبها غيرك.');
+    undoBar(`نُقلت ${before.length > 1 ? before.length + ' مهام' : 'المهمة'} إلى ${nodeLabel(n)}`, async () => {
       await undo();
       router.refresh();
     });

@@ -15,14 +15,14 @@ const S = (v) => String(v ?? '');
 const live = (r) => !!r && !r.deleted_at && ownStatus(r) !== 'archived';
 
 /* الحي بالحالة الفعلية (الموروثة): ما أُخفي لأن أباه مؤرشف يبقى على دفعته الأصلية، فيعود معها */
-export function freshPlan(full = {}) {
+export function freshPlan(full = {}, { tasks: mine = full.tasks } = {}) {
   const L = lifeOf(full);
   const isLive = (t) => (r) => live(r) && L.isLive(t, r);
   const concepts = (full.concepts || []).filter(c => isLive('concepts')(c) && !c.is_default_line);
   const items = Object.fromEntries(ITEM_TABLES.map(t => [t, (full[t] || []).filter(isLive(t))]));
   const iIds = new Set(ITEM_TABLES.flatMap(t => items[t].map(r => S(r.id))));
   const phases = (full.project_phases || []).filter(p => !p.deleted_at && iIds.has(S(p.item_id))).length;
-  const tasks = (full.tasks || []).filter(t => !t.done && t.link_level === 'item' && iIds.has(S(t.link_id))).length;
+  const tasks = (mine || []).filter(t => !t.done && t.link_level === 'item' && iIds.has(S(t.link_id))).length;
   const risks = (full.risks || []).filter(r => !r.deleted_at && iIds.has(S(r.item_id))).length;
   const counts = { concepts: concepts.length, products: items.products.length, initiatives: items.initiatives.length,
     projects: items.projects.length, works: iIds.size, phases, tasks, risks };

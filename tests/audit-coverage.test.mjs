@@ -19,7 +19,7 @@ export const EXCLUDED = {
   wb_plan_events: 'سجل المخطِّط', wb_plan_history: 'سجل المخطِّط', wb_plan_sync: 'مزامنة المخطِّط', wb_plans: 'نسخة تكتبها المزامنة',
   wb_push_log: 'سجل تقني', wb_push_prefs: 'تفضيل شخصي', wb_push_subscriptions: 'رموز أجهزة',
   wb_brief_log: 'سجل إرسال', wb_capture_log: 'سجل تقني', wb_sso_tickets: 'تذاكر دخول قصيرة', wb_reports: 'سجل أخطاء',
-  wb_work_homes: 'هو نفسه سجل المواطن', wb_grant_log: 'سجل الصلاحيات الملحق', wb_affiliation_log: 'هو نفسه سجل',
+  wb_work_homes: 'هو نفسه سجل المواطن', wb_grant_log: 'سجل الصلاحيات الملحق', wb_affiliation_log: 'هو نفسه سجل', wb_resource_orgs_prev: 'ذاكرة الانتماء الآلي، يكتبها الخادم وحده',
   wb_audit: 'السجل نفسه', wb_audit_log: 'ملخصات الواجهة',
   wb_roles: 'قديم غير مستعمل', wb_baselines: 'قديم غير مستعمل',
 };
@@ -56,11 +56,18 @@ export function columnsByTable() {
   return T;
 }
 /* قائمة المشغّل من ملف الترحيل نفسه */
-export const LOGGED = LOG_SQL.match(/FOREACH t IN ARRAY ARRAY\[([\s\S]*?)\] LOOP\s+IF to_regclass/)[1].match(/wb_\w+/g);
+export const LOGGED_114 = LOG_SQL.match(/FOREACH t IN ARRAY ARRAY\[([\s\S]*?)\] LOOP\s+IF to_regclass/)[1].match(/wb_\w+/g);
+/* وما أضافه ترحيل بعده بمشغّله الصريح */
+const LATER = readdirSync(MIG).filter(f => f.endsWith('.sql') && f !== 'v6_114_activity_log.sql').map(f => strip(read(MIG + f))).join('\n');
+const LATER_TRG = [...LATER.matchAll(/CREATE TRIGGER wb_audit_trg AFTER INSERT OR UPDATE OR DELETE ON public\.(wb_\w+)/g)].map(m => m[1]).filter(t => !LOGGED_114.includes(t));
+/* مسجَّل بمشغّله الخاص لأن قيمه لا تدخل السجل، ولا يجوز أن يُربط بـwb_audit_row */
+const OWN_TRIGGER = ['wb_person_contacts'];
+export const LOGGED = [...LOGGED_114, ...LATER_TRG, ...OWN_TRIGGER];
 
-test('48 جدولاً مسجَّلاً بلا تكرار، ولا جدول مسجَّل ومستثنى معاً', () => {
-  assert.equal(LOGGED.length, 48);
-  assert.equal(new Set(LOGGED).size, 48);
+test('48 جدولاً مسجَّلاً في v6_114 وجدولا v6_115 بلا تكرار، ولا جدول مسجَّل ومستثنى معاً', () => {
+  assert.equal(LOGGED_114.length, 48);
+  assert.deepEqual(LATER_TRG, ['wb_person_accounts']);
+  assert.equal(new Set(LOGGED).size, 50);
   assert.deepEqual(LOGGED.filter(t => EXCLUDED[t]), []);
 });
 
@@ -69,6 +76,15 @@ test('كل جدول wb_* في الترحيلات: مسجَّل أو مستثنى
   const undecided = [...all].filter(t => !LOGGED.includes(t) && !EXCLUDED[t]);
   assert.deepEqual(undecided, [], 'أضف الجدول إلى المشغّل في ترحيله، أو إلى EXCLUDED بسبب');
   for (const [t, why] of Object.entries(EXCLUDED)) assert.ok(String(why).trim(), `${t} بلا سبب`);
+});
+
+test('v6_115: بيانات التواصل بمشغّلها الذي يكتب اسم الحقل لا قيمته', () => {
+  const s = strip(read(MIG + 'v6_115_people_sharing.sql'));
+  assert.ok(!/wb_audit_trg[^;]*ON public\.wb_person_contacts/.test(s));
+  assert.match(s, /TRIGGER wb_person_contacts_audit AFTER INSERT OR UPDATE OR DELETE ON public\.wb_person_contacts/);
+  const body = s.slice(s.indexOf('FUNCTION public.wb_person_contacts_audit()'), s.indexOf('TRIGGER wb_person_contacts_audit AFTER'));
+  assert.match(body, /jsonb_object_agg\(k, '\[لا يُسجَّل نصه\]'\)/);
+  assert.ok(!/VALUES \([^;]*\b(o|n)\b/.test(body), 'لا تُكتب صورة الصف');
 });
 
 /* أعمدة لا تصل إلى العرض وحدها. وما عداها يصل: أعمدة الآلة مع الإضافة والحذف، والمحجوب نصه باسمه بلا قيمته */

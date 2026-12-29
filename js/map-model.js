@@ -10,6 +10,7 @@
  * H = store.hierarchy ({ nodes: Map, list }) من buildHierarchy في tasks-model.js.
  */
 
+import { responsibleName } from './responsible.js';
 import { chain, RANK, LEVEL } from './tasks-model.js';
 import { productTail } from './hierarchy-model.js';
 import { normalizeAr } from './tasks-match.js';
@@ -138,7 +139,7 @@ export function countsLabel(c) {
  * opts: { pctOf(node)→number|null, statusOf(node)→'late'|'plan'|'noplan', grandLimit }
  * يعيد null إن لم توجد العقدة.
  */
-export function lensOf(H, key, { pctOf = null, statusOf = null, grandLimit = 6 } = {}) {
+export function lensOf(H, key, { pctOf = null, statusOf = null, grandLimit = 6, full = null } = {}) {
   const node = H.nodes.get(key);
   if (!isTree(node)) return null;
   const kids = childrenIndex(H);
@@ -165,7 +166,7 @@ export function lensOf(H, key, { pctOf = null, statusOf = null, grandLimit = 6 }
   return {
     node: { ...wrap(node), counts, countsText: countsLabel(counts), progress: rollup(H, key, pctOf),
       entityId: node.entityId || null, brandId: node.brandId || null, planId: node.planId || null,
-      clientStatus: raw.client_status || null, owner: raw.orbit_owner || raw.owner || '' },
+      clientStatus: raw.client_status || null, owner: responsibleName(full, raw, raw.orbit_owner || raw.owner || '') },
     ancestors: ancestors.map(wrap),
     parent: parent ? wrap(parent) : null,
     children, siblings,

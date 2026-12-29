@@ -785,8 +785,9 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .concept-card .cc-head{ display:flex; align-items:flex-start; justify-content:space-between; gap:6px; }
 .formation-head .gear{ margin-inline-start:2px; }
 .sx-acts .gear-btn{ border-color:var(--line); background:var(--paper); }
-.toast.toast-undo{ animation:toast-in .25s ease; padding:6px 8px 6px 18px; gap:12px; }
-.tu-btn{ font:inherit; font-size:var(--fs-sm); font-weight:800; color:inherit; background:transparent; border:1px solid var(--white-a65);   /* P3: طبقة بيضاء فوق الأخضر أنزلت التباين عن 4.5 */
+.toast.toast-undo{ animation:toast-in .25s ease; padding-block:6px; padding-inline:18px 8px; border-radius:var(--r-lg); gap:12px; }
+@media (max-width:760px){ .toast-container{ width:max-content; max-width:calc(100vw - 32px); } }
+.tu-btn{ flex:none; white-space:nowrap; font:inherit; font-size:var(--fs-sm); font-weight:800; color:inherit; background:transparent; border:1px solid var(--white-a65);   /* P3: طبقة بيضاء فوق الأخضر أنزلت التباين عن 4.5 */
   border-radius:var(--r-pill); padding:4px 12px; cursor:pointer; }
 .tu-btn:hover, .tu-btn:focus-visible{ background:var(--paper); color:var(--ink-1); outline:none; }
 .modal-foot .btn.confirm-discard{ background:var(--danger); color:var(--paper); border-color:var(--danger); }

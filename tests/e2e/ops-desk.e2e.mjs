@@ -66,7 +66,7 @@ const FIXTURE = {
     { id: 't5', title: 'مهمة مشروع التقارير', due: plus(3), done: false, link_level: 'item', link_id: 'w3', created_at: TODAY + 'T08:00:00Z' }],
   /* تكليف قرار مفتوح على عمل في «مجلس التشغيل» (يُعدّ في «مهامي») */
   decisions: [{ id: 'd1', item_id: 'w2', council_id: 'council_a', outcome: 'اعتماد', action: 'إعداد العرض', action_owner: 'سارة', action_due: plus(5), decided_at: TODAY + 'T09:00:00Z' }],
-  individuals: [], entities: [], formations: [], formation_members: [], formation_entities: []
+  individuals: ['نورة', 'ليلى', 'خالد'].map((name_ar, i) => ({ id: 'ind_' + i, name_ar })), entities: [], formations: [], formation_members: [], formation_entities: []
 };
 
 const failures = [];
@@ -199,7 +199,7 @@ try {
     check(heads === 'العنوان|النوع|المحفظة|المسار · المجلس|المسؤول|الحالة/الحكم|المعلم التالي|الموعد', 'الأعمدة بالترتيب', heads);
     check(await page.locator('.bd-kpis').count() === 1, 'مؤشرات «كل المحافظ» باقية فوق الجدول');
     const own = page.locator('[data-wt-row="w1"] [data-wt-edit="owner"]');
-    await own.fill('نورة'); await own.press('Tab');
+    await own.selectOption({ label: 'نورة' });   /* v6_115: المسؤول من الموارد */
     check(await waitFn(page, () => window.__manzuma.store.full.projects.find(r => r.id === 'w1')?.owner === 'نورة'), 'المسؤول حُفظ (نورة)');
     await clickUndo(page);
     check(await waitFn(page, () => window.__manzuma.store.full.projects.find(r => r.id === 'w1')?.owner === 'سارة'), '«تراجع» أعاد «سارة»', (await row(page, 'w1'))?.owner);
@@ -235,8 +235,8 @@ try {
     await page.evaluate(() => { const s = window.__manzuma.store; const orig = s.actUpdate.bind(s); let n = 0;
       s.actUpdate = async (...a) => { if (++n === 2) { s.actUpdate = orig; throw new Error('فشل مقصود'); } return orig(...a); }; });
     await page.locator('#wt-bulk-assign').click();
-    await page.waitForSelector('.modal[data-open="true"] input[data-name="value"]');
-    await page.locator('.modal[data-open="true"] input[data-name="value"]').fill('ليلى');
+    await page.waitForSelector('.modal[data-open="true"] select[data-name="value"]');
+    await page.locator('.modal[data-open="true"] select[data-name="value"]').selectOption({ label: 'ليلى' });
     await page.locator('#modal-confirm').click();
     check(await waitFn(page, () => /فشل مقصود/.test(document.body.innerText)), 'رسالة الفشل');
     check(await waitFn(page, () => ['w1', 'w2'].every(id => window.__manzuma.store.full.projects.find(r => r.id === id)?.owner !== 'ليلى')), 'لا نصف دفعة: ما طُبّق عُكس',
@@ -248,8 +248,8 @@ try {
     await page.waitForSelector('[data-wt-sel="w2"]');
     await page.locator('[data-wt-sel="w2"]').check(); await page.locator('[data-wt-sel="w3"]').check();
     await page.locator('#wt-bulk-assign').click();
-    check(await waitFn(page, () => !!document.querySelector('.modal[data-open="true"] input[data-name="value"]') && document.querySelectorAll('.modal[data-open="true"] .imp-diff li').length === 2), 'المعاينة فيها حقل «المُسنَد إليه» وتسرد العملين');
-    await page.locator('.modal[data-open="true"] input[data-name="value"]').fill('خالد');
+    check(await waitFn(page, () => !!document.querySelector('.modal[data-open="true"] select[data-name="value"]') && document.querySelectorAll('.modal[data-open="true"] .imp-diff li').length === 2), 'المعاينة فيها حقل «المُسنَد إليه» وتسرد العملين');
+    await page.locator('.modal[data-open="true"] select[data-name="value"]').selectOption({ label: 'خالد' });
     await page.locator('#modal-confirm').click();
     check(await waitFn(page, () => ['w2', 'w3'].every(id => window.__manzuma.store.full.projects.find(r => r.id === id)?.owner === 'خالد')), 'أُسند العملان إلى «خالد»');
     await clickUndo(page);

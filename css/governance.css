@@ -134,7 +134,7 @@
 .gv-li-t small{ display:block; color:var(--ink-3); font-size:var(--fs-xs); }
 .gv-list > li[data-late] small{ color:var(--danger-strong); font-weight:700; }
 .gv-tick{ flex:none; width:24px; height:24px; border-radius:50%; border:1.5px solid var(--line-vstrong); background:var(--paper); cursor:pointer; padding:0; position:relative; }
-.gv-tick::after{ content:''; position:absolute; inset:-10px; }
+.gv-tick::after{ content:''; position:absolute; inset:-12px; }
 .gv-tick:hover{ background:var(--good-bg); border-color:var(--good-ink); }
 .gv-form{ flex-basis:100%; }
 .gv-role{ font-size:var(--fs-xs); color:var(--ink-3); }

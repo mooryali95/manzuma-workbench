@@ -20,6 +20,7 @@ import { miCached } from '../mi-actions.js';
 import { homeChoices } from '../home-choices.js';   /* P1b */
 import { resolveHome } from '../hierarchy-model.js';
 import { currentScope } from '../scope.js';
+import { writtenTasks } from '../task-core.js';
 import { NO_ORG, libraryEntries, filterLibrary, groupLibrary, libCounts, importPlan, importSummary, LIB_KINDS, LIB_ORDER } from '../library-model.js';
 
 const list = (v) => String(v || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -44,7 +45,7 @@ export function readerHtml(text) {
 export function renderLibrary(panel, store, router, params = {}, scope = {}) {
   const f = libParams(params);
   const isOwner = !store.auth || !!store.auth.isOwner;
-  const all = [...libraryEntries(store.full || {}), ...workshopEntries(store.full || {}), ...(isOwner ? meetingEntries({ ...(store.full || {}), mi_meetings: miCached() }) : [])];
+  const all = [...libraryEntries(store.full || {}, { tasks: writtenTasks(store) }), ...workshopEntries(store.full || {}), ...(isOwner ? meetingEntries({ ...(store.full || {}), mi_meetings: miCached() }) : [])];
   const rows = filterLibrary(all, f);
   const groups = groupLibrary(rows);
   const kc = libCounts(all);
@@ -159,7 +160,7 @@ function importFlow(store, entries, again) {
 
 async function run(store, entries, pf, take, opts, again) {
   let plans;
-  try { plans = entries.map(e => ({ e, plan: importPlan(store.full || {}, e, { take }) })); }
+  try { plans = entries.map(e => ({ e, plan: importPlan(store.full || {}, e, { take, tasks: writtenTasks(store) }) })); }
   catch (err) { toastError(err?.message || String(err)); return; }
   const tot = plans.reduce((a, { plan }) => { for (const k of Object.keys(plan.counts)) a.counts[k] = (a.counts[k] || 0) + plan.counts[k]; return a; }, { counts: {} });
   const where = opts.find(o => o.value === String(pf))?.label || '';

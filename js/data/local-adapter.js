@@ -23,7 +23,8 @@ import { DataAdapter } from './adapter.js';
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { canTaskOrg } from '../task-pf-model.js';   /* N1 */
-import { TASK_SOURCES } from '../tasks-model.js';
+import * as LS from './local-sharing.js';   /* v6_115: مرآة المشاركة والانتماء */
+import { sourcesOf } from '../tasks-model.js';
 import { councilOf } from '../trash-model.js';
 import { explainRows, previewChanges, applyChanges, validateChange, worldFrom, switchDiff, switchOn } from '../caps-model.js';   /* v6.80 · v6.83 */
 import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers, validateProposal, validateReject, canTransition, nextSeq, sha256Hex,
@@ -90,11 +91,11 @@ const ACC_KEY = 'mw-local-access';
    للمالك أو لمحرر فأعلى في مجلس من مجالسه (wb_can_task_org) */
 const TASK_LEVELS = ['cmo', 'council', 'portfolio', 'concept', 'item', 'brand', 'org'];
 const TASK_PF = ['founding', 'growth', 'vision'];
-export function guardTaskRow(s, row, acc = localAccess(), prev = null) {
+export function guardTaskRow(s, row, acc = localAccess(), prev = null, wide = false) {
   if (row.link_level != null && !TASK_LEVELS.includes(row.link_level)) throw new Error('مستوى ربط المهمة غير معروف');
   if (row.pf_kind != null && !TASK_PF.includes(row.pf_kind)) throw new Error('نوع المحفظة غير معروف');
   /* قيد v6_10 على المصدر: يُفحص حين يُكتب، والصفوف المحلية الأقدم تبقى */
-  if (row.source != null && row.source !== prev?.source && !TASK_SOURCES.includes(row.source)) throw new Error('مصدر المهمة غير مقبول في القاعدة: ' + row.source);
+  if (row.source != null && row.source !== prev?.source && !sourcesOf(wide).includes(row.source)) throw new Error('مصدر المهمة غير مقبول في القاعدة: ' + row.source);
   /* كالزناد trg_wb_tasks_org_guard: الفحص عند الربط بكيان لأول مرة أو بكيان آخر فقط */
   const relink = !prev || prev.link_level !== 'org' || String(prev.link_id) !== String(row.link_id);
   if (row.link_level === 'org' && relink && !canTaskOrg({ councils: s.councils, acc }, row.link_id)) throw new Error('لا صلاحية لإضافة مهمة على هذا الكيان');
@@ -231,7 +232,8 @@ export class LocalAdapter extends DataAdapter {
     s.tasks ??= [];     /* v6.10 */
     s.resource_orgs ??= []; s.council_terms ??= []; s.council_orgs ??= [];
     s.annual_plans ??= []; s.annual_targets ??= []; s.annual_links ??= [];
-    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true, graduation: true, tags: true };
+    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true, graduation: true, tags: true, sharing: LS.localSharingOn() };
+    s.person_accounts ??= [];
     s.workshops ??= [];
     s.item_links ??= [];   /* S-2 */
     s.council_seats ??= [];   /* U3 */
@@ -261,7 +263,8 @@ export class LocalAdapter extends DataAdapter {
     /* v6.70: المحذوف من المخاطر خارج القراءة، والمبالغ تُحجب عمن لا يملك «المالية» (لا تُكتب المحجوبة للتخزين) */
     s.features.ruya = true;
     /* v6.85: اللقطات لا تُحمَّل عند الإقلاع (تُقرأ عند الطلب) */
-    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, ...live } = s;
+    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, ...live } = s;   /* بيانات التواصل لا تدخل store.full */
+    if (s.features.sharing) { const c = LS.localCtx(s, localAccess()); live.tasks = s.tasks.filter(t => LS.seesTask(t, c)); } else live.person_accounts = [];
     return applyLocalAccess({ ...live, risks: (s.risks || []).filter(r => !r.deleted_at),
       finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []),
       fin_links: (s.fin_links || []).map(r => ({ ...r })),
@@ -828,11 +831,22 @@ export class LocalAdapter extends DataAdapter {
   async assignableUsers() { return []; }
 
   async homeHistory() { return null; }
+  localUserId() { return LS.localUser(localAccess()); }
+  /* v6_115: مرآة wb_person_contacts وwb_person_accounts وwb_add_person_in */
+  _share(fn, write = true) { const s = readStore(), r = fn(s, LS.localCtx(s, localAccess())); if (write) writeStore(s); return r; }
+  async personContact(id) { return this._share((s, c) => LS.readContact(s, id, c), false); }
+  async savePersonContact(id, v) { return this._share((s, c) => LS.writeContact(s, id, v, c)); }
+  async linkAccount(personId, userId) { return this._share((s, c) => LS.linkAccount(s, personId, userId, c)); }
+  async unlinkAccount(personId) { return this._share((s, c) => LS.unlinkAccount(s, personId, c)); }
+  async seatUndo(councilId, personId) { return this._share((s, c) => LS.seatUndo(s, councilId, personId, c)); }
+  async addPersonIn(orgId, person) { return this._share((s, c) => LS.addPersonIn(s, orgId, person, c)); }
+  mergeFollow(src, dst) { return LS.localSharingOn() ? this._share((s) => LS.mergeFollow(s, src, dst)) : null; }
   localIsOwner() { const access = localAccess(); return !access || access.role === 'owner'; }
   async startTerm(id) {
     if (!this.localIsOwner()) throw new Error('بدء الدورة للمالك');
-    const data = readStore();
+    const data = readStore(), seats = LS.confirmedOf(data);
     startLocalTerm(data, id);
+    if (LS.localSharingOn()) LS.syncAffiliation(data, seats, LS.localUser(localAccess()));
     writeStore(data);
   }
 
@@ -844,10 +858,19 @@ export class LocalAdapter extends DataAdapter {
     if (table === 'risks') record = riskRow(record);
     /* مرآة الخادم: الصف المنشأ يحمل updated_at (أساس فحص التعارض دون اتصال) */
     record = { ...record, updated_at: record.updated_at || new Date().toISOString() };
-    if (table === 'tasks') guardTaskRow(s, record);   /* N1: مرآة قيود v6_110 */
+    if (table === 'tasks') guardTaskRow(s, record, localAccess(), null, LS.localSharingOn());   /* N1: مرآة قيود v6_110 */
     if (table === 'tasks' && record.seat_gap_id && !record.done && s.tasks.some(t => !t.done && t.seat_gap_id === record.seat_gap_id))
       throw new Error('يوجد طلب مفتوح للمجلس');
+    const sharing = LS.localSharingOn(), c = sharing ? LS.localCtx(s, localAccess()) : null, seats = sharing ? LS.confirmedOf(s) : null;
+    if (sharing && table === 'tasks') {
+      if (s.tasks.some(t => String(t.id) === String(record.id))) throw Object.assign(new Error('duplicate key value violates unique constraint "wb_tasks_pkey"'), { code: '23505' });
+      record = LS.guardTask(s, { ...record, owner_id: record.owner_id ?? c.me, created_at: record.created_at || record.updated_at }, null, c);
+    }
+    if (sharing && ['products','initiatives','projects'].includes(table)) record = LS.guardFollow(record, null, c);
+    if (sharing && table === 'councils') LS.guardCouncil(record, null, c);
     s[table].push(record);
+    if (sharing && table === 'resource_orgs') LS.logOrg(s, record, null);
+    if (sharing && ['council_seats', 'councils'].includes(table)) LS.syncAffiliation(s, seats, LS.localUser(localAccess()));
     reflectSeatCompletion(s, table, record);
     writeStore(s);
     return record;
@@ -858,7 +881,7 @@ export class LocalAdapter extends DataAdapter {
     const s = readStore();
     for (const t of ['products','initiatives','projects'].includes(table) ? [table, 'products', 'initiatives', 'projects'] : [table]) {
       const r = (s[t] || []).find(x => String(x.id) === String(id));
-      if (r) return r;
+      if (r) return t === 'tasks' && LS.localSharingOn() && !LS.seesTask(r, LS.localCtx(s, localAccess())) ? null : r;
     }
     return null;
   }
@@ -886,12 +909,22 @@ export class LocalAdapter extends DataAdapter {
       await this._autoSnap('project', id, 'قبل الأرشفة: ' + String(before.name ?? id).slice(0, 120), { event: 'archive', item_id: String(id) }, 'pre_action');
       return this.update(table, id, patch, true);   /* أُعيد قراءة المخزن بعد اللقطة، مرة واحدة */
     }
-    if (table === 'tasks') guardTaskRow(s, { ...rows[idx], ...patch }, localAccess(), rows[idx]);   /* N1 */
+    if (table === 'tasks') guardTaskRow(s, { ...rows[idx], ...patch }, localAccess(), rows[idx], LS.localSharingOn());   /* N1 */
+    const sharing = LS.localSharingOn(), c = sharing ? LS.localCtx(s, localAccess()) : null, seats = sharing ? LS.confirmedOf(s) : null;
+    if (sharing && table === 'tasks') patch = LS.guardTask(s, { ...before, ...patch }, before, c);
+    if (sharing && isItem) patch = LS.guardFollow({ ...before, ...patch }, before, c);
+    if (sharing && table === 'councils') LS.guardCouncil({ ...before, ...patch }, before, c);
+    if (sharing && table === 'resource_orgs') patch = LS.handOrg({ ...before, ...patch }, before);
     rows[idx] = table === 'risks' ? { ...riskRow({ ...rows[idx], ...patch }, rows[idx]), updated_at: new Date().toISOString() }
       : { ...rows[idx], ...patch, updated_at: new Date().toISOString() };
-    reflectSeatCompletion(s, table, rows[idx]);
+    const saved = rows[idx];
+    if (sharing && table === 'tasks') LS.nextForWriter(s, saved, before, c);
+    if (sharing && isItem) LS.followTasks(s, saved, before);
+    if (sharing && table === 'resource_orgs') LS.logOrg(s, saved, before);
+    if (sharing && ['council_seats', 'councils'].includes(table)) LS.syncAffiliation(s, seats, LS.localUser(localAccess()));
+    reflectSeatCompletion(s, table, saved);
     writeStore(s);
-    const out = rows[idx];
+    const out = saved;
     if (restoring) await this._autoSnap('project', id, 'بعد الاستعادة: ' + String(out.name ?? id).slice(0, 120), { event: 'restore', item_id: String(id) });
     /* S6: مرآة v6_95 — المعلم «بوابة معلم» بتاريخيه، والمرحلة «بوابة مرحلة» (الاسم من name_ar، إصلاح v6_92) */
     if (gate) await this._autoSnap('project', out.item_id, gateSnapName(out, before.status, out.status),
@@ -951,8 +984,10 @@ export class LocalAdapter extends DataAdapter {
   async setSetting(key, value) { const s = readStore(); (s.settings ||= {})[key] = value; writeStore(s); return true; }
 
   async remove(table, id) {
-    const s = readStore();
+    const s = readStore(), sharing = LS.localSharingOn(), seats = sharing ? LS.confirmedOf(s) : null;
+    if (sharing && table === 'tasks') { const c = LS.localCtx(s, localAccess()), t = (s.tasks || []).find(r => r.id === id); if (t && t.owner_id != null && String(t.owner_id) !== c.me) throw Object.assign(new Error('لم يُحذف: لا تملك صلاحية حذف هذا السجل'), { code: '42501' }); }
     if (s[table]) s[table] = s[table].filter(r => r.id !== id);
+    if (sharing && table === 'councils') LS.syncAffiliation(s, seats, LS.localUser(localAccess()));
     writeStore(s);
     return true;
   }
@@ -1096,8 +1131,8 @@ export class LocalAdapter extends DataAdapter {
       if (!Array.isArray(snap[k])) return;
       if (!INSERT_ONLY.has(k)) return merge(k);
       /* السجل: إدراج بلا تحديث (مرآة on conflict do nothing) */
-      const have = new Set((s[k] || []).map(r => String(r.id)));
-      s[k] = [...(s[k] || []), ...restorable(k, snap[k]).filter(r => !have.has(String(r.id)))];
+      const keyOf = (r) => String(k === 'person_accounts' ? r.individual_id : r.id), have = new Set((s[k] || []).map(keyOf));
+      s[k] = [...(s[k] || []), ...restorable(k, snap[k]).filter(r => !have.has(keyOf(r)))];
       counts[k] = restorable(k, snap[k]).length;
     });
     writeStore(s);

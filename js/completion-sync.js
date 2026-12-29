@@ -4,7 +4,7 @@
  *  • لا ينقصه شيء ← تُغلق. ينقصه شيء ← نصها ما ينقصه، وما أغلقته المنصة (هنا أو بمشغّل المقاعد) في هذه الجلسة يُفتح من جديد.
  *  • ما أنجزه شخص بيده لا يُفتح. والنص الذي قد يكون عدّله شخص لا يُستبدل ولا يُغلق هنا (isMachineCompletion)، ولا يُنقض إغلاق صحيح له.
  *  • مفتاح المشغّل (seat_gap_id) يبقى على مهمة المقاعد وحدها، فلا يغلقها والمتطلبات ناقصة.
- * الحد الباقي: المهام شخصية (wb_tasks لصاحبها وحده). إن أكمل المجلسَ غيرُه بقيت مهمته كما هي حتى يفتح هو صفحة المجلس؛
+ * لا تُعدَّل هنا إلا مهمة كتبتُها أنا. إن أكمل المجلسَ غيرُ كاتبها بقيت كما هي حتى يفتح كاتبها صفحة المجلس؛
  *  وما أغلقه المشغّل بحفظ من جلسة أخرى لا يُعرف عن إنجاز اليد، فيبقى مغلقاً وإن أُضيف متطلب بعد إنشاء المهمة.
  */
 import { councilCard, completionItems, completionTaskTitle, isMachineCompletion } from './council-card-model.js';
@@ -12,6 +12,7 @@ import { seatsOn, autoClosed } from './seats-model.js';
 import { reqsOn } from './reqs-model.js';
 import { toastSuccess } from './components/toast.js';
 import { riyadhToday } from './dates.js';
+import { writtenTasks } from './task-core.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const RETRY = 60000, CLOSED = 'أُغلقت مهمة الإكمال';
@@ -21,7 +22,7 @@ const failed = new Map();   /* المهمة ← وقت آخر فشل: إعادة
 export async function reconcileCompletion(store, council, { was = [] } = {}) {
   const id = S(council?.id), full = store?.full;
   if (!id || !store.tasksEnabled || store.online === false) return '';
-  const mine = (full.tasks || []).filter(t => !t.deleted_at && t.link_level === 'council' && S(t.link_id) === id && /^أكمل مجلس «/.test(S(t.title)));
+  const mine = writtenTasks(store).filter(t => t.link_level === 'council' && S(t.link_id) === id && /^أكمل مجلس «/.test(S(t.title)));
   const open = mine.filter(t => !t.done);
   for (const t of open) autoClosed.delete(S(t.id));
   /* واحدة تكفي: آخر ما أغلقته المنصة، وإن لم تبقَ مفتوحة غيرها */

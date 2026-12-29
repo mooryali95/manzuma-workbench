@@ -20,7 +20,7 @@ jobs:
       - name: الاختبارات
         run: node --test 'tests/*.test.mjs'
       - name: اختبار الترحيلات والصلاحيات في PostgreSQL معزول
-        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3 && node tests/sql/governance.mjs && node tests/sql/plan-deck.mjs && node tests/sql/activity-log.mjs
+        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3 && node tests/sql/governance.mjs && node tests/sql/plan-deck.mjs && node tests/sql/activity-log.mjs && node tests/sql/people-sharing.mjs
   quality:
     # WP9: بوابات الجودة — ميزانية الفحص (lint ratchet)، سجل الترحيلات، النسخ التوأم
     runs-on: ubuntu-latest
@@ -124,6 +124,12 @@ jobs:
       - name: "صفحة العمل (P3): الجاهز والمتبقي والمتأخر، وسطر المهمة، والخطة العامة"
         if: matrix.group == 'structure'
         run: node tests/e2e/work-page.e2e.mjs
+      - name: "ملف المورد (e2e، v6_115: التبويبات والإسناد والتواصل والحساب، والإضافة داخل كيان، والمقعد المثبت)"
+        if: matrix.group == 'structure'
+        run: node tests/e2e/person.e2e.mjs
+      - name: "متابعة المجلس (e2e، v6_115: المجلس المتابع، وقائمة واحدة في كل الصفحات، والإنجاز لمن له، وبلا الترحيل)"
+        if: matrix.group == 'structure'
+        run: node tests/e2e/council-follow.e2e.mjs
       - name: فحص دورة الحياة (الإدارة والحذف والتراجع)
         if: matrix.group == 'structure'
         run: node tests/e2e/lifecycle.e2e.mjs

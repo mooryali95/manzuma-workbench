@@ -9,6 +9,10 @@
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
+import { offerUndo } from '../components/undo.js';
+import { sharingOn } from '../task-core.js';
+import { isOwner } from '../person-model.js';
+import { unfollowedWorks } from '../council-follow-model.js';
 import { uid } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nextOrder } from '../order-model.js';
@@ -233,6 +237,7 @@ function drawBrands(host, store, router, m, { level, lead, again }) {
 /* نموذج المجلس. kind: نوع مقترح عند الإنشاء من خلية نوعه الغائب */
 export function councilForm(store, router, c = null, orgId = currentScope(store).orgId, onCreated, { kind = '' } = {}) {
   const place = c ? c.org_id || '__general' : orgId || '';
+  const openable = sharingOn(store.full) && isOwner(store), seen = !!c?.members_see_tasks, loose = openable && c ? unfollowedWorks(store.full, c.id).length : 0;
   openForm({
     title: c ? `تعديل «${nm(c.name_ar)}»` : 'مجلس تنفيذي جديد',
     confirmLabel: c ? 'حفظ' : 'إنشاء',
@@ -250,7 +255,10 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
           options:[{ value:'', label:'بلا براند' }, ...(store.brands || []).map(b => ({ value:b.id, label:b.name }))] }] : []),
         { name:'org_id', label:'الكيان المالك', type:'select', required:true, value:place, options:[{ value:'', label:'اختر الكيان' }, { value:'__general', label:NO_ORG_LABEL }, ...store.orgs.map(o => ({ value:o.id, label:o.name_ar }))] },
         { name:'kind', label:'نوع المجلس', type:'select', value:c?.kind || kind, options:[{ value:'', label:'—' }, ...store.councilKinds.map(k => ({ value:k.id, label:k.label_ar }))] }
-      ] : [])
+      ] : []),
+      /* v6_115: للمالك وحده، والقاعدة ترفضه من غيره */
+      ...(openable ? [{ name:'members', label:'مهام المجلس', type:'checks', rows:true, value: seen ? ['on'] : [], options:[{ value:'on', label:'كل الأعضاء يرون مهام المجلس' }],
+        help:`الأعضاء هم أصحاب الحسابات المسموح لهم بالمجلس. من له مقعد بلا حساب لا يرى شيئاً. المهام الخاصة تبقى خاصة، وتظهر مهام الأعمال التي يتابعها المجلس.${loose ? ` ${loose === 1 ? 'واحد' : loose} من منتجات المجلس ومبادراته لا ${loose === 1 ? 'يتابعه' : 'يتابعها'} مجلس، والاختيار من ${loose === 1 ? 'صفحته' : 'صفحة كل منها'}.` : ''}` }] : [])
     ],
     confirm: async (d) => {
       if (!d.name_ar?.trim()) return false;
@@ -263,7 +271,8 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
         /* v6.65: الترتيب بالسحب أو «أعلى/أسفل»؛ الجديد في الآخر */
         ...(c ? {} : { sort_order: nextOrder(store.allCouncils || store.councils) }),
         wip_limit: Math.min(30, Math.max(1, Number(d.wip_limit) || 5)),
-        ...('org_id' in d ? { org_id: d.org_id === '__general' ? null : d.org_id, kind: d.kind || null } : {})
+        ...('org_id' in d ? { org_id: d.org_id === '__general' ? null : d.org_id, kind: d.kind || null } : {}),
+        ...(openable && (d.members || []).includes('on') !== seen ? { members_see_tasks: !seen } : {})
       };
       if ('org_id' in d && d.org_id !== '__general' && !store.orgs.some(o=>o.id===d.org_id)) return false;
       let created;
@@ -276,7 +285,10 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
         await store.logAudit({ action: c ? 'council_update' : 'council_create', entity_type:'council',
           summary_ar: `${c ? 'تعديل' : 'إنشاء'} المجلس «${rec.name_ar}»` });
         const said = c ? 'تم الحفظ' + await completionNote(store, c) : 'أُنشئ المجلس';   /* عدد المقاعد يغيّر مهمة الإكمال */
-        if (!(created && onCreated)) { toastSuccess(said); router.refresh(); }
+        if (c && 'members_see_tasks' in rec) {
+          offerUndo(rec.members_see_tasks ? `يرى أعضاء «${nm(rec.name_ar)}» مهامه الآن` : `مهام «${nm(rec.name_ar)}» لمحرريه وحدهم`, () => store.actUpdate('councils', c.id, { members_see_tasks: seen }, 'تراجع: من يرى مهام المجلس'), () => router.refresh());
+          router.refresh();
+        } else if (!(created && onCreated)) { toastSuccess(said); router.refresh(); }
         else if (onCreated(created) !== true) toastSuccess(said);   /* true: قالها المستدعي ومعها «تراجع» */
       } catch (e) {
         if (e.code === 'PROPOSAL_SUBMITTED') return;

@@ -18,6 +18,7 @@ import { requestCompletionFor } from '../council-card-actions.js';   /* T4: «ا
 import { seatsOf } from '../seats-model.js';
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { councilReach } from '../task-share.js';
 import { riyadhToday, addDays, dualDate } from '../dates.js';
 import { currentScope, scopeCouncilIds, councilInScope, hashRoute } from '../scope.js';
 
@@ -163,9 +164,13 @@ export function renderReqsOf(host, store, council, { can = false, after = () => 
   }));
   root.querySelectorAll('[data-assign]').forEach(b => b.addEventListener('click', () => {
     const r = byId(b.dataset.assign);
-    openForm({ title: `أسند «${r.title}»`, intro: 'تُنشأ مهمة على المجلس؛ اكتمالها يجعل المتطلب «منجزاً».',
+    openForm({ title: `أسند «${r.title}»`, intro: `تُنشأ مهمة على المجلس؛ اكتمالها يجعل المتطلب «منجزاً».${councilReach(store, council) ? '<br><span data-reach aria-live="polite"></span>' : ''}`,
       fields: [...(store.full.features?.governance ? [{ name: 'assignee_individual_id', label: 'الفرد من الدليل', type: 'select', value: r.owner?.id || '', options: [{ value:'', label: 'بلا ربط بفرد' }, ...personOptions(store.full)] }] : []), { name: 'assignee', label: 'المكلَّف', value: r.owner?.name_ar || '' }, { name: 'due_date', label: 'الموعد', type: 'date', value: r.row.due_on || addDays(today, 14) }],
       confirmLabel: 'أسند', confirm: async (d) => (await assignReq(store, council, r, { assignee: d.assignee, assignee_individual_id: d.assignee_individual_id, due_date: d.due_date || null }, opts)) ? undefined : false });
+    /* الجملة تتبع من اختير الآن */
+    const body = document.querySelector('#modal-body'), el = (k) => body?.querySelector(`[data-name="${k}"]`), line = body?.querySelector('[data-reach]');
+    const say = () => { line.textContent = councilReach(store, council, { assignee: el('assignee')?.value || '', assignee_individual_id: el('assignee_individual_id')?.value || null }); };
+    if (line) { say(); for (const k of ['assignee', 'assignee_individual_id']) el(k)?.addEventListener('change', say); }
   }));
   root.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => moveReq(store, council, b.dataset.id, Number(b.dataset.move),
     { ...opts, within: Object.values(sec).find(rows => rows.some(r => String(r.id) === b.dataset.id)).map(r => String(r.id)) })));

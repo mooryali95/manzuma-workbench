@@ -19,6 +19,9 @@ import { ownStatus } from '../lifecycle-model.js';
 import { count, verb } from '../ar.js';
 import { writeRow } from '../queue-actions.js';
 import { inOneOp } from '../one-op.js';
+import { sharingOn } from '../task-core.js';
+
+const SEAT_ENDS = 'ومن ثبّته مقعد فيه وحده ينتهي انتماؤه الداخلي.';
 
 /* «3 محافظ» لا «3 محفظة»: المعدود بصيغته الصحيحة */
 const many = (n, kind) => count(n, kind, { zero: false });
@@ -143,6 +146,8 @@ function preview(store, kind, objs, ims, action, onDone) {
   const shown = single ? kids : objs.map(o => ({ name: o.name_ar || o.name || '' }));
   const list = shown.slice(0, 8).map(c => `<li>${esc(nm(c.name))}</li>`).join('') + (shown.length > 8 ? `<li class="more">و${shown.length - 8} غيرها</li>` : '');
   const archiving = action === 'archive';
+  /* v6_115: القاعدة تنهي الانتماء الآلي مع حذف المجلس أو دمجه */
+  if (!archiving && kind === 'council' && sharingOn(store.full)) notes.push(SEAT_ENDS);
   const shownNotes = archiving ? ['يُخفى الأبناء تبعاً له دون تغيير حالاتهم، ويعودون كما كانوا عند استعادته.'] : notes;
   openForm({
     title: `أثر ${archiving ? 'أرشفة' : 'حذف'} ${label}`,
@@ -183,6 +188,7 @@ export function mergePicker(store, src, onDone = null) {
     intro: `<div class="imp" role="alert">
         <p class="imp-sum"><b>ينتقل:</b> ${esc(impactSummary(im) || 'لا محتوى')}، وقرارات المجلس وصلاحيات الوصول إليه.</p>
         <p class="imp-note">ثم ينتقل «${esc(name)}» إلى المحذوفات ويُستعاد خلال ${esc(count(im.retentionDays, 'day'))}${im.purgeDate ? ` (حتى ${esc(im.purgeDate)})` : ''}، ويبقى المحتوى في الهدف.</p>
+        ${sharingOn(store.full) ? `<p class="imp-note">وينتقل ما يتابعه إلى المجلس الهدف. ${SEAT_ENDS}</p>` : ''}
         <p class="imp-note">الروابط القديمة إلى هذا المجلس تعرض «كل المجالس».</p>
       </div>`,
     fields: [
@@ -217,6 +223,8 @@ async function execute(store, kind, objs, ims, { mode = 'all', target = null }) 
   const label = objs.length === 1 ? `«${ims[0].name}»` : many(objs.length, kind);
   await store.logAudit?.({ action: `${kind}_remove`, entity_type: kind, entity_id: objs.length === 1 ? String(objs[0].id) : null,
     summary_ar: `حذف ${label}${mode === 'move' ? ' بعد نقل محتواه' : ''}` });
+  const seatsToo = async () => { if (kind === 'council' && sharingOn(store.full)) await store.reload().catch(() => {}); };   /* الانتماء والمتابعة تكتبهما القاعدة */
+  await seatsToo();
   const last = plans[0].removes[plans[0].removes.length - 1];
   if (!ims.every(i => i.restorable)) { toastSuccess(`حُذف ${label}`); return; }
   const moved = mode === 'move' ? '، ويبقى المحتوى المنقول في وجهته' : '';
@@ -224,6 +232,7 @@ async function execute(store, kind, objs, ims, { mode = 'all', target = null }) 
     const entry = (store.full?.trash || []).find(t => t._tb === last.table && String(t.id) === String(last.id));
     if (!entry) throw new Error('لم يُعثر عليه في المحذوفات');
     await store.restoreTrash(entry);
+    await seatsToo();
   });
 }
 

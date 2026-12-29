@@ -253,7 +253,7 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
       inputHtml = `<select data-name="${escapeAttr(f.name)}">${opts}</select>`;
     } else if (f.type === 'checks') {
       const chosen = new Set((Array.isArray(f.value) ? f.value : []).map(String));
-      inputHtml = `<div class="field-checks" data-checks="${escapeAttr(f.name)}">${
+      inputHtml = `<div class="field-checks${f.rows ? ' as-rows' : ''}" data-checks="${escapeAttr(f.name)}">${
         (f.options || []).map(o => `<label class="check-chip"><input type="checkbox" value="${escapeAttr(o.value)}"${chosen.has(String(o.value)) ? ' checked' : ''}> ${escapeText(o.label)}</label>`).join('')
       }</div>`;
     } else if (f.type === 'textarea') {

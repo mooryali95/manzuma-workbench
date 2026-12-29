@@ -4,9 +4,11 @@
  * الاعتماد ينشئ في المنصة ما تمثّله البطاقة، ويعيد ما أُنشئ لـ«تراجع».
  */
 import { uid } from './models.js';
+import { sharingOn } from './task-core.js';
 import { flatWorkPlan } from './portfolio-model.js';
 import { newWorkshop, patchCard, matchEntity, workshopTag } from './workshop-model.js';
 import { resolveMatch } from './workshop-match-model.js';
+import { addInsideOrNull, councilOrg } from './person-add.js';
 
 const S = (v) => (v == null ? '' : String(v));
 export const workshops = (store) => (store.full?.workshops || []).filter(w => !w.deleted_at);
@@ -75,7 +77,7 @@ async function approveInner(store, ws, card, opts) {
     else {
       const rec = { id: uid('ind'), name_ar: card.title, notes: [card.note, tag].filter(Boolean).join('\n'),
         ...(store.full?.features?.resources ? { affiliation: 'external', affiliation_at: new Date().toISOString() } : {}) };
-      const row = await store.actCreate('individuals', rec, 'فرد من ورشة');
+      const row = await addInsideOrNull(store, ws.org_id || councilOrg(store.full, ws.council_id), rec) || await store.actCreate('individuals', rec, 'فرد من ورشة');
       if (!row) throw new Error('لم يُنشأ الفرد');
       result = { table: 'individuals', id: S(row.id) }; created.push({ table: 'individuals', id: S(row.id) });
     }
@@ -115,7 +117,7 @@ async function approveInner(store, ws, card, opts) {
     if (!store.tasksEnabled) throw new Error('المهام غير مفعّلة');
     const w = opts.itemId ? findWork(store, opts.itemId) : null;
     const t = await store.taskCreate({ title: card.title, link_level: w ? 'item' : null, link_id: w ? S(w.row.id) : null, confidence: 'confirmed',
-      due_date: card.due || null, assignee: card.owner || null, source: 'manual' /* قيد القاعدة؛ الأصل في السجل */, is_new: true, history: [{ text: tag, workshop: S(ws.id) }] });
+      due_date: card.due || null, assignee: card.owner || null, source: sharingOn(store.full) ? 'workshop' : 'manual' /* قيد القاعدة قبل v6_115؛ الأصل في السجل */, ...(opts.share || {}), is_new: true, history: [{ text: tag, workshop: S(ws.id) }] });
     if (!t) throw new Error('لم تُنشأ المهمة');
     result = { table: 'tasks', id: S(t.id) }; created.push({ table: 'tasks', id: S(t.id) });
   }

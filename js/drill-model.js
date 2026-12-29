@@ -29,6 +29,8 @@ import { membersOf } from './portfolio-home-model.js';
 import { worksWithTag, canonicalTag, normTag } from './tags-model.js';   /* C3 */
 import { councilCard, councilHref } from './council-card-model.js';   /* T4 */
 import { councilTasks } from './council-page-model.js';
+import { councilFollowed } from './council-follow-model.js';
+import { sharingOn } from './task-core.js';
 import { orgHref } from './created-by-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -207,6 +209,8 @@ export function resolveList(full = {}, key = '', { today = '', filter = activeFi
     else rows = pickWorks(countedBy(full, (_h, r) => ids.has(S(r.id))), list);
   } else if (owner === 'council') {
     if (list === 'works') rows = pickWorks(countedBy(full, (h) => S(h.councilId) === S(id)), 'works');
+    else if (list === 'tasks' && sharingOn(full)) rows = councilFollowed(full, id, today, { skip: councilCard(full, o, { today }).meeting?.taskId }).groups   /* «يتابعها المجلس» نفسها */
+      .flatMap(g => g.rows.map(l => ({ kind: 'link', id: l.id, title: l.task.title || 'مهمة', sub: `${g.name} · ${l.when}`, href: councilHref(id, 'tasks') })));
     else if (list === 'tasks') rows = councilTasks(full, id, { today, card: councilCard(full, o, { today }), me }).own   /* قائمة صفحة المجلس نفسها: بلا مهمة الاجتماع */
       .map(t => ({ kind: 'link', id: t.id, title: t.title, sub: t.due ? 'الاستحقاق ' + dualDate(t.due) : '', href: '#tasks?node=' + encodeURIComponent('council:' + id) }));
     else if (list === 'seats-vacant') rows = seatsOf(full, o).filter(s => !s.over && s.status === 'vacant')

@@ -24,20 +24,23 @@ import { openForm } from '../components/modal.js';
 import { ensureOwnersList } from '../components/decisions-ui.js';
 import { bulkBarHtml, bindBulkBar, runBulk } from '../components/bulk-bar.js';
 import { offerUndo } from '../components/undo.js';
-import { finishTask } from '../task-actions.js';
+import { finishTask, alive } from '../task-actions.js';
+import { writtenTasks } from '../task-core.js';
+import { assigneeWas } from '../task-share.js';
 import { undoable } from '../one-op.js';
 import { downloadFile, csvBlob } from '../download.js';
 
 const ui = { bulk: false, sel: new Set() };
 
 /* المهمة المعالِجة للخطر: مربوطة بعمله، وفي سجلها risk_id (بلا عمود جديد) */
-export function riskTaskOf(store, riskId) {
-  return (store.full?.tasks || []).find(t => !t.deleted_at && (t.history || []).some(h => h && String(h.risk_id) === String(riskId))) || null;
-}
+const riskTask = (tasks, riskId) => tasks.find(t => !t.deleted_at && (t.history || []).some(h => h && String(h.risk_id) === String(riskId))) || null;
+/* للعرض: مهمتي أولاً، وإلا ما وصلني من مهمة غيري. والأفعال على ما كتبته أنا وحده */
+export const riskTaskOf = (store, riskId) => riskTask(writtenTasks(store), riskId) || riskTask(store.full?.tasks || [], riskId);
+const myRiskTask = (store, riskId) => riskTask(writtenTasks(store), riskId);
 const treatLabel = (t) => !t ? 'بلا مهمة' : t.done ? 'معالَج' : 'قيد المعالجة';
 
 async function convertRisk(store, r) {
-  const ex = riskTaskOf(store, r.id);
+  const ex = myRiskTask(store, r.id);
   if (ex) return { task: ex, created: false };
   const task = await store.taskCreate({
     title: `معالجة الخطر: ${r.title}`, link_level: 'item', link_id: r.itemId, confidence: 'confirmed',
@@ -149,17 +152,17 @@ export function renderRisks(root, store, router, params = {}) {
         offerUndo(`عُلِّم «${r.title}» معالَجاً`, () => created ? store.taskRemove(task.id) : undo(), refresh);
       } else if (a === 'owner') {
         ensureOwnersList(store);
-        const cur = riskTaskOf(store, r.id);
+        const cur = myRiskTask(store, r.id);
         openForm({ title: `مالك الخطر: ${r.title}`, confirmLabel: 'عيّن',
           fields: [{ name: 'owner', label: 'المالك', required: true, value: cur?.assignee || r.owner || '' }],
           confirm: async (d) => {
             const name = String(d.owner || '').trim(); if (!name) return false;
             try {
               const { task, created } = await convertRisk(store, r);
-              const was = task.assignee ?? null;
+              const was = assigneeWas(store.full, task);
               await store.taskUpdate(task.id, { assignee: name });
               refresh();
-              offerUndo(`عُيّن «${name}» مالكاً`, () => created ? store.taskRemove(task.id) : store.taskUpdate(task.id, { assignee: was }), refresh);
+              offerUndo(`عُيّن «${name}» مالكاً`, () => created ? store.taskRemove(task.id) : store.taskUpdate(task.id, alive(store, was)), refresh);
             } catch (err) { toastFail('التعيين', err); }
           } });
         document.querySelector('#modal-body [data-name="owner"]')?.setAttribute('list', 'dc-owners');

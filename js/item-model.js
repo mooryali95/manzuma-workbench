@@ -7,6 +7,7 @@
  *   ← تبويبات: نظرة عامة · الأعمال (للمنتج) · الخطة والجدول الزمني · القرارات.
  */
 
+import { responsibleName } from './responsible.js';
 import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { productLabel, productTail, CLIENT_STATUS, resolveHome } from './hierarchy-model.js';
 import { portfolioHome } from './portfolio-home-model.js'; /* v6.61 */
@@ -87,7 +88,7 @@ export function structureRows(state, { kind, conceptId = '', portfolioId = '', h
         concept: c?.name || '', conceptId: c ? String(c.id) : '',
         product: p ? productTail(c?.name, p.name) : '',
         client: e?.name_ar || '', clientStatus: CLIENT_STATUS[r.client_status] || '',
-        owner: r.orbit_owner || r.owner || '',
+        owner: responsibleName(homeData, r, r.orbit_owner || r.owner || ''),
         pct: pct === null || pct === undefined ? null : Math.round(pct),
         hasPlan: !!r.planner_project_id,
         children: kind === 'product'

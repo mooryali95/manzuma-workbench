@@ -11,6 +11,8 @@ import { uid } from './models.js';
 import { completionNote, syncCompletion } from './completion-sync.js';
 import { writeIn } from './queue-actions.js';
 import { inOneOp } from './one-op.js';
+import { isWriter } from './task-core.js';
+import { shareDefault } from './task-share.js';
 
 const nowIso = () => new Date().toISOString();
 const T = 'council_reqs';
@@ -126,7 +128,7 @@ export async function removeReq(store, council, req, { after } = {}) {
     guard(store, council, 'متطلبات المجلس');
     /* المهمة المفتوحة المرتبطة تُحذف معه، وتعود بالتراجع */
     const task = req.task_id || req.row?.task_id ? (store.full?.tasks || []).find(t => String(t.id) === String(req.row?.task_id ?? req.task_id)) : null;
-    const openTask = task && !task.done ? { ...task } : null;
+    const openTask = task && !task.done && isWriter(task, store.myUserId) ? { ...task } : null;   /* مهمة كتبها غيري تبقى */
     await store.actUpdate(T, req.id, { deleted_at: nowIso() }, `حذف «${req.title}» من «${fixCouncilName(council.name_ar)}»`);
     if (openTask) await store.taskRemove(openTask.id);
     await audit(store, 'req_remove', council, `حذف المتطلب «${req.title}» من «${fixCouncilName(council.name_ar)}»${openTask ? ' ومهمته المفتوحة' : ''}`);
@@ -150,6 +152,7 @@ export async function assignReq(store, council, req, { assignee = '', assignee_i
     guard(store, council, 'إسناد المتطلب');
     const row = rowOf(store, req.id);
     task = await store.taskCreate({ ...(store.full.features?.governance && assignee_individual_id ? { assignee_individual_id } : {}), title: reqTaskTitle(council, req), link_level: 'council', link_id: String(council.id),
+      ...shareDefault(store.full, store.myUserId, { link_level: 'council', link_id: council.id, assignee_individual_id }),   /* النافذة تقول من يراها */
       assignee: String(assignee || '').trim() || null, due_date: due_date || row?.due_on || null });
     if (!task) return null;
     const before = pick(row, ['task_id', 'status', 'due_on']);

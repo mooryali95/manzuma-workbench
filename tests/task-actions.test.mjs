@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { finishTask, createWorkTask, editWorkTask, removeTaskWithUndo } from '../js/task-actions.js';
+import { finishTask, createWorkTask, editWorkTask, removeTaskWithUndo, reopenTask, nextIdOf, freshen } from '../js/task-actions.js';
 import { Store } from '../js/store.js';
 
 const build = (tasks, features = { taskPriority: true, taskStart: true }, over = {}) => {
@@ -84,4 +84,54 @@ test('«تراجع» بعد حذف المهمة أو تغيير مسؤولها �
   const e = s.full.tasks.find(x => x.id === 'e'), undo = await editWorkTask(s, { ...e }, { title: e.title, assignee: 'منى', due: e.due_date });
   assert.equal(t('e')[0], 'منى');
   await undo(); assert.deepEqual(t('e'), ['سارة', null]);
+});
+
+/* ─── v6_115: المشاركة ─── */
+const SH = { taskPriority: true, taskStart: true, governance: true, sharing: true };
+/* متجر يفرض تفرّد المعرّف كالقاعدة، ويختم created_at وupdated_at معاً عند الإنشاء */
+const strict = (tasks, over = {}) => {
+  const ids = new Set(tasks.map(t => t.id)), sent = [];
+  const s = build(tasks, SH, { async create(_t, r) { if (ids.has(r.id)) throw Object.assign(new Error('duplicate key'), { code: '23505' }); ids.add(r.id); const at = '2026-01-06T00:00:00Z'; return { ...r, created_at: at, updated_at: at }; },
+    async update(_t, id, p) { sent.push([id, p]); return { id, ...p, updated_at: new Date().toISOString() }; }, async remove(_t, id) { ids.delete(id); }, ...over });
+  s.auth = { user: { id: 'u1' }, canWrite: true };
+  return Object.assign(s, { sent, ids });
+};
+const W = { ...R, owner_id: 'u1', phase_id: 'ph1', follow_work: true, follow_council_id: 'c1', share_person_id: 'p1' };
+test('المتكررة مع المشاركة: معرّف مشتق من الأصل، وتحمل المرحلة ومن يراها، ولا يُرسل المجلس مع follow_work', async () => {
+  const s = strict([{ ...W }]), f = await finishTask(s, 'r'), n = s.full.tasks.find(t => t.id === f.nextId);
+  assert.equal(n.id, nextIdOf('r', f.nextDue)); assert.match(n.id, /^r~\d{8}$/); assert.equal(nextIdOf('r~20260112', '2026-01-19'), 'r~20260119');
+  assert.deepEqual([n.phase_id, n.follow_work, n.follow_council_id, n.share_person_id, n.history[0].next_of], ['ph1', true, undefined, 'p1', 'r']);
+  const c = strict([{ ...W, follow_work: false }]), g = await finishTask(c, 'r'), m = c.full.tasks.find(t => t.id === g.nextId);
+  assert.deepEqual([m.follow_work, m.follow_council_id], [undefined, 'c1']);
+  const off = build([{ ...W }]); off.auth = { user: { id: 'u1' }, canWrite: true }; const h = await finishTask(off, 'r'), o = off.full.tasks.find(t => t.id === h.nextId);
+  assert.deepEqual(['phase_id', 'follow_work', 'follow_council_id', 'share_person_id'].filter(k => k in o), [], 'العلم مطفأ: لا عمود جديد');
+  assert.ok(!/~/.test(o.id) && !o.history?.length);
+});
+test('أُنجزت ثم أُعيد فتحها من قائمة المنجز ثم أُنجزت: تنتهي منجزة وبتالية واحدة', async () => {
+  const s = strict([{ ...W }]);
+  await finishTask(s, 'r'); await reopenTask(s, 'r');
+  assert.deepEqual(s.full.tasks.map(t => [t.id, t.done]), [['r', false]], 'التالية التي لم تُمس حُذفت');
+  await finishTask(s, 'r');
+  assert.deepEqual([s.full.tasks.length, s.full.tasks.find(t => t.id === 'r').done], [2, true]);
+  /* عُدّلت التالية: إعادة الفتح تتركها، والإنجاز بعدها نجاح بلا تالية ثانية */
+  const nx = s.full.tasks.find(t => t.id !== 'r'); await s.taskUpdate(nx.id, { title: 'عدّلتها' });
+  await reopenTask(s, 'r'); assert.equal(s.full.tasks.length, 2);
+  const f = await finishTask(s, 'r');
+  assert.deepEqual([s.full.tasks.length, f.nextId, s.full.tasks.find(t => t.id === 'r').done], [2, null, true]);
+  await f.undo(); assert.equal(s.full.tasks.length, 2, '«تراجع» لا يحذف تالية لم ينشئها هذا الفعل');
+});
+test('23505 على التالية نجاح: المهمة منجزة، ويُطلب التحديث، و«تراجع» لا يحذفها', async () => {
+  const s = strict([{ ...W }]), id = nextIdOf('r', (await finishTask(strict([{ ...W }]), 'r')).nextDue);
+  s.ids.add(id);   /* وُلدت على الخادم من جهاز آخر */
+  const f = await finishTask(s, 'r');
+  assert.deepEqual([f.nextId, f.reload, s.full.tasks[0].done], [null, true, true]);
+  await f.undo(); assert.ok(s.ids.has(id)); assert.equal(s.full.tasks[0].done, false);
+});
+test('مهمة كتبها غيري: يُرسل done وحده بلا تالية، والتراجع كذلك، والتحديث حين يوجد اتصال وحده', async () => {
+  const s = strict([{ ...W, owner_id: 'u9', is_new: true }]);
+  const f = await finishTask(s, 'r');
+  assert.deepEqual([s.sent.map(([, p]) => Object.keys(p)), s.full.tasks.length, f.nextId, f.reload, s.full.tasks[0].is_new], [[['done', 'done_at']], 1, null, true, true]);
+  await f.undo(); assert.deepEqual(s.sent[1][1], { done: false, done_at: null });
+  let n = 0; const st = (online) => ({ online, reload: async () => { n++; throw new Error('شبكة'); } });
+  await freshen(st(true), f); freshen(st(false), f); freshen(st(true), { reload: false }); assert.equal(n, 1);
 });

@@ -122,6 +122,7 @@ async function ownerCase(page, { w, limit, lead }) {
   const first = await top(page, '[data-slot="late"] .wp-row'), third = await top(page, '[data-slot="late"] .wp-row:nth-child(3)');
   check(first && first[1] < limit - 30, `أول اسم متأخر فوق ${limit}px بهامش`, J(first));
   check(third && third[1] < limit, `وثالث الأسماء كذلك`, J(third));
+  if (lead) check(await page.locator('.it-hero .it-chips').evaluate(e => getComputedStyle(e).rowGap) === '6px', 'وشارات لا تُضغط متقاربة، فلا تُنزل القائمة');
   check(/مهمة: دراسة السوق متأخرة 269 يوماً/.test(await T(page, '[data-slot="late"] .wp-row')), 'بالاسم والمدة', await T(page, '[data-slot="late"] .wp-row'));
   check(await over(page) <= 0, 'لا تمرير أفقي', String(await over(page)));
   const order = await page.$$eval('[data-slot]', xs => xs.map(x => x.dataset.slot).join());
@@ -150,7 +151,7 @@ async function tasks(page, w) {
   await page.keyboard.type('دعوة الشركاء');
   check(await page.locator('.wp-add-more').isVisible(), 'المسؤول والموعد يظهران بعد الكتابة');
   await page.locator('[data-wp-who]').fill('سارة الأحمد');
-  check((await T(page, '[data-wp-private]')).includes('ولن تصل المهمة إلى سارة الأحمد'), 'السطر يقول إنها لا تصل إليه', await T(page, '[data-wp-private]'));
+  check((await T(page, '[data-wp-reach]')).includes('لن تصل إلى سارة الأحمد قبل ربط الحساب.'), 'السطر يقول إنها لا تصل إليه', await T(page, '[data-wp-reach]'));
   await page.locator('[data-wp-due]').fill(day(5)); await page.locator('[data-wp-due]').press('Enter');
   check(await seen(page, 'مهمة: دعوة الشركاء', '[data-slot="left"]') && await focusAttr(page) === 'data-wp-title=', 'الثانية بموعدها ومسؤولها، والتركيز عاد إلى الحقل', await focusAttr(page));
   check(await N(page, 'left') === '6' && (await page.locator('[data-slot="left"] .wp-row').count()) >= 3, 'العدد 6');
@@ -387,7 +388,7 @@ async function review(browser, w, h) {
   const left = () => page.locator('[data-wp-line] a').nth(1).innerText(), l0 = parseInt((await left()).replace(/\D+/g, ''), 10);
   await page.locator('[data-wp-title]').fill('الأحدث'); await page.locator('[data-wp-title]').press('Enter'); await seen(page, 'الأحدث', '[data-wp-mine]');
   check(parseInt((await left()).replace(/\D+/g, ''), 10) === l0 + 1 && await focusAttr(page) === 'data-wp-title=', 'سطر الأعداد يزيد فوراً والتركيز في الحقل', `${l0} ← ${await left()}`);
-  check((await T(page, '[data-wp-mine] .wp-row .wp-name')) === 'الأحدث', 'والمضاف أول «مهامك على…»', await T(page, '[data-wp-mine] .wp-row .wp-name'));
+  check((await T(page, '[data-wp-mine] .wp-row .wp-name')) === 'الأحدث 🔒', 'والمضاف أول «مهامك على…»', await T(page, '[data-wp-mine] .wp-row .wp-name'));
   /* حفظ بطيء ونقرتان */
   await page.evaluate(() => {
     const s = window.__manzuma.store, up = s.adapter.update.bind(s.adapter); window.__writes = [];
@@ -448,8 +449,9 @@ async function review(browser, w, h) {
   await page.evaluate(() => { window.__manzuma.store.adapter.update = window.__up2; });
   /* المسؤول من جدول الأعمال هو نفسه في صفحة العمل */
   await go(page, '#board?lens=table'); const cell = page.locator('[data-wt-row="po"] [data-wt-edit="owner"]'); await cell.waitFor();
-  check(await cell.inputValue() === 'أحمد العمري', 'الجدول يعرض المسؤول كما في صفحة العمل', await cell.inputValue());
-  await cell.fill('سارة الأحمد'); await cell.press('Tab'); await toast(page, 'سارة الأحمد');
+  const picked = (l) => l.evaluate(s => s.selectedOptions[0]?.textContent.trim());   /* v6_115: المسؤول من الموارد، والاسم القديم خيار باقٍ */
+  check(await picked(cell) === 'أحمد العمري (اسم قديم)', 'الجدول يعرض المسؤول كما في صفحة العمل', await picked(cell));
+  await cell.selectOption({ label: 'سارة الأحمد' }); await toast(page, 'سارة الأحمد');
   const own = () => page.evaluate(() => { const x = window.__manzuma.store.full.products.find(y => y.id === 'po'); return [x.owner ?? null, x.orbit_owner ?? null]; });
   check(J(await own()) === J(['سارة الأحمد', 'سارة الأحمد']), 'والتغيير منه يصل إلى الصفحة', J(await own()));
   await undo(page); check(J(await own()) === J([null, 'أحمد العمري']), 'و«تراجع» يعيد الاثنين', J(await own()));
@@ -457,8 +459,8 @@ async function review(browser, w, h) {
   await go(page, '#item?id=po');
   check((await T(page, '.it-hero .it-chips')).includes('المسؤول') && !(await T(page, '.it-hero .it-chips')).includes('تحته'), 'منتج بلا أعمال: لا «0 أعمال تحته»', await T(page, '.it-hero .it-chips'));
   await page.locator('.it-actions [data-a="edit"]').first().click(); const who = page.locator('#modal-body [data-name="owner"]'); await who.waitFor();
-  check(await who.inputValue() === 'أحمد العمري' && (await T(page, '#modal-body')).includes('المسؤول (اختياري)'), 'النموذج بالمسؤول الظاهر وكلمته', await who.inputValue());
-  await who.fill('سارة الأحمد'); await page.locator('#modal-confirm').click(); await page.waitForTimeout(500);
+  check(await picked(who) === 'أحمد العمري (اسم قديم)' && (await T(page, '#modal-body')).includes('المسؤول (اختياري)'), 'النموذج بالمسؤول الظاهر وكلمته', await picked(who));
+  await who.selectOption({ label: 'سارة الأحمد' }); await page.locator('#modal-confirm').click(); await page.waitForTimeout(500);
   check((await T(page, '.it-hero .it-chips')).includes('المسؤول: سارة الأحمد'), 'والحفظ يغيّره في الترويسة', await T(page, '.it-hero .it-chips'));
   await undo(page); check((await T(page, '.it-hero .it-chips')).includes('المسؤول: أحمد العمري'), 'و«تراجع» يعيده', await T(page, '.it-hero .it-chips'));
   /* الحفظ المرفوض لا يضيّع ما كُتب */

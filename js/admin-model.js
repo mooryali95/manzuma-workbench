@@ -292,7 +292,7 @@ export function impactOf(src, kind, id, opts = {}) {
   const cascades = kind === 'line' || kind === 'work';
   const status = obj ? lifeOf(s).info(table, (s[table] || []).find(r => sid(r.id) === sid(id)) || obj) : null;
   return { kind, id, name: nm(obj), table, counts, children, restorable, cascades, retentionDays, purgeDate, status,
-    policyDays: POLICY_RETENTION[kind] || 30, notes };
+    policyDays: POLICY_RETENTION[kind] || 30, notes, ...(s.features?.sharing ? { shared: true } : {}) };
 }
 
 /* سطر عربي بالأعداد غير الصفرية: «3 خطوط · مبادرتان · 4 مهام» */
@@ -304,7 +304,7 @@ export function impactSummary(im) {
   if (c.initiatives) parts.push(count(c.initiatives, 'initiative'));
   if (c.projects) parts.push(count(c.projects, 'project'));
   if (c.formations) parts.push(count(c.formations, 'formation'));
-  if (c.tasks) parts.push(count(c.tasks, 'task'));
+  if (c.tasks) parts.push(count(c.tasks, 'task') + (im.shared ? ' ظاهرة لك' : ''));   /* مع المشاركة: على العمل مهام خاصة بكتّابها لا تصل هنا */
   if (c.decisions) parts.push(count(c.decisions, 'decision'));
   if (c.plansLinked) parts.push(count(c.plansLinked, 'plan'));
   return parts.join(' · ');

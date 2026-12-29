@@ -80,7 +80,7 @@ export function renderMap(root, store, router, params = {}, access = {}) {
   const key = want && H.nodes.has(want) ? want : (inLevel(def) ? def : 'cmo:cmo');
   remember(key);
   const pctOf = (n) => { const p = store.planOf(n.raw); return p ? Number(p.overall_pct) || 0 : null; };
-  const L0 = lensOf(H, key, { pctOf, statusOf: (n) => itemStatus(store, n.raw) });
+  const L0 = lensOf(H, key, { full: store.full, pctOf, statusOf: (n) => itemStatus(store, n.raw) });
   let L = L0;
   if (lvData && !lvData.top && L0.node.level === 'cmo') {
     /* R1: جذر المستوى: اسم الكيان وأعداد ما تحت مجالسه وحدها (لا الهيكل كله) */

@@ -30,13 +30,16 @@ import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
 import * as pm from './pm-model.js';
 import { inOneOp } from './one-op.js';
+import { sharingOn, writtenTasks } from './task-core.js';
+import { linkWas, linkBack } from './task-share.js';
+import { setSharing } from './outbox-model.js';
 import { lifeOf, ownStatus, statusPatch, restoredStatus } from './lifecycle-model.js';
 import { prefs } from './prefs.js';
 import { softFail } from './soft-fail.js';
 import { ITEM_KIND_AR, ITEM_KIND_TABLE, TABLE_KIND_AR } from './labels.js';
 import * as auditSum from './audit-summary.js';
 import { buildMembers, diffMembers, activeBaseline, toLegacyChanges } from './baseline-model.js';   /* v6.90 (م6) */
-import { NEW_DB_TABLE, NEW_TBL } from './data/realtime-tables.js';   /* G */
+import { NEW_DB_TABLE, NEW_TBL, restoreShape } from './data/realtime-tables.js';   /* G */
 import { isLiveOrg } from './level-model.js';   /* S4 */
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
@@ -56,7 +59,16 @@ const DB_TABLE = {
   ...NEW_DB_TABLE   /* G: جداول v6_98..v6_103 (المقاعد، سجل الانتماء، المتطلبات، البراند، الورش، الروابط) */
 };
 const NEW_SOFT = new Set(Object.values(NEW_DB_TABLE));
+/* v6_115: من يرى المهام تغيّر (مجلس العمل المتابع، أو خيار المجلس، أو ربط حساب). لا يصل حدث المهمة لمن لم يكن يراها، فتلزم قراءة كاملة */
+function audienceOf(full, p) {
+  if (!sharingOn(full)) return '';
+  const id = String(p?.new?.id ?? p?.old?.id ?? ''), at = (ts) => ts.flatMap(t => full[t] || []).find(r => String(r.id) === id);
+  if (p?.table === 'wb_items') return String(at(ITEM_TABLES)?.follow_council_id ?? '');
+  if (p?.table === 'wb_councils') return String(!!at(['councils'])?.members_see_tasks);
+  return p?.table === 'wb_person_accounts' ? JSON.stringify((full.person_accounts || []).map(r => [r.individual_id, r.user_id])) : '';
+}
 const rowKey = (table, r) =>
+  table === 'person_accounts'   ? String(r.individual_id) :
   table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
   table === 'formation_entities' ? `${r.formation_id}|${r.entity_id}` :
   table === 'orbit_stages'       ? String(r.key) : String(r.id);
@@ -101,7 +113,7 @@ export class Store {
   offlineReason(kind) { return SENSITIVE_REASON[kind] || SENSITIVE_REASON.other; }
   assertOnline(kind = 'other') { if (!this.online) throw offlineError(kind); }
   get pendingWrites() { return this.adapter?.pendingCount ?? 0; }
-  _reapply() { if (this.adapter?.reapply && this.full) this.adapter.reapply(this.full); }
+  _reapply() { setSharing(sharingOn(this.full)); if (this.adapter?.reapply && this.full) this.adapter.reapply(this.full); }
 
   /* ─── Indexes (v6.0) ─────────────────────────────────────────
      المحددات كانت تمسح المصفوفات خطياً لكل استدعاء (O(n×m) في الشجرة).
@@ -144,7 +156,7 @@ export class Store {
   }
 
   /* ─── v6.74: مدير المشروع على مستوى العمل ─── */
-  get myUserId() { return this.auth?.user?.id ?? (this.auth ? null : pm.LOCAL_USER); }
+  get myUserId() { return this.auth?.user?.id ?? (this.auth ? null : this.adapter?.localUserId?.() ?? pm.LOCAL_USER); }
   get itemMembers() { return this._itemMembers || []; }
   isPmOf(itemId) { return pm.isPmOf(this.itemMembers, this.myUserId, itemId); }
   canEditItem(itemId) { return pm.canEditItem({ canWrite: this.canWrite, isProposer: this.isProposer, rows: this.itemMembers, userId: this.myUserId }, itemId); }
@@ -465,7 +477,7 @@ export class Store {
         } else {
           const arr = this._arr(o.table);
           const i = arr.findIndex(r => String(r.id) === String(o.id));
-          const prev = i > -1 ? Object.fromEntries(Object.keys(o.patch).map(k => [k, arr[i][k] ?? null])) : null;
+          const prev = i > -1 ? { ...Object.fromEntries(Object.keys(o.patch).map(k => [k, arr[i][k] ?? null])), ...(o.table === 'tasks' ? linkWas(this.full, arr[i]) : {}) } : null;
           const row = await this.adapter.update(o.table, o.id, o.patch);
           if (i > -1) arr[i] = { ...arr[i], ...(row || o.patch) };
           if (prev) undo.push({ op: 'update', table: o.table, id: o.id, patch: prev });
@@ -490,9 +502,10 @@ export class Store {
     const now = new Date().toISOString();
     for (const u of snap.undo) {
       if (u.op === 'update') {
-        const row = await this.adapter.update(u.table, u.id, u.patch);
+        const patch = u.table === 'tasks' ? linkBack(this.full, u.patch) : u.patch;
+        const row = await this.adapter.update(u.table, u.id, patch);
         const arr = this._arr(u.table); const i = arr.findIndex(r => String(r.id) === String(u.id));
-        if (i > -1) arr[i] = { ...arr[i], ...(row || u.patch) };
+        if (i > -1) arr[i] = { ...arr[i], ...(row || patch) };
       } else if (u.op === 'uncreate') {
         const patch = u.table === 'orgs' || u.table === 'councils' || u.table === 'brands' || u.table === 'portfolios'
           ? { deleted_at: now, deleted_batch: snap.batch, ...(u.table !== 'orgs' ? { is_active: false } : {}) } : { deleted_at: now };
@@ -749,7 +762,7 @@ export class Store {
   }
 
   /* ─── البراندات والمهام العارضة (v6.10) ─────────────────────────
-     المهام شخصية (RLS بالمالك) وعابرة للمجالس، فتُقرأ من this.full مباشرة
+     المهام لكاتبها، ومع v6_115 لمن شاركها معه (RLS)، وعابرة للمجالس، فتُقرأ من this.full مباشرة
      ولا تمر ببوابة المقترحات. الهيكل يُبنى من كل المجالس ويُبطل مع كل emit. */
   get tasksEnabled()  { return Array.isArray(this.full?.tasks); }
   get brandsEnabled() { return Array.isArray(this.full?.brands); }
@@ -844,9 +857,10 @@ export class Store {
     const cur = this._arr('tasks').find(t => String(t.id) === String(id));
     const prev = cur ? { ...cur } : null;
     patch = taskIdentity(this.full, patch, prev);
-    if (swap(t => ({ ...t, ...patch }))) this.emit();   /* تفاؤلي */
     try {
-      const row = await this.adapter.update('tasks', id, patch);
+      const sent = this.adapter.update('tasks', id, patch);   /* قبل التفاؤل: الطابور يأخذ أساس المقارنة من الصف كما كان */
+      if (swap(t => ({ ...t, ...patch }))) this.emit();   /* تفاؤلي */
+      const row = await sent;
       if (row) swap(t => ({ ...t, ...row }));
       return row;
     } catch (e) {
@@ -1257,9 +1271,11 @@ export class Store {
           r.council_id = dst; moved++;
         }
       }
+      await this.adapter.mergeFollow?.(src, dst);   /* v6_115: المجلس المتابع ينتقل مع الدمج */
       await this.adapter.update('councils', src, del);
       Object.assign(s, del);
     }
+    if (sharingOn(this.full)) await this.reload().catch(softFail('merge:reload'));   /* المتابعة والانتماء ينقلهما الخادم */
     if (this.councilId === src) { this.councilId = dst; prefs.set(COUNCIL_KEY, dst); }
     sweepTrash(this.full);
     this.emit();
@@ -1468,12 +1484,15 @@ export class Store {
     };
     const ok = await this.adapter.subscribe((payload) => {
       let changed;
-      try { changed = this.applyRemote(payload); }
+      const was = audienceOf(this.full, payload);
+      try { changed = this.applyRemote(payload); if (changed === true && was !== audienceOf(this.full, payload)) changed = null; }
       catch (e) { console.warn('realtime patch failed, full reload:', e.message); changed = null; }
       if (changed === false) return;              /* صدى أو لا جديد */
+      if (changed === null) this._rtFull = true;   /* حدث لاحق في المهلة نفسها لا يلغي التحميل الكامل */
       clearTimeout(this._rtTimer);
       this._rtTimer = setTimeout(async () => {
-        if (changed === null) {                   /* حدث غير معروف: تحميل كامل احتياطي */
+        const full = this._rtFull; this._rtFull = false;
+        if (full) {                   /* حدث غير معروف: تحميل كامل احتياطي */
           try { const raw = await this.adapter.loadAll(); this.full = migrate(raw); this._reapply(); }
           catch (e) { console.warn('realtime reload failed:', e.message); return; }
         }
@@ -1544,6 +1563,7 @@ export class Store {
     const data = structuredClone(this.full);   /* v6.1: كل المجالس */
     delete data.baselines;   /* history stays server-side */
     delete data.audit_log;
+    if (sharingOn(this.full) && data.tasks) data.tasks = structuredClone(writtenTasks(this));   /* مهام غيري ليست نسختي، ولا تُستعاد باسمي */
     return {
       meta: {
         app: 'manzuma-workbench',
@@ -1560,7 +1580,7 @@ export class Store {
       throw new Error('ملف غير صالح — ليس نسخة احتياطية من الورشة');
     }
     this.markLocalWrite();
-    const counts = await this.adapter.importSnapshot(parsed.data);
+    const counts = await this.adapter.importSnapshot(restoreShape(parsed.data, { sharing: sharingOn(this.full), owner: this.auth ? !!this.auth.isOwner : true }));
     await this.reload();
     return counts;
   }

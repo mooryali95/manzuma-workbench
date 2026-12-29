@@ -9,6 +9,7 @@
  * ≤700px: مخطط متدرج عمودي بلا خطوط (شارة 🔗 بالعدد).
  * الفلاتر في الرابط: pk (نوع المحفظة) · f_c (المجلس) · nt=0 (إخفاء المهام) · nq (البحث).
  */
+import { myTasks } from '../task-core.js';
 import { buildNetwork, netFilters, summaryLine, NONE_ORG } from '../network-model.js';
 import { createdHtml } from '../components/created-by.js';   /* R4: أنشأ / أنشأه في الشبكة */
 import { applyLevel, resolveLevel, TOP } from '../level-model.js';
@@ -49,7 +50,7 @@ export function renderNetworkMap(root, store, router, params = {}, access = {}) 
   const ga = access?.ga || null;
   const acc = ga ? { canSee: (k) => ga.canSee(k) } : null;
   const flt = netFilters(params);
-  const N = buildNetwork(full, level, acc, { verdictOf: verdictFn(store), today: riyadhToday(), filters: flt });
+  const N = buildNetwork(full, level, acc, { verdictOf: verdictFn(store), today: riyadhToday(), filters: flt, tasks: myTasks(store) });
   const fold = folded();
   const lvCouncils = applyLevel(full, level).councils.filter(c => !c._virtual);
   const opt = (v, label, cur) => `<option value="${attr(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;

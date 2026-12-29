@@ -9,6 +9,7 @@ import { taskCouncilId, taskInOrgScope } from './task-pf-model.js';
 import { brandScopeCouncilIds } from './level-model.js';
 import { openActions } from './decisions-model.js';
 import { lifeOf } from './lifecycle-model.js';
+import { canWriteCouncil } from './council-gate.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const WORKS = ['products', 'initiatives', 'projects'];
@@ -26,10 +27,31 @@ export function taskState(t, today = riyadhToday()) {
   return dayDiff(today, due) <= 7 ? 'soon' : 'open';
 }
 
-/* الصف المحلي ودون اتصال بلا owner_id، فهو لصاحب الجهاز */
-export const isMine = (t, me) => !!t && (t.owner_id == null || me == null || S(t.owner_id) === S(me));
-/* كل قائمة شخصية وعدد وفعل جماعي يبدأ من هنا */
-export const myTasks = (store) => (store.full?.tasks || []).filter(t => !t.deleted_at && isMine(t, store.myUserId));
+/* ─── الحقوق: القاعدة تقرر (v6_115) وهذه مرآتها ───
+   ثلاث أفكار لا تُخلط: كتبتها أنا (isWriter)، وتخصّني في قوائمي (isMine)، ولي أن أنجزها (mayFinish).
+   ما يكتب وحده أو بالجملة يبدأ من isWriter، فلا يمس مهمة كتبها غيرنا */
+/* بلا owner_id: صف من هذا الجهاز (المحلي ودون اتصال). ومع دخول لم يصل حسابه بعد (me فارغ) لا يُحسب صف غيره لي */
+export const isWriter = (t, me) => !!t && (t.owner_id == null || (me != null && S(t.owner_id) === S(me)));
+export const mayEdit = (store, t) => isWriter(t, store.myUserId);
+export const sharingOn = (full) => !!full?.features?.sharing;
+/* الفرد المرتبط بحسابي (ربطه المالك)، أو null */
+export function myPerson(full, me) {
+  if (!sharingOn(full) || me == null) return null;
+  const id = (full.person_accounts || []).find(a => S(a.user_id) === S(me))?.individual_id;
+  return id != null && (full.individuals || []).some(p => S(p.id) === S(id) && !p.deleted_at) ? S(id) : null;
+}
+/* أرسلها كاتبها إليّ بصفتي المسؤول عنها */
+export const sentToMe = (t, me, full) => t?.share_person_id != null && S(t.share_person_id) === (myPerson(full, me) ?? NaN);
+/* لي في «مهامي» و«اليوم» و«الطابور» والشارة */
+export const isMine = (t, me, full = null) => isWriter(t, me) || sentToMe(t, me, full);
+/* محرر المجلس المتابع ينجز ولا يعدّل. مجلس محذوف أو لا يظهر لي لا يفتح شيئاً */
+export const followsTask = (store, t) => sharingOn(store.full) && t?.follow_council_id != null
+  && (store.full.councils || []).some(c => S(c.id) === S(t.follow_council_id) && !c.deleted_at) && canWriteCouncil(store, t.follow_council_id);
+export const mayFinish = (store, t) => !!t && (isMine(t, store.myUserId, store.full) || followsTask(store, t));
+/* كل قائمة شخصية وعدد يبدأ من هنا */
+export const myTasks = (store) => (store.full?.tasks || []).filter(t => !t.deleted_at && isMine(t, store.myUserId, store.full));
+/* وكل كتابة آلية أو جماعية من هنا */
+export const writtenTasks = (store) => (store.full?.tasks || []).filter(t => !t.deleted_at && isWriter(t, store.myUserId));
 /* بلا ربط، أو على منظومة قيمة كلها */
 export const isLoose = (t) => !t?.link_level || t.link_level === 'cmo';
 
@@ -79,6 +101,9 @@ export function openActionRows(decisions, now = Date.now()) {
       || S(a.decided_at).localeCompare(S(b.decided_at)));
 }
 
+/* كل مهمة حية على هذا العمل يحق لي رؤيتها (القاعدة تعيد ما يحق وحده): قوائم صفحة العمل ورحلته. بلا v6_115 مهامي وحدها */
+export const visibleTasksOn = (full, itemId, me) => (sharingOn(full)
+  ? (full.tasks || []).filter(t => !t.deleted_at && t.link_level === 'item' && S(t.link_id) === S(itemId)) : ownTasks(full, itemId, me));
 /* مهامي المربوطة بهذا العمل نفسه */
 export const ownTasks = (full, itemId, me) => (full?.tasks || [])
-  .filter(t => !t.deleted_at && t.link_level === 'item' && S(t.link_id) === S(itemId) && isMine(t, me));
+  .filter(t => !t.deleted_at && t.link_level === 'item' && S(t.link_id) === S(itemId) && isMine(t, me, full));

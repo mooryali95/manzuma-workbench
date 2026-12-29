@@ -106,7 +106,8 @@ import { mountPlanBell } from './components/plan-bell.js';
 import { resetAiProbe } from './workshop-ai-actions.js';
 import { installAutoRefresh } from './auto-refresh.js';   /* G */
 import { setUndoRefresh } from './components/undo.js';   /* G */
-import { isOpenTask, myTasks } from './task-core.js';
+import { isOpenTask, writtenTasks } from './task-core.js';
+import { arrived } from './task-share.js';
 import { noteSignIn } from './app-events.js';
 
 let store = null;
@@ -1330,7 +1331,8 @@ async function wrapOutbox(remote, userId, refreshAuth = null) {
 function syncTasksBadge() {
   const b = document.getElementById('nav-tasks-badge');
   if (!b || !store?.tasksEnabled) return;
-  const n = myTasks(store).filter(t => t.is_new && isOpenTask(t)).length;
+  /* v6_115: الجديد مما كتبتُه، وما وصلني ولم يُعرض في «مهامي» على هذا الجهاز */
+  const n = writtenTasks(store).filter(t => t.is_new && isOpenTask(t)).length + arrived(store).length;
   b.textContent = n; b.hidden = n === 0;
 }
 

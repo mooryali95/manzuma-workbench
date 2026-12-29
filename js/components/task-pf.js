@@ -6,8 +6,9 @@
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { taskPfTag, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn, PF_OWN_LEVELS, PF_LABEL, PF_ICON, PF_DEFAULT } from '../task-pf-model.js';
 import { toastFail, toastSuccess } from './toast.js';
-import { finishWithToast } from './task-done.js';
-import { isOpenTask, levelTest, myTasks } from '../task-core.js';
+import { finishWithToast, tooSoon, oneKey } from './task-done.js';
+import { isOpenTask, levelTest, myTasks, mayEdit, mayFinish, sharingOn } from '../task-core.js';
+import { fromText } from '../task-share.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { shortDate, riyadhToday } from '../dates.js';
 
@@ -41,13 +42,13 @@ export function orgTasksHtml(store, org, { readOnly = false } = {}) {
   const rest = tree.filter(t => t.link_level !== 'org');
   const may = !readOnly && on && canTaskOrg(taskOrgCtx(store), org.id);
   const row = (t) => `<li class="og-task" data-task="${attr(t.id)}">
-      ${readOnly ? '' : `<input type="checkbox" class="tk-check" data-og-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}">`}
+      ${readOnly || !mayFinish(store, t) ? '' : `<input type="checkbox" class="tk-check" data-og-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}">`}
       <span class="og-task-t">${esc(t.title)}</span>
       ${t.due_date ? `<small class="it-muted tnum">${esc(shortDate(t.due_date))}</small>` : ''}
-      ${pfBadge(store, t)} ${readOnly ? '' : pfCtl(store, t)}</li>`;
+      ${pfBadge(store, t)} ${readOnly || !mayEdit(store, t) ? '' : pfCtl(store, t)}${fromText(store.full, t, store.myUserId) ? ` <small class="it-muted">${esc(fromText(store.full, t, store.myUserId))}</small>` : ''}</li>`;
   return `<section class="card og-card og-tasks" data-sec="tasks" aria-label="مهام الكيان">
     <h2>مهام الكيان <small class="tnum">${tree.length}</small></h2>
-    <p class="gv-note" data-org-private>هذه مهامك أنت على الكيان وما تحته.</p>
+    <p class="gv-note" data-org-private>${sharingOn(store.full) ? 'هذه المهام التي كتبتها أو أُسندت إليك، على الكيان وما تحته.' : 'هذه مهامك أنت على الكيان وما تحته.'}</p>
     ${may ? `<form class="og-task-add" id="og-task-add" autocomplete="off">
       <input type="text" name="title" maxlength="300" required placeholder="مهمة على الكيان…" aria-label="مهمة جديدة على الكيان">
       <label class="og-task-pf">المسار <select name="pf" aria-label="المسار">${pfOptions().map(o => `<option value="${o.value}"${o.value === PF_DEFAULT ? ' selected' : ''}>${o.icon} ${o.label}</option>`).join('')}</select></label>
@@ -75,5 +76,6 @@ export function bindOrgTasks(root, store, org, refresh) {
       refresh();
     } catch (err) { toastFail('حفظ المهمة', err); }
   });
-  host.querySelectorAll('[data-og-done]').forEach(c => c.addEventListener('change', () => finishWithToast(store, c.dataset.ogDone, refresh)));
+  oneKey(store, host.querySelectorAll('[data-og-done]'));
+  host.querySelectorAll('[data-og-done]').forEach(c => c.addEventListener('change', () => tooSoon(store, c) || finishWithToast(store, c.dataset.ogDone, refresh)));
 }

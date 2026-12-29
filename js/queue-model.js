@@ -176,7 +176,7 @@ export function undoPlan(done = []) {
       if (d.reqId && d.before) steps.push({ undo: 'restoreReq', id: S(d.reqId), before: d.before });
       if (d.taskId) steps.push({ undo: 'removeTask', id: S(d.taskId) });
     } else if (d.op === 'seatTask') { if (d.taskId) steps.push({ undo: 'removeTask', id: S(d.taskId) }); }
-    else if (d.op === 'taskDone') steps.push({ undo: 'taskOpen', id: S(d.id), ...(d.before ? { before: d.before } : {}), ...(d.nextId ? { nextId: S(d.nextId) } : {}) });   /* التالية للمتكررة تُحذف معه */
+    else if (d.op === 'taskDone') steps.push({ undo: 'taskOpen', id: S(d.id), ...(d.before ? { before: d.before } : {}), ...(d.nextId !== undefined ? { nextId: d.nextId && S(d.nextId) } : {}) });   /* التالية للمتكررة تُحذف معه؛ وnull: لا تالية أنشأها هذا الفعل */
     else if (d.op === 'miIgnore') steps.push({ undo: 'miState', id: S(d.id), state: 'new' });
     else if (d.op === 'closeFormal') steps.push({ undo: 'reopen', table: d.table, id: S(d.id) });
   }

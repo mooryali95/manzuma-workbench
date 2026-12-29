@@ -3,6 +3,7 @@
  * الصفوف تُحفظ في ذاكرة محلية (manzuma_mi_cache_v1) فتُقرأ دون اتصال؛ الاستيراد والتجاهل يحتاجان الاتصال (MI يُبلَّغ بـack).
  */
 import { miEntities, pending, withApplied, taskFromAction } from './mi-model.js';
+import { sharingOn } from './task-core.js';
 import { inOneOp } from './one-op.js';
 
 const KEY = 'manzuma_mi_cache_v1';
@@ -91,14 +92,14 @@ export async function miApproveDecision(store, row, i, item) {
 }
 /* التكليفات ← المهام (واحداً أو دفعة)؛ يعيد ما أُنشئ للتراجع */
 export const miApproveActions = (store, ...a) => inOneOp(store, (s) => miApproveActionsIn(s, ...a));   /* عملية واحدة في «سجل المنصة» */
-async function miApproveActionsIn(store, row, idxs, itemId = null) {
+async function miApproveActionsIn(store, row, idxs, itemId = null, share = {}) {
   need(store);
   if (!store.online) throw offline('اعتماد التكليفات');
   let cur = row; const created = [];
   for (const i of idxs) {
     const a = pending(cur).actions[i];
     if (!a || a.done) continue;
-    const t = await store.taskCreate(taskFromAction(cur, a, itemId));
+    const t = await store.taskCreate(taskFromAction(cur, a, itemId, { wide: sharingOn(store.full), share }));
     if (!t) continue;
     try { cur = await patchApplied(store, cur, 'a', i, t.id); }
     catch (e) {   /* لا مهمة يتيمة: ما لم يُسجَّل في الاجتماع يُحذف، وما سبقه يبقى قابلاً للتراجع */

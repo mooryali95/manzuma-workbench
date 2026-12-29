@@ -41,6 +41,9 @@ import { HEALTH_LABEL, verdictOf } from '../health-model.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { icon } from '../icons.js';
 import { escapeAttr } from '../utils.js';
+import { sharingOn } from '../task-core.js';
+import { openTaskForm } from '../components/task-form.js';
+import { ownerField, ownerPatch, responsibleName } from '../responsible.js';
 const DUE_DAYS = 14;   /* v6.61: نافذة «مستحق خلال» — مصدر واحد للنموذج والنص */
 import { decideFormHtml, bindDecideForm } from '../components/decisions-ui.js';
 import { prefs } from '../prefs.js';
@@ -302,7 +305,7 @@ function renderItemCard(item, store, router) {
     <div class="head">
       <div style="flex:1;min-width:0">
         <div class="name">${escapeText(nm(item.name))}</div>
-        <div class="meta">${escapeText(item.owner || item.description || '—')}</div>
+        <div class="meta">${escapeText(responsibleName(store.full, item, item.owner) || item.description || '—')}</div>
       </div>
       <div class="badges">
         <span class="kind-badge" data-kind="${item._kind}">${kindLabel}</span>
@@ -346,7 +349,7 @@ export function openAddProjectModal(store, router, concept, { productId = null }
           { value:'منتج',   label:'منتج' }
         ]
       },
-      { name:'owner', label:'المسؤول (اختياري)' },
+      ownerField(store.full),
       { name:'description', label:'الوصف (اختياري)', type:'textarea' },
       ...workFields(store, concept.id, productId ? { parent_item_id: productId } : null)
     ],
@@ -365,7 +368,7 @@ export function openAddProjectModal(store, router, concept, { productId = null }
           name: data.name,
           parent_id: concept.id,
           entity_type: data.kind,
-          owner: data.owner || null,
+          ...ownerPatch(store.full, data.owner),
           description: data.description || null,
           is_active: true,
           ...work.patch
@@ -436,7 +439,7 @@ export async function openEditItemModal(store, router, item) {
           { value:'project',    label:'مشروع' }
         ],
         help:'تحويل النوع ينقل العنصر بين التصنيفات — مراحل المشروع تبقى محفوظة وإن أُخفيت.' },
-      { name:'owner', label:'المسؤول (اختياري)', value: lead },
+      ownerField(store.full, item, { value: lead }),
       { name:'description', label:'الوصف', type:'textarea', value: item.description || '' },
       { name:'portfolio_override_id', label:'المحفظة الفعلية (اختياري)', type:'select',
         value: item.portfolio_override_id ? String(item.portfolio_override_id) : '',
@@ -456,7 +459,7 @@ export async function openEditItemModal(store, router, item) {
         const link = parseLinkChange(item, data.linked_bot_entity_id);
         const newPf = data.portfolio_override_id || null;
         const pfChanged = String(newPf || '') !== String(item.portfolio_override_id || '');
-        const who = data.owner === lead ? {} : { owner: data.owner || null, ...(item.orbit_owner ? { orbit_owner: data.owner || null } : {}) };
+        const who = sharingOn(store.full) ? ownerPatch(store.full, data.owner, item) : data.owner === lead ? {} : { owner: data.owner || null, ...(item.orbit_owner ? { orbit_owner: data.owner || null } : {}) };
         const patch = { name: data.name, ...who, description: data.description || null,
           portfolio_override_id: newPf, linked_bot_entity_id: link.next, ...work.patch };
         const saved = await store.actUpdate(TBL_BY_KIND[item._kind], item.id, patch);
@@ -727,6 +730,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
   host.querySelectorAll('[data-assign]').forEach(b => b.addEventListener('click', () => {
     const it = byId.get(b.dataset.assign);
     if (!it) return;
+    if (sharingOn(store.full)) return void openTaskForm(store, { title: `تكليف · ${it.name}`, name: `متابعة: ${it.name}`, who: it.owner || '', due: today, link: { link_level: 'item', link_id: it.id }, fixed: true, after: () => router.refresh() });
     openForm({ title: `تكليف · ${it.name}`, confirmLabel: 'إضافة المهمة', fields: [
       { name: 'title', label: 'المهمة', required: true, value: `متابعة: ${it.name}` },
       { name: 'assignee', label: 'المسؤول', value: it.owner || '', help: 'تبقى المهمة في قائمتك، ولا تصل إلى المسؤول تلقائياً.' },

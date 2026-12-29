@@ -8,6 +8,8 @@
 import { groupStatus } from './works-table-model.js';
 import { writeRow } from './queue-actions.js';
 import { undoable } from './one-op.js';
+import { sharingOn } from './task-core.js';
+import { ownerPatch } from './responsible.js';
 
 const FIELD_PATCH = {
   owner: (v) => ({ owner: v || null }),
@@ -37,7 +39,8 @@ export function units(store, plan) {
   for (const s of plan.steps) {
     if (!FIELD_PATCH[s.field]) continue;
     const table = s.field === 'due' ? 'project_phases' : s.table, id = s.field === 'due' ? s.phaseId : s.id;
-    const to = s.was ? { owner: s.after || null, orbit_owner: s.after || null } : FIELD_PATCH[s.field](s.after), back = s.was || FIELD_PATCH[s.field](s.before);
+    const own = s.field === 'owner' && sharingOn(store.full) && ownerPatch(store.full, s.after, s.was);
+    const to = own || (s.was ? { owner: s.after || null, orbit_owner: s.after || null } : FIELD_PATCH[s.field](s.after)), back = own ? Object.fromEntries(Object.keys(own).map(k => [k, s.was[k]])) : s.was || FIELD_PATCH[s.field](s.before);
     out.push({ kind: s.field, table, ids: [id],
       ...(s.field === 'pf' || s.field === 'line' ? { check: (seen) => unmoved(store, { table, id, patch: to }, seen) } : {}),
       run: () => { writeRow(store, table, id); return store.actUpdate(table, id, to, LABEL[s.field]); },

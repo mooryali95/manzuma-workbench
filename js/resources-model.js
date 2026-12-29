@@ -4,6 +4,7 @@
  * والفرد قد يمثل جهة (entity_id). «أين يعمل»: المقاعد والتشكيلات والمهام. سجل تحولات الانتماء في wb_affiliation_log (v6_101).
  * نموذج نقي: يقرأ full ولا يكتب.
  */
+import { taskCouncilId, taskOrgOf } from './task-pf-model.js';
 
 export const AFFILIATION = { internal: { ar: 'داخلي' }, external: { ar: 'خارجي' } };
 /* G: الانتماء الفارغ (NULL — أفراد قبل v6_100) «غير محدد»، لا «خارجي». قاعدة واحدة لكل الصفحات */
@@ -72,8 +73,12 @@ export function resourceTaskIndex(full) {
     const match = index.get(normName(r.name_ar));
     if (match) match.candidates++;
   }
+  /* v6_115: مكان كل مهمة مرة واحدة: مجلسها (ولو كانت على عمل أو محفظة) وكيانها */
+  if (full?.features?.sharing) index.places = new Map((full.tasks || []).filter(t => !t.deleted_at)
+    .map(t => [S(t.id), { councilId: S(taskCouncilId(full, t)), orgId: S(taskOrgOf(full, t)?.id) }]));
   return index;
 }
+export const taskPlace = (index, t) => index?.places?.get(S(t?.id)) || null;
 
 export function whereOf(full, kind, id, index = resourceTaskIndex(full)) {
   const k = kindKey(kind);
@@ -95,8 +100,10 @@ export function whereOf(full, kind, id, index = resourceTaskIndex(full)) {
   const ambiguous = match?.candidates > 1;
   const direct = k === 'ind' && !rec?.deleted_at ? index.byId?.get(sid) : null;
   const tasks = [...(direct || []), ...(match?.candidates === 1 ? match.tasks : [])];
-  const councilIds = [...new Set([...seats.map(s => S(s.council_id)), ...formations.map(f => f.councilId).filter(Boolean)])];
-  return { seats, formations, works: [], tasks, ambiguous, councilIds,
+  const councilIds = [...new Set([...seats.map(s => S(s.council_id)), ...formations.map(f => f.councilId).filter(Boolean),
+    ...tasks.map(t => taskPlace(index, t)?.councilId).filter(Boolean)])];
+  const orgIds = [...new Set(tasks.map(t => taskPlace(index, t)?.orgId).filter(Boolean))];
+  return { orgIds, seats, formations, works: [], tasks, ambiguous, councilIds,
     count: seats.length + formations.length + tasks.length };
 }
 
@@ -110,13 +117,13 @@ export function whereLine(w) {
 }
 
 /* الفلترة: الانتماء والدور والقطاع والبحث */
-export function filterResources(list, { aff = '', role = '', sector = '', q = '' } = {}) {
+export function filterResources(list, { aff = '', role = '', sector = '', q = '' } = {}, { notes = true } = {}) {   /* notes:false لمن لا يفتح «البيانات والسجل» */
   const nq = normName(q);
   return (list || []).filter(r => {
     if (aff && affKey(r.affiliation) !== aff) return false;
     if (role && !(Array.isArray(r.roles) && r.roles.includes(role))) return false;
     if (sector && S(r.sector) !== sector) return false;
-    if (nq && !normName(`${r.name_ar || ''} ${r.sector || ''} ${r.notes || ''}`).includes(nq)) return false;
+    if (nq && !normName(`${r.name_ar || ''} ${r.sector || ''} ${notes ? r.notes || '' : ''}`).includes(nq)) return false;
     return true;
   }).sort((a, b) => S(a.name_ar).localeCompare(S(b.name_ar), 'ar'));
 }
@@ -141,11 +148,11 @@ export const representatives = (full, entityId) => live(full?.individuals).filte
 
 export const sectorsOf = (list) => [...new Set(live(list).map(r => S(r.sector).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
 
-/* حصر النطاق: ids فارغة ⇒ الكل؛ وإلا من يعمل في مجلس داخل النطاق فقط */
-export function inScope(full, kind, rec, ids, index) {
+/* حصر النطاق: ids فارغة ⇒ الكل؛ وإلا من يعمل في مجلس داخل النطاق فقط. orgId: النطاق كيان كامل، فتدخل المهام التي عليه مباشرة */
+export function inScope(full, kind, rec, ids, index, orgId = null) {
   if (!ids?.length) return true;
   const w = whereOf(full, kind, rec.id, index);
-  return w.councilIds.some(c => ids.includes(c));
+  return w.councilIds.some(c => ids.includes(c)) || (orgId != null && w.orgIds.includes(S(orgId)));
 }
 
 /* معاينة الدمج: ما سيُنقل من «from» إلى «into» */

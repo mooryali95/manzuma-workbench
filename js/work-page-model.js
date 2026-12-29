@@ -1,12 +1,13 @@
 /**
  * work-page-model.js (P3): نموذج صفحة المنتج والمبادرة، نقي بلا DOM.
  * «الجاهز» و«المتبقي» و«المتأخر» صفوف مسماة من مصادرها كلها، والعدد طول القائمة نفسها فلا يختلفان.
- *   • الخطة العامة: مراحل العمل ومعالمه، والأعمال تحته، وتكليفات قراراته، ومهامك المربوطة به.
+ *   • الخطة العامة: مراحل العمل ومعالمه، والأعمال تحته، وتكليفات قراراته، والمهام المربوطة به التي يحق لك رؤيتها (وبلا v6_115 مهامك وحدها).
  *   • خطة المخطِّط (planSplit): في الثلاثة حين يحكم المخطِّط، وفي «المتأخر» وحده حين تحكم الخطة العامة.
  */
 import { judgeOf, verdictOf, verdictReason, overduePhase, phaseDay, isDone, HEALTH_LABEL } from './health-model.js';
 import { planSplit } from './plan-phases.js';
-import { openActionRows, ownTasks, dueOf, isLateTask } from './task-core.js';
+import { openActionRows, visibleTasksOn, isWriter, sharingOn, dueOf, isLateTask } from './task-core.js';
+import { isPrivate, namesText } from './task-share.js';
 import { resolveHome } from './hierarchy-model.js';
 import { isCancelled } from './close-model.js';
 import { gregorian, dualDate, dayDiff, riyadhToday, riyadhDay } from './dates.js';
@@ -52,10 +53,11 @@ export function phaseRow(p, today) {
   return { key: 'phase:' + p.id, id: S(p.id), kind, name: p.name_ar || p.name || 'بلا اسم', small: join(small, p.plan_state === 'proposed' && 'مقترح'),
     title: day ? date(day).title : '', slot: done ? 'ready' : late ? 'late' : 'left', days, at: day || null, raw: p };
 }
-export function taskRow(t, today) {
+/* ctx { full, me }: مع v6_115 القفل لما لا يراه غيري وحده، و«من: الكاتب» لما كتبه غيري */
+export function taskRow(t, today, { full = null, me = null } = {}) {
   const due = dueOf(t), late = isLateTask(t, today), days = late ? dayDiff(due, today) : 0;
-  return { key: 'task:' + t.id, id: S(t.id), kind: 'task', name: t.title || 'بلا عنوان', own: true, raw: t, days, at: due || null,
-    small: t.done ? 'أُنجزت' : join(late ? `${LATE.task} ${forDays(days)}` : due ? gregorian(due) : 'بلا موعد', t.assignee), title: due ? dualDate(due) : '',
+  return { key: 'task:' + t.id, id: S(t.id), kind: 'task', name: t.title || 'بلا عنوان', own: true, lock: !sharingOn(full) || (isWriter(t, me) && isPrivate(full, t)), raw: t, days, at: due || null,
+    small: t.done ? 'أُنجزت' : join(late ? `${LATE.task} ${forDays(days)}` : due ? gregorian(due) : 'بلا موعد', ...namesText(full, t, me)), title: due ? dualDate(due) : '',
     slot: t.done ? 'ready' : late ? 'late' : 'left' };
 }
 function actionRow(a, today) {
@@ -100,7 +102,7 @@ export function workSlots(store, item, { today = riyadhToday(), added = [], onli
   const phases = generalPhases(store, item.id).map(p => phaseRow(p, today));
   const kids = directWorks(store, item.id).filter(({ raw }) => !isCancelled(raw) || raw.closed_at).map(w => workRow(store, w, today));
   const actions = openActionRows(store.full?.decisions, Date.parse(today + 'T12:00:00+03:00')).filter(a => S(a.link_id) === S(item.id)).map(a => actionRow(a, today));
-  const tasks = store.tasksEnabled ? ownTasks(store.full, item.id, store.myUserId).map(t => taskRow(t, today)) : [];
+  const tasks = store.tasksEnabled ? visibleTasksOn(store.full, item.id, store.myUserId).map(t => taskRow(t, today, { full: store.full, me: store.myUserId })) : [];
   const judge = judgeOf(store, item), planner = plannerStateOf(store, item, online);
   const split = planner === 'ready' ? planSplit(store.planDataOf(item), today) : { ready: [], late: [], left: [] };
   const plan = (slot, on) => (on ? split[slot].map(t => planRow(t, slot)) : []);
@@ -122,7 +124,7 @@ export function workSlots(store, item, { today = riyadhToday(), added = [], onli
     judge, planner, pct, verdict, planDone: split.ready.length,
     note: verdict !== 'late' && out.late.n && !cause ? NOTE[why] : '',
     empty: !total && !item.planner_project_id, cancelled: isCancelled(item) && !item.closed_at,
-    steps: { done: phases.filter(p => p.slot === 'ready').length, total: phases.length }, tasks: tasks.length
+    steps: { done: phases.filter(p => p.slot === 'ready').length, total: phases.length }, tasks: tasks.filter(r => r.lock).length   /* ما لا يراه غيري */
   };
 }
 

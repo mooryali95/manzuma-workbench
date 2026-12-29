@@ -27,6 +27,12 @@ import { toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { prefs as P, isObject } from '../prefs.js';
 import { inOneOp } from '../one-op.js';
+import { mayEdit, mayFinish, sharingOn } from '../task-core.js';
+import { reachText, fromText, isPrivate } from '../task-share.js';
+import { shareField } from '../components/share-field.js';
+import { openTaskForm } from '../components/task-form.js';
+import { assigneeOf } from '../task-actions.js';
+import { reopenWithToast } from '../components/task-done.js';
 
 /* تفضيلات العرض تُتذكّر على الجهاز */
 const PKEY = 'tk_tl';
@@ -108,6 +114,10 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
         title="${attr(`✓ ${t.title}`)}"><span aria-hidden="true">✓</span></div>
       <span class="tl-blbl is-done" style="inset-inline-start:${at(s.start) + s.days * px + 6}px">${esc(t.title)}</span>`;
     const tip = `${t.title} · ${s.days > 1 ? `${fmtDay(s.start)} ← ${fmtDay(s.end)} · ${nights(s.days)}` : fmtDay(s.end)}`;
+    /* كتبها غيري: تُفتح للقراءة ولا تُسحب */
+    if (!mayEdit(store, t)) return `
+      <div class="tl-bar p${pr}${s.days === 1 ? ' is-one' : ''}" role="button" tabindex="0" data-tl-ro="${attr(t.id)}" style="inset-inline-start:${at(s.start)}px;width:${s.days * px}px;cursor:pointer" title="${attr(tip)}" aria-label="${attr(tip)}"></div>
+      <span class="tl-blbl" style="inset-inline-start:${at(s.start) + s.days * px + 6}px">${t.recur ? '↻ ' : ''}${esc(t.title)}</span>`;
     return `
       <div class="tl-bar p${pr}${s.days === 1 ? ' is-one' : ''}${tl.sel.has(String(t.id)) ? ' is-sel' : ''}" role="button" tabindex="0" data-tl-bar="${attr(t.id)}" aria-pressed="${tl.sel.has(String(t.id))}"
         style="inset-inline-start:${at(s.start)}px;width:${s.days * px}px${animate ? `;view-transition-name:${vtName(t.id)}` : ''}" title="${attr(tip)}"
@@ -120,11 +130,11 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   const rowHtml = (t) => `
     <div class="tl-row${focusMode && !isMatch(t) ? ' is-dim' : ''}${t.done ? ' is-done' : ''}${tl.sel.has(String(t.id)) ? ' is-sel' : ''}" data-row="${attr(t.id)}">
       <div class="tl-name"${animate ? ` style="view-transition-name:${vtName(t.id)}-n"` : ''}>
-        ${t.done ? `<input type="checkbox" class="tk-check" checked data-tl-undone="${attr(t.id)}" aria-label="أعدها مفتوحة: ${attr(t.title)}">`
+        ${!mayFinish(store, t) ? '<span class="tk-dec-dot" aria-hidden="true">•</span>' : t.done ? `<input type="checkbox" class="tk-check" checked data-tl-undone="${attr(t.id)}" aria-label="أعدها مفتوحة: ${attr(t.title)}">`
           : `<input type="checkbox" class="tk-check" data-tl-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}">`}
         <div class="tl-txt">
-          <span class="tl-nm">${P && Number(t.priority) === 3 ? '<b class="tl-urg" title="عاجلة">▲</b>' : ''}${esc(t.title)}</span>
-          <span class="tl-meta">${t.done ? (shortPath(store, t) || '☐ بلا ربط') : `<button type="button" class="tl-relink" data-tl-relink="${attr(t.id)}" title="${taskKey(t) ? 'انقل إلى جهة أخرى' : 'اربط بجهة'}">${shortPath(store, t) || '☐ بلا ربط · اربط'}</button>`}${t.assignee ? ` · ← ${esc(t.assignee)}` : ''}</span>
+          <span class="tl-nm">${sharingOn(store.full) && mayEdit(store, t) && isPrivate(store.full, t) ? '<span class="wp-lock" role="img" aria-label="لك وحدك" title="لك وحدك">🔒</span> ' : ''}${P && Number(t.priority) === 3 ? '<b class="tl-urg" title="عاجلة">▲</b>' : ''}${esc(t.title)}</span>
+          <span class="tl-meta">${t.done || !mayEdit(store, t) ? esc(fromText(store.full, t, store.myUserId)) + (fromText(store.full, t, store.myUserId) ? ' · ' : '') + (shortPath(store, t) || '☐ بلا ربط') : `<button type="button" class="tl-relink" data-tl-relink="${attr(t.id)}" title="${taskKey(t) ? 'انقل إلى جهة أخرى' : 'اربط بجهة'}">${shortPath(store, t) || '☐ بلا ربط · اربط'}</button>`}${t.assignee ? ` · ← ${esc(t.assignee)}` : ''}</span>
         </div>
       </div>
       <div class="tl-track" data-tl-track>${barHtml(t)}</div>
@@ -236,10 +246,10 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
         <h4>بلا موعد<span class="tk-count">${undated.length}</span></h4>
         <p>اسحب مهمة إلى يومها على الخط، أو اختر لها موعداً.</p>
         <ul>${undated.map(t => `
-          <li class="tl-chip" data-tl-chip="${attr(t.id)}">
-            <span class="tl-grip" aria-hidden="true">⠿</span>
+          <li class="tl-chip"${mayEdit(store, t) ? ` data-tl-chip="${attr(t.id)}"` : ''}>
+            ${mayEdit(store, t) ? '<span class="tl-grip" aria-hidden="true">⠿</span>' : ''}
             <span class="tl-chip-t">${P && Number(t.priority) === 3 ? '<b class="tl-urg">▲</b>' : ''}${esc(t.title)}</span>
-            <label class="tl-chip-due" title="اختر موعداً">📅<input type="date" data-tl-due="${attr(t.id)}" aria-label="موعد: ${attr(t.title)}"></label>
+            ${mayEdit(store, t) ? `<label class="tl-chip-due" title="اختر موعداً">📅<input type="date" data-tl-due="${attr(t.id)}" aria-label="موعد: ${attr(t.title)}"></label>` : ''}
           </li>`).join('')}</ul>
       </aside>` : ''}
     </div>`;
@@ -301,7 +311,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   };
   const restore = (id) => { for (const x of mates(id, 'move')) { const t = byId.get(x); if (t) place(x, spanOf(t)); } tip.hidden = true; };
   /* v6.52: سحب شريط محدد يحرّك كل المحدد معاً (التحريك فقط؛ تغيير المدة لشريطه وحده) */
-  const mates = (id, mode) => mode === 'move' && tl.sel.has(id) && tl.sel.size > 1 ? [id, ...[...tl.sel].filter(x => x !== id && byId.has(x))] : [id];
+  const mates = (id, mode) => mode === 'move' && tl.sel.has(id) && tl.sel.size > 1 ? [id, ...[...tl.sel].filter(x => x !== id && byId.has(x) && mayEdit(store, byId.get(x)))] : [id];
   const previewAll = (id, mode, d) => {
     const ids = mates(id, mode);
     for (const x of ids.slice(1)) { const t = byId.get(x); if (t) place(x, applyDrag(spanOf(t), mode, d)); }
@@ -310,7 +320,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   };
   const commitMany = async (ids, mode, d) => {
     tip.hidden = true;
-    const rows = ids.map(x => byId.get(x)).filter(Boolean);
+    const rows = ids.map(x => byId.get(x)).filter(t => t && mayEdit(store, t));
     const prevs = rows.map(t => ({ id: String(t.id), p: hasStart ? { start_date: t.start_date ?? null, due_date: t.due_date ?? null } : { due_date: t.due_date ?? null } }));
     try {
       await inOneOp(store, async (s) => { for (const t of rows) await s.taskUpdate(t.id, { ...patchFor(applyDrag(spanOf(t), mode, d), hasStart), is_new: false }); });
@@ -324,7 +334,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
 
   const commit = async (id, next) => {
     const t = byId.get(id);
-    if (!t) return;
+    if (!t || !mayEdit(store, t)) return void restore(id);
     const cur = spanOf(t);
     tip.hidden = true;
     if (cur && cur.start === next.start && cur.end === next.end) return;
@@ -411,6 +421,12 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
     }
     if (e.key === 'Escape' && tl.sel.size && !document.getElementById('tl-card')) { tl.sel.clear(); refresh(); }
   });
+  wrap.querySelectorAll('[data-tl-ro]').forEach(b => {
+    const open = () => openCard(store, byId.get(b.dataset.tlRo), b, { hasStart, refresh, commit, complete });
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());   /* لا سحب ولا رسم من هنا */
+    b.addEventListener('click', open);
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); open(); } });
+  });
   /* المفاتيح المعدِّلة لحظة الضغط: تفرّق التحديد عن فتح البطاقة */
   wrap.addEventListener('pointerdown', (e) => { tl.mod = e.ctrlKey || e.metaKey || e.shiftKey; }, true);
 
@@ -444,8 +460,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   wrap.addEventListener('focusout', () => { if (!tl.keyPending) tip.hidden = true; });
 
   host.querySelectorAll('[data-tl-undone]').forEach(c => c.addEventListener('change', async () => {
-    try { await store.taskUpdate(c.dataset.tlUndone, { done: false, done_at: null }); refresh(); }
-    catch (err) { toastFail('تحديث المهمة', err); refresh(); }
+    await reopenWithToast(store, c.dataset.tlUndone, refresh);
   }));
 
   /* إنجاز من الخط، وموعد من الدُرج */
@@ -464,12 +479,24 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   }
 }
 
+/* البطاقة تحت شريطها وفوق شريط التنقل السفلي على الجوال، فلا يُحجب زر منها؛ وإن طالت بعد فتحها أُعيد وضعها */
+function placeCard(el, r, gap) {
+  const put = () => {
+    const nav = document.querySelector('.main-nav'), low = nav && getComputedStyle(nav).position === 'fixed' ? nav.getBoundingClientRect().top : innerHeight;
+    el.style.maxHeight = `${low - 16}px`; el.style.overflowY = 'auto';
+    const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.top = `${Math.max(8, Math.min(r.bottom + gap, low - h - 8))}px`;
+    el.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
+  };
+  put(); new ResizeObserver(put).observe(el);
+}
+
 /* ─── بطاقة المهمة: نقرة على الشريط ─── */
 function openCard(store, t, anchor, { hasStart, refresh, commit, complete, relink }) {
   if (!t) return;
   document.getElementById('tl-card')?.remove();
   const s = spanOf(t);
-  const P = store.taskPriorityEnabled;
+  const P = store.taskPriorityEnabled, share = sharingOn(store.full), ro = !mayEdit(store, t);   /* v6_115: من يراها، وما كتبه غيري للقراءة */
   const el = document.createElement('div');
   el.id = 'tl-card';
   el.className = 'tl-card';
@@ -477,24 +504,23 @@ function openCard(store, t, anchor, { hasStart, refresh, commit, complete, relin
   el.setAttribute('aria-label', t.title);
   el.innerHTML = `
     <header><b>${esc(t.title)}</b><button class="btn-icon sm" data-close aria-label="إغلاق">✕</button></header>
-    <p class="tl-card-path">${relink ? `<button type="button" class="tl-relink" data-relink title="${taskKey(t) ? 'انقل إلى جهة أخرى' : 'اربط بجهة'}">${shortPath(store, t) || '☐ صندوق الالتقاط'}<i aria-hidden="true">✎</i></button>` : shortPath(store, t) || '☐ صندوق الالتقاط'}${t.assignee ? ` · ← ${esc(t.assignee)}` : ''}</p>
-    <div class="tl-card-dates">
+    <p class="tl-card-path">${relink && !ro ? `<button type="button" class="tl-relink" data-relink title="${taskKey(t) ? 'انقل إلى جهة أخرى' : 'اربط بجهة'}">${shortPath(store, t) || '☐ صندوق الالتقاط'}<i aria-hidden="true">✎</i></button>` : shortPath(store, t) || '☐ صندوق الالتقاط'}${t.assignee ? ` · ← ${esc(t.assignee)}` : ''}</p>
+    ${ro ? '' : `<div class="tl-card-dates">
       ${hasStart ? `<label>البداية<input type="date" data-k="start" value="${attr(s.start)}"></label>` : ''}
       <label>الموعد<input type="date" data-k="end" value="${attr(s.end)}"></label>
-    </div>
-    ${store.full?.features?.governance ? `<label class="tl-card-owner">الفرد<select data-k="person"><option value="">غير مرتبط</option>
+    </div>`}
+    ${!share && store.full?.features?.governance ? `<label class="tl-card-owner">الفرد<select data-k="person"><option value="">غير مرتبط</option>
       ${personOptions(store.full).map(p => `<option value="${attr(p.value)}"${p.value === t.assignee_individual_id ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>` : ''}
-    <label class="tl-card-owner">المسؤول<input data-k="assignee" list="dc-owners" maxlength="80" value="${attr(t.assignee || '')}" placeholder="اختر من القائمة"></label>
+    ${share ? `<p class="tl-card-meta" data-reach>${esc([fromText(store.full, t, store.myUserId), reachText(store.full, t, store.myUserId)].filter(Boolean).join(' · '))}</p>`
+      : `<label class="tl-card-owner">المسؤول<input data-k="assignee" list="dc-owners" maxlength="80" value="${attr(t.assignee || '')}" placeholder="اختر من القائمة"></label>`}
     <p class="tl-card-meta">${s.days > 1 ? nights(s.days) : 'يوم واحد'}${P ? ` · ${PRIORITY[Number(t.priority) || 2]}` : ''}${t.recur ? ` · ↻ ${RECUR[t.recur]}` : ''}</p>
     <footer>
-      <button class="btn sm primary" data-done>✓ تمّت</button>
+      ${mayFinish(store, t) ? '<button class="btn sm primary" data-done>✓ تمّت</button>' : ''}
+      ${share && !ro ? '<button class="btn sm" data-card-edit>✎ تعديل</button>' : ''}
       <a class="btn sm" href="#tasks?node=${attr(encodeURIComponent(taskKey(t) || ''))}" ${taskKey(t) ? '' : 'hidden'}>مهام الجهة</a>
     </footer>`;
   document.body.appendChild(el);
-  const r = anchor.getBoundingClientRect();
-  const w = el.offsetWidth, h = el.offsetHeight;
-  el.style.top = `${Math.min(r.bottom + 8, innerHeight - h - 8)}px`;
-  el.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
+  placeCard(el, anchor.getBoundingClientRect(), 8);
   const close = () => { el.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onEsc); anchor.focus?.({ preventScroll: true }); };
   const outside = (e) => { if (!el.contains(e.target)) close(); };
   const onEsc = (e) => { if (e.key === 'Escape') close(); };
@@ -512,6 +538,7 @@ function openCard(store, t, anchor, { hasStart, refresh, commit, complete, relin
     commit(String(t.id), next);
   }));
   el.querySelector('[data-relink]')?.addEventListener('click', () => { close(); relink(t); });
+  el.querySelector('[data-card-edit]')?.addEventListener('click', () => { close(); openTaskForm(store, { title: 'تعديل المهمة', task: t, after: refresh }); });
   /* v6.74: المسؤول من قائمة المستخدمين (wb_assignable_users) والأفراد؛ النص القديم يبقى للعرض */
   ensureOwnersList(store);
   el.querySelector('[data-k=person]')?.addEventListener('change', async e => {
@@ -526,11 +553,11 @@ function openCard(store, t, anchor, { hasStart, refresh, commit, complete, relin
     try { await store.taskUpdate(t.id, { assignee: v }); t.assignee = v; refresh(); }
     catch (err) { toastFail('تحديث المسؤول', err); }
   });
-  el.querySelector('[data-done]').addEventListener('click', async () => {
+  el.querySelector('[data-done]')?.addEventListener('click', async () => {
     close();
     await complete(t.id);
   });
-  el.querySelector('input')?.focus();
+  el.querySelector('input, footer button')?.focus();
 }
 
 /* ─── بطاقة الإنشاء بعد الرسم ─── */
@@ -550,12 +577,12 @@ function openCreate(store, anchor, { start, end, hasStart, base, refresh, undoBa
     <input class="tl-create-in" name="title" maxlength="300" required placeholder="ما المهمة؟" aria-label="عنوان المهمة" autocomplete="off">
     ${P ? `<div class="tl-create-pr" role="radiogroup" aria-label="الأولوية">${[3, 2, 1].map(v => `
       <label class="tl-prc p${v}"><input type="radio" name="pr" value="${v}" ${v === (base.priority || 2) ? 'checked' : ''}><span>${v === 3 ? '▲ ' : ''}${PRIORITY[v]}</span></label>`).join('')}</div>` : ''}
+    <div data-tl-share></div>
     <footer><button class="btn sm primary" type="submit">إضافة</button><span class="tl-create-k">Enter للإضافة · Esc للإلغاء</span></footer>`;
   document.body.appendChild(el);
-  const r = anchor.getBoundingClientRect();
-  const w = el.offsetWidth, h = el.offsetHeight;
-  el.style.top = `${Math.max(8, Math.min(r.bottom + 10, innerHeight - h - 8))}px`;
-  el.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
+  const on = sharingOn(store.full), who = on && base.assignee ? assigneeOf(store, base.assignee) : { assignee: base.assignee || null };
+  const sf = shareField(on ? el.querySelector('[data-tl-share]') : null, store, () => ({ ...base.link, ...who }));
+  placeCard(el, anchor.getBoundingClientRect(), 10);
   const close = () => { el.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onEsc); onClose?.(); };
   const outside = (e) => { if (!el.contains(e.target)) close(); };
   const onEsc = (e) => { if (e.key === 'Escape') close(); };
@@ -572,6 +599,7 @@ function openCreate(store, anchor, { start, end, hasStart, base, refresh, undoBa
         const node = store.hierarchy.nodes.get(key);
         base.link = { link_level: node.level, link_id: node.id };
         el.querySelector('[data-where] b').innerHTML = `${LEVEL[node.kind]?.icon || ''} ${esc(nm(nodeLabel(node)))}`;
+        sf.sync();
       },
       /* بعد إغلاق المنتقي (اختياراً أو إلغاءً) تعود البطاقة لسلوكها */
       onClose: () => {
@@ -589,7 +617,7 @@ function openCreate(store, anchor, { start, end, hasStart, base, refresh, undoBa
     close();
     try {
       const row = await store.taskCreate({
-        title, ...base.link, assignee: base.assignee || null, due_date: end,
+        title, ...base.link, ...who, due_date: end, ...sf.patch(),
         ...(hasStart && start < end ? { start_date: start } : {}),
         confidence: 'confirmed', source: 'manual', is_new: false,
         ...(P ? { priority: pr } : {})

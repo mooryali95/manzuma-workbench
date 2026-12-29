@@ -207,7 +207,7 @@ export function buildCockpit(full = {}, opts = {}) {
   const taskIn = tasksOn ? levelTest(full, L, { loose: false }) : null;
   if (tasksOn) for (const t of full.tasks || []) {
     const due = dueOf(t);
-    if (!isOpenTask(t) || !isMine(t, me) || !due || due > today || !taskIn(t)) continue;
+    if (!isOpenTask(t) || !isMine(t, me, full) || !due || due > today || !taskIn(t)) continue;
     const cid = taskCouncilId(full, t);
     if (!inCx(cid)) continue;
     const lateBy = due < today ? dayDiff(due, today) : 0;
