@@ -1,0 +1,322 @@
+/**
+ * cards-actions.js (خطة 2027، المرحلة 1): أفعال المكتب على البطاقات. خارج Store (واجهته ثابتة) وبلا DOM إلا الرسالة و«تراجع».
+ * كل تأكيد وإعادة ورد يمر بدالة خادمية واحدة cardCall تفحص الصلاحية وما رآه المكتب، وتعيد ما يلزم «تراجع».
+ * الرابط: الرمز لا يُحفظ ولا يُكتب في الصفحة؛ يعيش داخل نقرة النسخ وحدها.
+ */
+import { offerUndo } from './components/undo.js';
+import { toastError, toastInfo, toastSuccess } from './components/toast.js';
+import { canWriteCouncil } from './council-gate.js';
+import { writeIn } from './queue-actions.js';
+import { resolveHome } from './hierarchy-model.js';
+import { completionNote, syncCompletion } from './completion-sync.js';
+import { inOneOp } from './one-op.js';
+import { uid } from './models.js';
+import { count, dayText, sendBody } from './card-rules.js';
+import { linkMessage, linkUrl, reqCouncil, withoutCards } from './cards-model.js';
+import { createPerson } from './seats-actions.js';
+import { councilOrg } from './person-add.js';
+import { fixCouncilName, nameText as nm } from './terms.js';
+
+const S = (v) => (v == null ? '' : String(v));
+export const isCardOwner = (store) => (store.auth ? !!store.auth.isOwner : store.adapter?.localIsOwner?.() !== false);
+/* مرآة wb_card_can: عمل بلا مجلس للمالك وحده؛ والمقترِح لا يكتب هنا، ولا فعل يمر بالمقترحات */
+export function canWriteCard(store, item) {
+  if (isCardOwner(store)) return true;
+  const cid = resolveHome(item, store.full).councilId;
+  return cid != null && canWriteCouncil(store, cid);
+}
+const why = (e) => S(e?.message || e) || 'خطأ غير معروف';
+async function call(store, fn, args = {}) {
+  store.markLocalWrite();            /* بوابة «القيادة» ترفض هنا */
+  store.assertOnline('cards');
+  return store.adapter.cardCall(fn, args);
+}
+const fresh = (store) => store.reload().catch(() => {});   /* الفعل حُفظ؛ وفشل القراءة لا يعني فشله */
+/* ينفّذ ويعيد القراءة ويعرض «تراجع». يعيد جواب الخادم، أو null إن رُفض */
+async function act(store, fn, args, message, after, fail = 'لم يُحفظ') {
+  try {
+    const undo = await call(store, fn, args);
+    await fresh(store);
+    offerUndo(message, async () => { await call(store, 'undo', { p: undo }); await fresh(store); }, after);
+    after?.();
+    return undo;
+  } catch (e) { toastError(`${fail}: ${why(e)}`); await fresh(store); after?.(); return null; }
+}
+
+/* حالة الروابط بلا الرمز. تعذّرها لا يوقف الصفحة */
+export async function linksState(store) {
+  try { return await store.adapter.cardCall('links_state', {}) || []; } catch { return null; }
+}
+
+/* ─── البوابة والرد والإعادة ─── */
+export const confirmGate = (store, card, u, after) => act(store, 'review', { p_update: u.id, p_action: 'confirm' }, `أُكدت «${u.gate_name}» في ${card.name}`, after, 'لم تُؤكَّد البوابة');
+export const returnGate = (store, card, u, reason, after) => act(store, 'review', { p_update: u.id, p_action: 'return', p_text: reason }, `أُعيدت «${u.gate_name}». السبب يظهر لصاحب البطاقة`, after, 'لم تُعَد البوابة');
+export const replyTo = (store, u, text, after) => act(store, 'review', { p_update: u.id, p_action: 'reply', p_text: text }, 'أُرسل الرد. يظهر لصاحب البطاقة', after, 'لم يُحفظ الرد');
+export const returnEntry = (store, e, reason, after) => act(store, 'return', { p_entry: e.id, p_reason: reason, p_seen: e.name || e.text || e.on || '' }, 'أُعيد السطر. السبب يظهر لصاحب البطاقة', after, 'لم يُعَد السطر');
+
+/* ─── الأيام المقترحة: يوم واحد، أو تُعاد كلها ─── */
+const DAY_SAY = { fixed: '، وثُبّت في الخطة', outside: '. خارج شهر الخطة، فلم يتغيّر موعدها', no_gate: '', no_dates: '', done: '. البوابة مغلقة، فلم يتغيّر موعدها' };
+async function days(store, args, message, after) {
+  try {
+    const r = await call(store, 'dates', args);
+    await fresh(store);
+    if (!r?.ok) { toastError(r?.error || 'لم يُحفظ'); after?.(); return null; }
+    offerUndo(message(r), async () => { await call(store, 'undo', { p: r.undo }); await fresh(store); }, after);
+    after?.();
+    return r;
+  } catch (e) { toastError(`لم يُحفظ: ${why(e)}`); await fresh(store); after?.(); return null; }
+}
+export const chooseDay = (store, req, seen, entry, after) => days(store, { p_req: req.id, p_seen: seen, p_pick: entry.id, p_reason: null }, (r) => `اختير ${dayText(r.on)}${DAY_SAY[r.why] || ''}`, after);
+export const returnDays = (store, req, seen, reason, after) => days(store, { p_req: req.id, p_seen: seen, p_pick: null, p_reason: reason }, () => 'أُعيدت الأيام المقترحة. السبب يظهر لصاحب البطاقة', after);
+
+/* ─── الأعضاء ─── */
+export const CODE_TEXT = { no_council: 'اختر المجلس أولاً، ثم أكّد الأعضاء', gone: 'تغيّر هذا الاسم. راجعه ثم أكّد', same_name: 'في الموارد شخص بهذا الاسم. هل هو نفسه؟', choose_seat: 'بقيت مقاعد لها صفات. اختر المقعد', taken: 'هذا المقعد مشغول الآن. اختر غيره' };
+export const fullText = (n) => `${n === 6 ? 'المقاعد الستة' : `المقاعد كلها (${n})`} ممتلئة`;
+/* يعيد { code? , rows: { entry: {code, free, seats} } } لما بقي بلا تأكيد */
+export async function confirmMembers(store, req, rows, after) {
+  const cid = S(req.row.council_id);
+  try {
+    const r = await call(store, 'members', { p_req: req.id, p_rows: rows });
+    if (!r?.ok) { await fresh(store); toastError(CODE_TEXT[r?.code] || r?.error || 'لم يُؤكَّد أحد'); after?.(); return { code: r?.code || 'error', rows: {} }; }
+    await fresh(store);
+    const left = Object.fromEntries((r.rows || []).filter(x => !x.ok).map(x => [x.entry, x])), n = (r.rows || []).length - Object.keys(left).length;
+    if (n) {
+      const council = (store.full.councils || []).find(c => S(c.id) === cid), name = fixCouncilName(council?.name_ar) || 'المجلس';
+      const note = council ? await completionNote(store, council).catch(() => '') : '';
+      offerUndo(`${n === 1 ? 'أُكد عضو وظهر' : n === 2 ? 'أُكد عضوان وظهرا' : `أُكد ${count(n, '', '', 'أعضاء', 'عضواً')} وظهروا`} في «${name}»${note || ''}`, async () => {
+        await call(store, 'undo', { p: r.undo }); await fresh(store);
+        if (council) await syncCompletion(store, council).catch(() => {});
+      }, after);
+    } else toastError(CODE_TEXT[Object.values(left)[0]?.code] || (Object.values(left)[0]?.code === 'full' ? fullText(Object.values(left)[0].seats) : 'لم يُؤكَّد أحد'));
+    after?.(left);
+    return { rows: left };
+  } catch (e) { toastError(`لم يُؤكَّد أحد: ${why(e)}`); await fresh(store); after?.(); return { code: 'error', rows: {} }; }
+}
+
+/* ─── حدّث نيابة عنه ─── */
+/* last: آخر محاولة { key, body } تُحفظ عند المستدعي: المفتاح نفسه للنص نفسه وحده، فلا يتكرر التحديث */
+export async function officeSend(store, card, draft, last, after) {
+  const s = sendBody([{ id: card.id, draft }], last);
+  try {
+    const r = await call(store, 'office_send', { p_item: card.id, p_person: card.main ? S(card.main.id) : null, p_key: s.key, p_card: s.body.cards[0] });
+    await fresh(store);
+    const n = (r?.skipped || []).length;
+    toastSuccess(`حُفظ تحديث ${card.name}` + (n ? `. ${count(n, 'سطر واحد لم يتغير', 'سطران لم يتغيرا', 'أسطر لم تتغير', 'سطراً لم يتغير')} لأنه أُكد من قبل` : ''));
+    after?.();
+    return { ok: true, last: s };
+  } catch (e) { toastError(`لم يُحفظ. ما كتبته باقٍ هنا: ${why(e)}`); return { ok: false, last: s }; }
+}
+
+/* ─── من يحدّث، والمجلس: كتابة عادية عبر المتجر ─── */
+const enter = (store, item) => { if (!canWriteCard(store, item)) throw new Error('صلاحيتك على هذه البطاقة للقراءة فقط'); store.assertOnline('cards'); writeIn(store, resolveHome(item, store.full).councilId); };
+const peopleRows = (full, cardId) => (full.card_people || []).filter(r => !r.deleted_at && S(r.item_id) === S(cardId));
+/* البطاقة كما يجب أن تكون: want = Map(الشخص ← دوره). القاعدة تسمح بأساس حي واحد، فالرفع والتنزيل قبل الترقية والإضافة */
+async function shape(s, store, card, want, label, back) {
+  const rows = peopleRows(s.full, card.id), role = (r) => want.get(S(r.individual_id)), name = 'card_people';
+  const put = async (r, patch, was) => { await s.actUpdate(name, r.id, patch, label); back.push(() => store.actUpdate(name, r.id, was)); };
+  for (const r of rows.filter(x => !role(x))) await put(r, { deleted_at: new Date().toISOString() }, { deleted_at: null });
+  for (const to of ['contributor', 'main']) for (const r of rows.filter(x => role(x) === to && x.role !== to)) await put(r, { role: to }, { role: r.role });
+  for (const [id, to] of want) if (!rows.some(r => S(r.individual_id) === id)) {
+    const row = await s.actCreate(name, { id: uid('cp'), item_id: card.id, individual_id: id, role: to }, label);
+    back.push(() => store.actUpdate(name, row.id, { deleted_at: new Date().toISOString() }));
+  }
+}
+/* «تراجع» متعدد الخطوات: الخطوة تخرج من القائمة بعد نجاحها وحدها، فضغطة ثانية تكمل من حيث وقف ولا تقول «تم» وشيء لم يعد */
+async function rewind(back) { while (back.length) { await back.at(-1)(); back.pop(); } }
+const peopleSig = (full, jobs) => JSON.stringify(jobs.map(j => [S(j.card.id), peopleRows(full, j.card.id).map(r => `${r.individual_id}:${r.role}`).sort()]));
+/* يكتب الوظائف كلها ويضيف عكسها إلى back. إن فشل أعاد ما كتبه هو، وقال ما بقي إن لم يعد كله */
+async function writePeople(s, store, jobs, label, back) {
+  const mine = [];
+  try { for (const j of jobs) { enter(s, j.card.item); await shape(s, store, j.card, j.want, label, mine); } } catch (e) {
+    try { await rewind(mine); } catch { throw Object.assign(new Error(`حُفظ جزء من التغيير وبقي جزء. راجع من يحدّث البطاقة: ${why(e)}`), { part: true }); }
+    throw e;
+  }
+  back.push(...mine);
+  return mine.length;
+}
+/* أول ضغطة تقارن ما في البطاقة بما تركه الفعل، فلا يُمحى تغيير زميل. وبعد أن تبدأ الإعادة لا مقارنة */
+function peopleUndo(store, jobs, back) {
+  const left = peopleSig(store.full, jobs); let begun = false;
+  return async () => {
+    for (const j of jobs) enter(store, j.card.item);
+    if (!begun) { await fresh(store); if (peopleSig(store.full, jobs) !== left) throw new Error('تغيّر من يحدّث البطاقة بعد فعلك، فلا تراجع من هنا'); }
+    begun = true;
+    try { await rewind(back); } catch (e) { await fresh(store); throw e; }
+  };
+}
+/* من رابطه يعمل ولم تبق له بطاقة. غير المالك لا يرى رابط من رُفع من بطاقاته، فيُعتمد ما قُرئ قبل الفعل */
+function linkWatch(store, jobs) {
+  const touched = [...new Set(jobs.flatMap(j => [...j.want.keys(), ...peopleRows(store.full, j.card.id).map(r => S(r.individual_id))]))];
+  let before = null;
+  return { start: async () => { before = await linksState(store); },
+    empty: async () => {
+      const now = isCardOwner(store) ? await linksState(store) || before || [] : before || [], live = new Set(now.filter(l => l.state === 'live').map(l => S(l.person_id)));
+      return withoutCards(store.full, touched).filter(p => live.has(S(p.id)));
+    } };
+}
+const askEmpty = async (watch, onEmpty) => { if (!onEmpty) return; const who = await watch.empty(); if (who.length) onEmpty(who); };
+/* jobs: [{ card: { id, item }, want }]. onEmpty(أشخاص): رابطهم يعمل ولم تبق لهم بطاقة، بعد الفعل أو بعد «تراجع» */
+export const setPeople = (store, jobs, label, { after, onEmpty } = {}) => inOneOp(store, async (s) => {
+  const back = [], watch = linkWatch(store, jobs);
+  try { for (const j of jobs) enter(s, j.card.item); if (onEmpty) await watch.start(); await writePeople(s, store, jobs, label, back); }
+  catch (e) { await fresh(store); toastError(e.part ? why(e) : `لم يُحفظ: ${why(e)}`); after?.(); return false; }
+  if (back.length) { const undo = peopleUndo(store, jobs, back); offerUndo(label, async () => { await undo(); await fresh(store); await askEmpty(watch, onEmpty); }, after); }
+  after?.();
+  if (back.length) await askEmpty(watch, onEmpty);
+  return true;
+});
+/* ما في نافذة «من يحدّثها» فرقاً عمّا فُتحت عليه، فوق ما في البطاقة الآن: ما أضافه زميل وهي مفتوحة لا يُرفع.
+   was و now: { main, helpers }. يعيد want، أو null إن غيّر الزميل ما تغيّره أنت */
+export function peopleDiff(full, cardId, was, now) {
+  const want = wantOf(full, cardId, null), main = [...want].find(([, r]) => r === 'main')?.[0] || '';
+  for (const id of was.helpers) if (!now.helpers.includes(id)) { if (want.get(id) === 'main') return null; want.delete(id); }
+  for (const id of now.helpers) if (!was.helpers.includes(id) && !want.has(id)) want.set(id, 'contributor');
+  if (now.main !== was.main) {
+    if (main !== was.main) return null;
+    if (now.helpers.includes(main)) want.set(main, 'contributor'); else want.delete(main);
+    if (now.main) want.set(now.main, 'main');
+  }
+  return want;
+}
+export const PEOPLE_MOVED = 'تغيّر من يحدّث البطاقة وأنت هنا. أغلق النافذة وراجعها';
+export function chooseMain(store, card, personId, after) {
+  const person = (store.full.individuals || []).find(p => S(p.id) === S(personId) && !p.deleted_at);
+  if (!person) { toastError('اختر شخصاً من الموارد'); return false; }
+  const helpers = (card.contributors || []).map(p => S(p.id)), want = peopleDiff(store.full, card.id, { main: S(card.main?.id), helpers }, { main: S(personId), helpers });
+  if (!want) { toastError(PEOPLE_MOVED); return false; }   /* اختار زميل غيره وهذه النافذة مفتوحة */
+  return setPeople(store, [{ card, want }], `من يحدّث ${card.name}: ${nm(person.name_ar)}`, { after });
+}
+/* من على البطاقة الآن ومعهم هذا الشخص بدوره. الأساس الجديد يحل محل القديم، ومن ليس في الموارد يُرفع */
+export function wantOf(full, cardId, personId, role) {
+  const want = new Map(peopleRows(full, cardId).filter(r => (full.individuals || []).some(p => S(p.id) === S(r.individual_id) && !p.deleted_at)).map(r => [S(r.individual_id), r.role]));
+  if (role === 'main') for (const [id, r] of want) if (r === 'main') want.delete(id);
+  return personId == null ? want : want.set(S(personId), role);
+}
+/* ─── «رابط لشخص»: الشخص، ثم بطاقاته، ثم الرابط والرسالة. للمالك وحده ───
+   flow: كل ما كُتب في محاولات النافذة { undos (البطاقات), made: { id, name, org }, link: { id, person }, renewed }. كل خطوة تحمل صاحبها، فلا يعتمد «تراجع» على من هو مختار الآن.
+   والفشل يعود إلى النافذة نصاً: لا رسالة ولا «تراجع» فوق نافذة مفتوحة */
+export const newFlow = () => ({ undos: [], told: [], made: null, link: null, renewed: false });
+export const flowOpen = (f) => !!(f.undos.length || f.made || f.link);
+const alive = (store, id) => (store.full.individuals || []).some(p => S(p.id) === S(id) && !p.deleted_at);
+/* ما بقي محفوظاً منها، بجملة واحدة */
+export const flowKept = (f) => [f.made && `أُضيف ${f.made.name} إلى الموارد`, f.undos.length && 'حُفظت بطاقاته', f.link && 'أُنشئ الرابط'].filter(Boolean).join('، و');
+/* يعيد كل ما كُتب: البطاقات، ثم الرابط الذي أنشأه، ثم من أضافه إن لم يُستعمل. ما نجح يخرج منها، فالضغطة الثانية تكمل. يعيد ملاحظة إن بقي الشخص.
+   ومن أضافه الفعل فكل رابط يعمل له من الفعل نفسه، ولو ضاع رد إنشائه. onEmpty: لمن يطلب «تراجع» الآن، لا لمن كتب */
+export async function undoFlow(store, flow, onEmpty) {
+  const undo = (person, link, made) => call(store, 'undo', { p: { kind: 'person_link', person, link, made: !!made, org: made?.org ?? null } });
+  const made = flow.made;
+  try {
+    await rewind(flow.undos);
+    if (flow.link) { await undo(flow.link.person, flow.link.id, null); flow.link = null; }
+    else if (made && alive(store, made.id)) await call(store, 'link', { p_action: 'stop', p_person: made.id, p_until: null });
+    if (made) { await undo(made.id, null, made); flow.made = null; }
+  } catch (e) {
+    await fresh(store);   /* قد يضيع الرد بعد أن تم الفعل: ما زال من القاعدة خرج من هنا، فلا تبني عليه المحاولة التالية */
+    if (made && !alive(store, made.id)) flow.made = null;
+    if (flowOpen(flow)) throw e;
+  }
+  await fresh(store);
+  const told = flow.told; flow.told = [];
+  for (const w of told) await askEmpty(w, onEmpty);
+  return made && alive(store, made.id) ? `بقي ${made.name} في الموارد لأنه مستعمل في مكان آخر` : '';
+}
+const flowToast = (store, flow, say, undone, onEmpty, opts) => offerUndo(say, async () => { const note = await undoFlow(store, flow, onEmpty); if (note) toastInfo(note); }, undone, opts);
+/* أُغلقت النافذة وبقي شيء محفوظ بلا رابط: رسالة واحدة تبقى، و«تراجع» فيها */
+export const keptToast = (store, flow, undone, onEmpty) => flowToast(store, flow, `${flowKept(flow)}، ولم يُنشأ الرابط`, undone, onEmpty, { stay: true });
+/* spec: { person | name, picks: [{ card, role }], until (null: يبقى رابطه العامل), renew, today, flow }
+   يعيد { ok, person, copied } أو { ok: false, person, error }: ما كُتب قبل الفشل في flow، وperson فيها فلا يُضاف مرتين */
+export async function sendLink(store, spec, { after, undone = after, onEmpty } = {}) {
+  const flow = spec.flow || newFlow();
+  let person = spec.person || null;
+  const job = (async () => {
+    if (!isCardOwner(store)) throw new Error('الروابط للمالك وحده');
+    store.markLocalWrite(); store.assertOnline('cards');
+    if (person && !alive(store, person.id)) throw new Error(`${nm(person.name_ar)} لم يعد في الموارد. اختر الشخص من جديد`);
+    if (!spec.picks.length && !(person && withoutCards(store.full, [S(person.id)]).length === 0)) throw new Error('اختر بطاقة واحدة على الأقل');
+    if (!person) {
+      const org = spec.picks.map(p => councilOrg(store.full, resolveHome(p.card.item, store.full).councilId)).find(o => o != null) ?? null;
+      person = await createPerson(store, { name_ar: spec.name, orgId: org });
+      if (!person) throw new Error('لم يُضف الشخص');
+      flow.made = { id: S(person.id), name: nm(person.name_ar), org };
+    }
+    const name = nm(person.name_ar);
+    if (spec.picks.length) {
+      const jobs = spec.picks.map(p => ({ card: p.card, want: wantOf(store.full, p.card.id, S(person.id), p.role) })), back = [], watch = linkWatch(store, jobs);
+      await watch.start();
+      if (await inOneOp(store, (s) => writePeople(s, store, jobs, `بطاقات ${name}`, back))) { flow.undos.push(peopleUndo(store, jobs, back)); flow.told.push(watch); await askEmpty(watch, onEmpty); }
+    }
+    const r = spec.until ? await call(store, 'link', { p_action: 'new', p_person: S(person.id), p_until: spec.until }) : await call(store, 'link', { p_action: 'copy', p_person: S(person.id), p_until: null });
+    if (r?.state !== 'live') throw new Error('لا رابط يعمل. أنشئ رابطاً جديداً');
+    if (spec.until || flow.made?.id === S(person.id)) { flow.link = { id: r.id, person: S(person.id) }; flow.renewed = !!spec.renew && !flow.made; }
+    return linkMessage(name, spec.today, linkUrl(location.origin, r.token));
+  })();
+  const copied = copy(() => job).then(() => true, () => false);   /* يبدأ داخل النقرة: الحافظة تطلب ذلك */
+  try { await job; } catch (e) { await copied; await fresh(store); return { ok: false, person, error: why(e) }; }
+  const ok = await copied, name = nm(person.name_ar);
+  /* ما سيفعله «تراجع» يُقال قبل ضغطه */
+  const more = [flow.link && (flow.renewed ? 'يوقف الرابط الجديد، والقديم لا يعود' : 'يوقف هذا الرابط'), flow.made && `يزيل ${flow.made.name} من الموارد`].filter(Boolean).join('، و');
+  const say = `${ok ? 'الرابط جاهز، ونُسخت الرسالة' : 'الرابط جاهز'}${spec.picks.length ? ` · ${name}: ${count(spec.picks.length, 'بطاقة واحدة', 'بطاقتان', 'بطاقات', 'بطاقة')}` : ''}`;
+  if (flowOpen(flow)) flowToast(store, flow, more ? `${say}. «تراجع» ${more}.` : say, undone, onEmpty, { ms: 15000 });
+  else if (ok) toastSuccess(say);
+  after?.();
+  return { ok: true, person, copied: ok };
+}
+export async function chooseCouncil(store, card, req, councilId, after) {
+  const was = req.row.council_id ?? null, c = (store.full.councils || []).find(x => S(x.id) === S(councilId)), label = `مجلس «${req.title}»: ${fixCouncilName(c?.name_ar) || ''}`;
+  try {
+    if (!c) throw new Error('اختر المجلس');
+    enter(store, card.item);
+    if (reqCouncil(store.full, req.row, isCardOwner(store)).hidden) throw new Error('المجلس الحالي لهذه القائمة خارج صلاحيتك، فلا تغيّره');
+    await store.actUpdate('card_reqs', req.id, { council_id: S(councilId) }, label);
+    offerUndo(label, async () => { enter(store, card.item); await store.actUpdate('card_reqs', req.id, { council_id: was }); }, after);
+    after?.();
+    return true;
+  } catch (e) { toastError(`لم يُحفظ: ${why(e)}`); after?.(); return false; }
+}
+
+/* ─── الرابط: للمالك وحده ─── */
+/* المتصفح يطلب أن تبدأ الكتابة إلى الحافظة داخل النقرة نفسها: نعطيه وعداً بالنص حيث يدعمه */
+const NO_CLIP = 'المتصفح منع النسخ. اسمح به من إعداداته، أو افتح المنصة في Safari أو Chrome';
+async function copy(textOf) {
+  const cb = globalThis.navigator?.clipboard;
+  if (!cb) throw new Error(NO_CLIP);
+  const put = async (t) => { try { await cb.writeText(t); } catch (e) { console.warn('clipboard:', e?.message || e); throw new Error(NO_CLIP); } };   /* خطأ المتصفح ليس خطأ صلاحية ولا خادم */
+  if (typeof ClipboardItem !== 'undefined' && cb.write) {
+    const text = textOf();
+    const blob = text.then(t => new Blob([t], { type: 'text/plain' }));
+    text.catch(() => {}); blob.catch(() => {});   /* المتصفح قد يترك الوعد بلا قراءة */
+    let ok = false;
+    try { await cb.write([new ClipboardItem({ 'text/plain': blob })]); ok = true; } catch { /* المتصفح لا يقبل الوعد: ننسخ بعد وصول النص */ }
+    if (!ok) await put(await text);
+    return;
+  }
+  await put(await textOf());
+}
+export async function copyLink(store, person, today, { message = true } = {}) {
+  try {
+    await copy(async () => {
+      const r = await call(store, 'link', { p_action: 'copy', p_person: S(person.id), p_until: null });
+      if (r?.state !== 'live') throw new Error('لا رابط يعمل. أنشئ رابطاً جديداً');
+      const url = linkUrl(location.origin, r.token);
+      return message ? linkMessage(nm(person.name_ar), today, url) : url;
+    });
+    toastSuccess(message ? 'نُسخت الرسالة' : 'نُسخ الرابط');
+    return true;
+  } catch (e) { toastError(`لم يُنسخ: ${why(e)}`); return false; }
+}
+export async function newLink(store, person, until, after) {
+  try {
+    await call(store, 'link', { p_action: 'new', p_person: S(person.id), p_until: until });   /* الرمز في الجواب لا يُقرأ هنا */
+    toastSuccess('الرابط الجديد جاهز. انسخ الرسالة');
+    after?.(); return true;
+  } catch (e) { toastError(`لم يُنشأ الرابط: ${why(e)}`); return false; }
+}
+/* people: شخص أو أكثر. ما لم يقف يُقال باسمه */
+export async function stopLink(store, people, after) {
+  const all = [people].flat(), left = []; let bad = null;
+  for (const p of all) try { await call(store, 'link', { p_action: 'stop', p_person: S(p.id), p_until: null }); } catch (e) { left.push(p); bad ??= e; }
+  if (left.length) toastError(`لم يقف رابط ${left.map(p => nm(p.name_ar)).join('، ')}: ${why(bad)}`);
+  else toastSuccess(all.length === 1 ? 'وقف الرابط' : 'وقفت الروابط');
+  after?.();
+  return !left.length;
+}

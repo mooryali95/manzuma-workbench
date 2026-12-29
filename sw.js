@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.175.0';
+const VERSION = '6.176.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -27,6 +27,7 @@ const ASSETS = [
   '/css/admin.css',
   '/css/base.css',
   '/css/board.css',
+  '/css/card.css',
   '/css/cockpit.css',
   '/css/components.css',
   '/css/council-board.css',
@@ -45,6 +46,7 @@ const ASSETS = [
   '/css/matrix.css',
   '/css/netmap.css',
   '/css/phone.css',
+  '/css/plan-cards.css',
   '/css/portfolio-home.css',
   '/css/relations.css',
   '/css/reqs.css',
@@ -78,6 +80,11 @@ const ASSETS = [
   '/js/brief-schedule.js',
   '/js/brief-source.js',
   '/js/caps-model.js',
+  '/js/card-rules.js',
+  '/js/card.js',
+  '/js/cards-actions.js',
+  '/js/cards-local.js',
+  '/js/cards-model.js',
   '/js/close-model.js',
   '/js/cockpit-model.js',
   '/js/completion-sync.js',
@@ -91,6 +98,7 @@ const ASSETS = [
   '/js/components/brief-mailer.js',
   '/js/components/brief.js',
   '/js/components/bulk-bar.js',
+  '/js/components/card-links.js',
   '/js/components/change-orders.js',
   '/js/components/clickup-link.js',
   '/js/components/close-work.js',
@@ -150,6 +158,7 @@ const ASSETS = [
   '/js/components/overview-studio.js',
   '/js/components/passkeys.js',
   '/js/components/perm-center.js',
+  '/js/components/person-cards.js',
   '/js/components/person-names.js',
   '/js/components/plan-bell.js',
   '/js/components/plan-editor.js',
@@ -383,6 +392,7 @@ const ASSETS = [
   '/js/views/org.js',
   '/js/views/overview-2027.js',
   '/js/views/person.js',
+  '/js/views/plan-cards.js',
   '/js/views/plan-deck.js',
   '/js/views/plan-page.js',
   '/js/views/portfolio.js',

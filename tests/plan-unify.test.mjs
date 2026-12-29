@@ -5,7 +5,8 @@ import { planView, yearSection, targetsOpen, legacyPlanParams, planHref, planSwi
 import { redirectHash } from '../js/route-redirects.js';
 
 test('العرض: pv صريح، ثم القديم، ثم معاملات الجانت أو اللوحة، والافتراضي السنة', () => {
-  assert.deepEqual(PLAN_VIEWS, ['year', 'board', 'gantt']);
+  assert.deepEqual(PLAN_VIEWS, ['year', 'board', 'gantt', 'cards']);
+  assert.equal(planView({ pv: 'cards' }), 'cards');
   assert.equal(planView({}), 'year');
   assert.equal(planView({ pv: 'board' }), 'board');
   assert.equal(planView({ pv: 'gantt', bl: 'x' }), 'gantt', 'الصريح يغلب');
@@ -45,7 +46,7 @@ test('روابط المبدّل والشرائح تحمل النطاق والس�
   const p = { pv: 'board', year: '2028', f_o: '', f_c: 'c1', bl: 'growth', zoom: 'quarter' };
   assert.deepEqual(scopeOf(p), { year: '2028', f_o: '', f_c: 'c1' });
   assert.deepEqual(planSwitchHrefs(p), {
-    year: '#roadmap?pv=year&year=2028&f_o=&f_c=c1', board: '#roadmap?pv=board&year=2028&f_o=&f_c=c1', gantt: '#roadmap?pv=gantt&year=2028&f_o=&f_c=c1' });
+    year: '#roadmap?pv=year&year=2028&f_o=&f_c=c1', board: '#roadmap?pv=board&year=2028&f_o=&f_c=c1', gantt: '#roadmap?pv=gantt&year=2028&f_o=&f_c=c1', cards: '#roadmap?pv=cards&year=2028&f_o=&f_c=c1' });
   assert.equal(planHref({ tx: '1', year: '2027' }, 'board'), '#roadmap?pv=board&year=2027&tx=1', 'المستهدفات المفتوحة ترافق التبديل');
   const ys = yearSectionHrefs({ year: '2027', f_c: 'c1' });
   assert.equal(ys[''], '#roadmap?pv=year&year=2027&f_c=c1');

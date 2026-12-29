@@ -122,9 +122,9 @@ async function run(vp) {
   check(await page.locator('#ops-banner').count() === 0, 'المقاعد: لا شريط «صفحة تشغيل»');
   check(await page.locator('#app-root [data-lead-page]').count() === 1 && await page.locator('[data-add-council], [data-cc-request]').count() === 0, 'المقاعد في القيادة للقراءة');
   await gotoHash(page, '#roadmap?view=board');
-  /* Q3: «الخطة» صفحة واحدة: لا شريط فرعي، والمبدّل (السنة · اللوحة · الجانت) والملف التنفيذي داخلها */
+  /* Q3: «الخطة» صفحة واحدة: لا شريط فرعي، والمبدّل (السنة · اللوحة · الجانت · البطاقات) والملف التنفيذي داخلها */
   check(await subTabs(page) === '', 'الخطة: صفحة واحدة بلا شريط فرعي', await subTabs(page));
-  check(await page.locator('.pu-switch [data-pv]').count() === 3 && await page.locator('[data-pu-exec]').count() === 1, 'الخطة: المبدّل الثلاثي وزر الملف التنفيذي');
+  check(await page.locator('.pu-switch [data-pv]').count() === 4 && await page.locator('[data-pu-exec]').count() === 1, 'الخطة: المبدّل بأربعة عروض وزر الملف التنفيذي');
   await gotoHash(page, '#home');
   check(await subTabs(page) === '', 'الملخص صفحة واحدة بلا شريط فرعي', await subTabs(page));
   const narrow = vp.width <= 420;

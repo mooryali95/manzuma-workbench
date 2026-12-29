@@ -203,6 +203,10 @@ export class SupabaseAdapter extends DataAdapter {
       [t.table, await fetchAll(() => c.from(t.db).select('*').order('id'), P(t.table))]));
     const governanceP = Promise.all(NEW_TABLES.filter(t => t.feature === 'governance').map(async t =>
       [t.table, await fetchAll(() => c.from(t.db).select('*').is('deleted_at', null), P(t.table))]));
+    const cardsP = Promise.all(NEW_TABLES.filter(t => t.feature === 'cards').map(async t => {   /* v6_118: البطاقات */
+      const q = () => c.from(t.db).select('*');
+      return [t.table, await fetchAll(() => (['card_people', 'card_reqs'].includes(t.table) ? q().is('deleted_at', null) : q()), P(t.table))];
+    }));
     const seatsP = fetchAll(() => c.from('wb_council_seats').select('*').is('deleted_at', null), P('council_seats'));   /* U3 (v6_100) */
     const reqsP = fetchAll(() => c.from('wb_council_reqs').select('*').is('deleted_at', null), P('council_reqs'));   /* U4 (v6_102) */
     const reqTplP = fetchAll(() => c.from('wb_req_templates').select('*').is('deleted_at', null), P('req_templates'));
@@ -276,6 +280,10 @@ export class SupabaseAdapter extends DataAdapter {
     const governance = await governanceP;
     features.governance = governance.every(([, r]) => !r.error && !r.truncated);
     const seatsR = await seatsP;
+    const cards = await cardsP, cardsBad = cards.filter(([, r]) => r.error);
+    features.cards = !cardsBad.length;
+    /* الجدول الغائب يعني أن الترحيل لم يُطبَّق؛ وفشل القراءة شيء آخر يُقال باسمه */
+    features.cardsUnread = cardsBad.some(([, r]) => !['42P01', 'PGRST205'].includes(String(r.error.code)));
     const affLogR = await affLogP;
     features.resources = !affLogR.error;   /* U2: بلا الترحيل يظهر تنبيه التفعيل */
     const reqsR = await reqsP, reqTplR = await reqTplP;
@@ -328,7 +336,7 @@ export class SupabaseAdapter extends DataAdapter {
     }
     const finLinks = mergeLinkStatus(linksR.data || [], statusR?.error ? [] : (statusR?.data || []));
     /* R14: جدول بلغ سقف الجلب الكلي → تحذير ظاهر (app.js) بدل مجاميع ناقصة بصمت */
-    features.truncated = Object.entries({ ...Object.fromEntries(annual), ...Object.fromEntries(governance), council_seats: seatsR, item_links: itemLinksR, decisions, tasks, items, concepts, risks: risksR, finance: finR, fin_links: linksR,
+    features.truncated = Object.entries({ ...Object.fromEntries(annual), ...Object.fromEntries(governance), ...Object.fromEntries(cards), council_seats: seatsR, item_links: itemLinksR, decisions, tasks, items, concepts, risks: risksR, finance: finR, fin_links: linksR,
       individuals, entities, formation_members: formMembers, formation_entities: formEntities, project_phases: phases })
       .filter(([, r]) => r?.truncated).map(([k]) => k);
     features.loadedRows = Object.values(progress).reduce((a, b) => a + b, 0);
@@ -353,6 +361,7 @@ export class SupabaseAdapter extends DataAdapter {
       item_links:         itemLinksR.error ? [] : (itemLinksR.data || []),
       ...Object.fromEntries(annual.map(([table, r]) => [table, features.annual ? r.data || [] : []])),
       ...Object.fromEntries(governance.map(([table, r]) => [table, features.governance ? r.data || [] : []])),
+      ...Object.fromEntries(cards.map(([table, r]) => [table, features.cards ? r.data || [] : []])),
       council_seats:      seatsR.error ? [] : (seatsR.data || []),
       council_reqs:       reqsR.error ? [] : (reqsR.data || []),
       req_templates:      reqTplR.error ? [] : (reqTplR.data || []),
@@ -1121,6 +1130,12 @@ export class SupabaseAdapter extends DataAdapter {
     return true;
   }
   /* «تراجع» عن مقعد: القاعدة تعيد الانتماء الذي حفظته قبله (seat-affiliation.js) */
+  /* v6_118: أفعال البطاقات كلها دوال خادمية (cards-actions.js) */
+  async cardCall(fn, args = {}) {
+    const { data, error } = await this.client.rpc('wb_card_' + fn, args);
+    if (error) throw error;
+    return data;
+  }
   async seatUndo(councilId, personId) {
     const { data, error } = await this.client.rpc('wb_seat_undo', { p_council: councilId, p_person: personId });
     if (error) throw error;
@@ -1328,7 +1343,17 @@ export class SupabaseAdapter extends DataAdapter {
       const taken = new Set((now || []).flatMap(r => [String(r.individual_id), String(r.user_id)]));
       const rows = (snap.person_accounts || []).filter(r => !taken.has(String(r.individual_id)) && !taken.has(String(r.user_id))).map(({ individual_id, user_id }) => ({ individual_id, user_id }));
       await up('wb_person_accounts', rows, 'individual_id', true).catch(e => { counts.wb_person_accounts = 0; console.warn('person accounts skipped:', e.message); });
+    } else if (has(t) && (t === 'card_people' || t === 'card_reqs')) {   /* سطراً سطراً: بطاقة لها مسؤول آخر الآن، أو مطلوب مقفل، يُترك ويُذكر في التقرير */
+      let n = 0;
+      for (const r of snap[t] || []) {
+        const { error } = await c.from(NEW_TBL[t]).upsert([r], { onConflict: 'id' });
+        if (!error) n++;
+        else if (error.code === '23505' || error.code === 'P0001') (counts.skipped ||= []).push({ table: t, id: r.id, item_id: r.item_id, why: error.code === '23505' ? 'للبطاقة مسؤول آخر الآن' : error.message });
+        else throw new Error(NEW_TBL[t] + ': ' + error.message);
+      }
+      counts[NEW_TBL[t]] = n;
     } else if (has(t)) await up(NEW_TBL[t], restorable(t, snap[t]), 'id', INSERT_ONLY.has(t));   /* السجل: on conflict do nothing */
+    if (f.cards && snap.card_updates?.length) await this.cardCall('heal');   /* علامة «أُبلغ بإغلاقها» من بلاغها وحده */
     return counts;
   }
 

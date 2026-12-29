@@ -4,6 +4,7 @@
  * مفصول عن workbench.js وفق مبدأ المسؤولية الواحدة (v5.7).
  */
 
+import { cardTies } from '../resources-actions.js';
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { wireDraggable } from '../components/drag-drop.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
@@ -233,11 +234,13 @@ function renderPoolInd(ind, store, viewRoot, router) {
     e.stopPropagation();
     editIndividual(ind, store, viewRoot, router);
   });
-  const onDel = ((e) => {
+  const onDel = (async (e) => {
     e.stopPropagation();
+    let held;   /* v6_118 */
+    try { held = await cardTies(store, ind.id); } catch (err) { toastError(`لم يُحذف: ${err.message}`); return; }
     confirmDialog({
       title: 'حذف فرد',
-      message: `حذف «${ind.name_ar}»؟ يغيب عن كل التشكيلات المرتبط بها.\n${store.trashNote}`,
+      message: `حذف «${ind.name_ar}»؟ يغيب عن كل التشكيلات المرتبط بها.${held.length ? `\nانتبه: ${held.join('، ')}. بطاقاته تصبح بلا مسؤول.` : ''}\n${store.trashNote}`,
       danger: true,
       confirmLabel: 'حذف',
       onConfirm: async () => {

@@ -185,6 +185,7 @@ export const SENSITIVE_REASON = {
   propose:  'المقترحات تحتاج اتصالاً',
   settings: 'الإعدادات العامة تحتاج اتصالاً',
   ruya:     'قرار أمر التغيير يحتاج اتصالاً (يُرسَل إلى «رؤية»)',
+  cards:    'التأكيد يحتاج اتصالاً',   /* v6_118 */
   fresh:    'البداية الجديدة تحتاج اتصالاً',   /* H0 */
   setup:    'ترتيب البيانات (الكيانات والأنواع وشكل الأعمال) يحتاج اتصالاً',   /* S4 */
   baseline: 'اقتراح خط الأساس واعتماده ورفضه تحتاج اتصالاً',   /* v6.90 (م6) */
@@ -199,9 +200,11 @@ export const isSensitive = (kind) => Object.prototype.hasOwnProperty.call(SENSIT
 export function offlineError(kind = 'other') {
   return Object.assign(new Error(SENSITIVE_REASON[kind] || SENSITIVE_REASON.other), { code: 'OFFLINE_SENSITIVE', kind });
 }
+/* جداول تُكتب مباشرة ولا تدخل الطابور: من يحدّث البطاقة ومجلس قائمتها. الإعادة لاحقاً قد تسقط صامتة على فهرس «أساس واحد» */
+export const DIRECT_TABLES = { card_people: 'cards', card_reqs: 'cards' };
 /* دوال المحوّل التي لا تُطابَر (تُرفض دون اتصال) ونوع سببها */
 export const SENSITIVE_METHODS = {
-  startTerm: 'other',
+  startTerm: 'other', cardCall: 'cards',
   purge: 'purge', mergeCouncils: 'merge', importSnapshot: 'other',
   setUserRole: 'access', setUserViews: 'access', setUserCouncilRoles: 'access', setUserCouncils: 'access',
   setItemMember: 'access',   /* v6.74: منح مدير المشروع */

@@ -16,6 +16,7 @@ export const ALLOWLIST = {
   'function:public.wb_decision_council(text)': 'v6_107 تستخدم القرارات قارئ الموطن نفسه مع رفض المجلس المجهول',
   'function:public.wb_snap_on_phase_gate()': 'v6_92 (S0) يصلح قراءة NEW.name إلى name_ar، وv6_95 (S6) يفرّق «بوابة معلم» عن «بوابة مرحلة»',
   'function:public.wb_snap_capture(text,text,text,text)': 'v6_89 (م5) غلاف للنواة wb_snap_capture_core كي يلتقط الطابور والمجدول والمشغّلات بلا مستخدم',
+  'function:public.wb_snap_capture_core(text,text,text,text,text,jsonb,uuid,timestamp with time zone)': 'v6_118 البوابة التي أُبلغ بإغلاقها في موعدها لا تُعدّ متأخرة في تجميع اللقطة، كما في latePhase',
   'function:public.wb_can_see_council(text)': 'v6_62c أغلق الوصول افتراضياً، v6_71 أضاف الكيانات، v6_83 جعلها غلافاً لمركز الصلاحيات',
   'function:public.wb_council_role(text)': 'v6_62c الوصول المغلق ثم v6_71 وراثة دور الكيان',
   'function:public.wb_apply_grants(uuid,jsonb)': 'v6_62c الوصول المغلق ثم v6_71 منح الكيانات',

@@ -6,7 +6,7 @@
  */
 
 import { confirm as confirmDialog } from './modal.js';
-import { toastError, toastSuccess } from './toast.js';
+import { toastError, toastSuccess, toastWarn } from './toast.js';
 import { riyadhToday } from '../dates.js';
 import { count } from '../ar.js';
 import { downloadFile, jsonBlob } from '../download.js';
@@ -57,9 +57,10 @@ export function importBackup(store, router) {
         confirmLabel: 'استيراد ودمج',
         onConfirm: async () => {
           try {
-            await store.importSnapshot(parsed);
+            const counts = await store.importSnapshot(parsed), left = counts?.skipped || [];   /* v6_118: مسؤول بطاقة أو مطلوب لم يُستعد */
             await store.logAudit({ action: 'import_json', entity_type: 'system', summary_ar: 'استيراد نسخة احتياطية ودمجها' });
-            toastSuccess('تم الاستيراد والدمج');
+            if (left.length) toastWarn(`تم الاستيراد، وبقي ${left.length} من سجلات البطاقات كما هو: ${[...new Set(left.map(x => x.why))].join('، ')}`);
+            else toastSuccess('تم الاستيراد والدمج');
             router?.refresh?.();
           } catch (e) { toastError('فشل الاستيراد: ' + e.message); }
         }

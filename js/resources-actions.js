@@ -163,6 +163,17 @@ async function restoreRow(store, table, rec) {
    والمهمة المنجزة، والتي كتبها غيري، لا تمنعان وتبقيان على الاسم القديم (الثانية لا يغيّر مسؤولها إلا كاتبها).
    بيانات التواصل يراها المالك وصاحبها، فغيرهما يُقال له إنها لا تنتقل (contactsUnknown) */
 /* named (v6_116): معرّفات مهام وضعها ربط الاسم عليه؛ تنتقل مع أسمائه فلا تمنع */
+/* v6_118: من يحدّث بطاقات أو له رابط يعمل: ينقلها المالك أولاً، فلا تُنقل صامتة. والعضو المؤكد لا يمنع: البطاقة تتبع مقعده
+   الخادم يجيب (wb_card_ties): بطاقته ورابطه قد يكونان خارج ما أراه. وإن تعذّر السؤال يُرمى TIES_UNKNOWN، فلا يُدمج ولا يُحذف */
+export const TIES_UNKNOWN = 'تعذّر التحقق من بطاقاته ورابطه. أعد المحاولة';
+export async function cardTies(store, id) {
+  const f = store.full?.features || {};
+  if (!f.cards && !f.cardsUnread) return [];   /* الترحيل لم يُطبَّق: لا بطاقات */
+  let t = null;
+  try { t = await store.adapter.cardCall('ties', { p_person: String(id) }); } catch (e) { console.warn('card ties:', e?.message || e); }
+  if (typeof t?.cards !== 'boolean' || typeof t?.link !== 'boolean') throw new Error(TIES_UNKNOWN);
+  return [t.cards && 'يحدّث بطاقات', t.link && 'رابط يعمل'].filter(Boolean);
+}
 export async function mergeTies(store, from, named = []) {
   const full = store.full || {}, id = String(from.id), hit = (v) => v != null && String(v) === id, live = (r) => r && !r.deleted_at;
   const works = ['products', 'initiatives', 'projects'].flatMap(t => full[t] || []).filter(live);
@@ -171,6 +182,7 @@ export async function mergeTies(store, from, named = []) {
   let contact = null;
   try { contact = await store.adapter?.personContact?.(id); } catch { contact = null; }
   return [
+    ...await cardTies(store, id),
     (full.resource_orgs || []).some(r => live(r) && hit(r.individual_id) && !(r.affiliation === 'internal' && seated.has(String(r.org_id)))) && 'انتماء إلى كيان',
     (full.person_accounts || []).some(a => hit(a.individual_id)) && 'حساب مرتبط',
     (contact?.phone || contact?.email) && 'بيانات التواصل',
@@ -188,11 +200,17 @@ async function mergeResourceIn(store, kind, from, into, { after } = {}) {
   const k = kindKey(kind);
   if (k === 'ind' && sharingOn(store.full)) {
     await ensureNames(store, { fresh: true });
-    const ties = await mergeTies(store, from, linkedTaskIds(store, from.id));
+    let ties;
+    try { ties = await mergeTies(store, from, linkedTaskIds(store, from.id)); } catch (e) { toastError(`لم يُدمج: ${e.message}`); return false; }
     if (ties.length) { toastError(`انقل هذه أولاً أو أزلها: ${ties.join('، ')}.`); return false; }
   } else if (k === 'ind' && (store.full.resource_orgs?.some(r => !r.deleted_at && r.individual_id === from.id)
     || store.full.tasks?.some(t => t.assignee_individual_id === from.id))) {
     toastError('راجع ارتباطات الكيانات والتكليفات قبل دمج هذا المورد'); return false;
+  }
+  if (k === 'ind' && !sharingOn(store.full)) {
+    let held;
+    try { held = await cardTies(store, from.id); } catch (e) { toastError(`لم يُدمج: ${e.message}`); return false; }
+    if (held.length) { toastError(`انقل هذه أولاً أو أزلها: ${held.join('، ')}.`); return false; }
   }
   const plan = mergePlan(store.full, k, from, into);
   if (!plan) { toastError('اختر مورداً آخر للدمج'); return false; }

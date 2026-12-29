@@ -238,6 +238,7 @@ export function leadReadOnly(route = '') {
   const [v, q] = parse(route);
   if (LEAD_DETAIL.has(v)) return true;   /* P1b: العمل والمفهوم والمحفظة: قراءة، والتعديل بزر «عدّل في التشغيل» */
   if (['tasks', 'mine', 'queue', 'councils', 'org'].includes(v)) return true;   /* T4: والكيانات وصفحة الكيان */
+  if (v === 'roadmap' && q.get('pv') === 'cards') return true;   /* v6_118: البطاقات تأكيد وتحديث، فهي للقراءة في «القيادة» */
   if (v === 'today') { const dk = q.get('dk'); return !!dk && dk !== 'today'; }
   return isOpsOnlyRoute(route);
 }

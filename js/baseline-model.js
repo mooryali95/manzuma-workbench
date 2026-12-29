@@ -10,6 +10,7 @@
  *  - التجميع: لكل عقدة = نفسها + مجموع أبنائها (مجموع الأبناء = الأب).
  * لا مبالغ مالية في م1 (المالية في م4 مع القناع).
  */
+import { latePhase } from './metrics.js';
 
 export const SNAP_SCOPES = ['org', 'council', 'portfolio', 'project'];
 export const SNAP_SCOPE_LABEL = { org: 'الكيان', council: 'المجلس', portfolio: 'المحفظة', project: 'العمل' };
@@ -201,7 +202,7 @@ function countSelf(m, today) {
     const x = extracted(m.data || m);
     const status = m.status ?? x.status, end = m.end_date ?? x.end_date;
     if (status === 'completed') c.phases_done = 1;
-    else if (end && today && end < today) c.phases_late = 1;
+    else if (today && latePhase({ status, end_date: end, reported_on: (m.data || m).reported_on }, today)) c.phases_late = 1;
   }
   return c;
 }

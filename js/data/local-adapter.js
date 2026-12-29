@@ -24,6 +24,7 @@ import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { canTaskOrg } from '../task-pf-model.js';   /* N1 */
 import { nameText } from '../person-names-model.js';   /* v6_116 */
+import { localCardsOn, phaseDoneOn, reqLock, runCard, visibleCards } from '../cards-local.js';   /* v6_118 */
 import * as LS from './local-sharing.js';   /* v6_115: مرآة المشاركة والانتماء */
 import { sourcesOf } from '../tasks-model.js';
 import { councilOf } from '../trash-model.js';
@@ -136,6 +137,7 @@ export function applyLocalAccess(s, acc = localAccess()) {
   for (const table of ['finance','fin_snapshot','fin_links','risks','project_phases','ruya_change_orders']) {
     out[table] = (s[table] || []).filter(r => work.has(String(r.item_id)));
   }
+  Object.assign(out, visibleCards(s, LS.localCtx(s, acc)));   /* v6_118 */
   out.decisions = (s.decisions || []).filter(d => ok.has(String(d.council_id || 'council_manzuma')));
   return out;
 }
@@ -233,7 +235,8 @@ export class LocalAdapter extends DataAdapter {
     s.tasks ??= [];     /* v6.10 */
     s.resource_orgs ??= []; s.council_terms ??= []; s.council_orgs ??= [];
     s.annual_plans ??= []; s.annual_targets ??= []; s.annual_links ??= [];
-    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true, graduation: true, tags: true, sharing: LS.localSharingOn() };
+    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true, graduation: true, tags: true, sharing: LS.localSharingOn(), cards: localCardsOn() };
+    s.card_people ??= []; s.card_reqs ??= []; s.card_updates ??= []; s.card_entries ??= [];   /* v6_118 */
     s.person_accounts ??= [];
     s.workshops ??= [];
     s.item_links ??= [];   /* S-2 */
@@ -264,8 +267,9 @@ export class LocalAdapter extends DataAdapter {
     /* v6.70: المحذوف من المخاطر خارج القراءة، والمبالغ تُحجب عمن لا يملك «المالية» (لا تُكتب المحجوبة للتخزين) */
     s.features.ruya = true;
     /* v6.85: اللقطات لا تُحمَّل عند الإقلاع (تُقرأ عند الطلب) */
-    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, person_names: _pn, ...live } = s;   /* بيانات التواصل وقرارات الأسماء لا تدخل store.full */
+    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, card_links: _cl, person_names: _pn, ...live } = s;   /* بيانات التواصل وقرارات الأسماء وروابط البطاقات لا تدخل store.full */
     if (s.features.sharing) { const c = LS.localCtx(s, localAccess()); live.tasks = s.tasks.filter(t => LS.seesTask(t, c)); } else live.person_accounts = [];
+    for (const t of ['card_people', 'card_reqs', 'card_updates', 'card_entries']) live[t] = s.features.cards ? s[t].filter(r => !r.deleted_at) : [];
     return applyLocalAccess({ ...live, risks: (s.risks || []).filter(r => !r.deleted_at),
       finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []),
       fin_links: (s.fin_links || []).map(r => ({ ...r })),
@@ -843,6 +847,13 @@ export class LocalAdapter extends DataAdapter {
   async removePersonNames(ids) { return this._share((s, c) => LS.dropNames(s, ids, c)); }
   async linkAccount(personId, userId) { return this._share((s, c) => LS.linkAccount(s, personId, userId, c)); }
   async unlinkAccount(personId) { return this._share((s, c) => LS.unlinkAccount(s, personId, c)); }
+  /* v6_118: المرحلة تُكتب بطريقها المعتاد فتُلتقط لقطتها ويُختم بلاغها (phaseDoneOn) */
+  async cardCall(fn, args = {}) {
+    if (!localCardsOn()) throw Object.assign(new Error('شغّل ملف v6_118 لتفعيل البطاقات'), { code: 'PGRST202' });
+    const r = this._share((s, c) => runCard(s, fn, args, c), !['links_state', 'ties'].includes(fn));
+    if (r.phase) await this.update('project_phases', r.phase.id, r.phase.patch);
+    return r.result;
+  }
   async seatUndo(councilId, personId) { return this._share((s, c) => LS.seatUndo(s, councilId, personId, c)); }
   async addPersonIn(orgId, person) { return this._share((s, c) => LS.addPersonIn(s, orgId, person, c)); }
   mergeFollow(src, dst) { return LS.localSharingOn() ? this._share((s) => LS.mergeFollow(s, src, dst)) : null; }
@@ -906,6 +917,7 @@ export class LocalAdapter extends DataAdapter {
     if (idx === -1) return null;
     /* v6.89 (م5): مرآة مشغّلات الأحداث — الأرشفة لقطة «قبل فعل حساس» قبل الكتابة، والاستعادة وبوابة المرحلة بعدها */
     const before = rows[idx];
+    if (table === 'card_reqs') reqLock(s, before, patch, LS.localCtx(s, localAccess()));   /* v6_118 */
     const isItem = ['products', 'initiatives', 'projects'].includes(table);
     const archiving = !_snapped && isItem && 'status' in patch && before.status !== 'archived' && patch.status === 'archived';
     const restoring = isItem && 'status' in patch && before.status === 'archived' && patch.status !== 'archived';
@@ -922,6 +934,7 @@ export class LocalAdapter extends DataAdapter {
     if (sharing && table === 'resource_orgs') patch = LS.handOrg({ ...before, ...patch }, before);
     rows[idx] = table === 'risks' ? { ...riskRow({ ...rows[idx], ...patch }, rows[idx]), updated_at: new Date().toISOString() }
       : { ...rows[idx], ...patch, updated_at: new Date().toISOString() };
+    if (gate && localCardsOn()) rows[idx] = phaseDoneOn(s, before, rows[idx], LS.localUser(localAccess()));   /* v6_118 */
     const saved = rows[idx];
     if (sharing && table === 'tasks') LS.nextForWriter(s, saved, before, c);
     if (sharing && isItem) LS.followTasks(s, saved, before);

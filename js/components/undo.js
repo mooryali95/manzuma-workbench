@@ -76,5 +76,5 @@ async function restoreContract(store, kind, before) {
 /* v6.80: تراجع عام لفعل قابل للعكس (منح الصلاحيات): الفعل نُفِّذ، و«تراجع» يشغّل العكس */
 export function offerUndo(message, undo, after, opts) {
   const then = afterIfSame(after);
-  toastUndo(message, async () => { await undo(); then(); }, opts);
+  return toastUndo(message, async () => { await undo(); then(); }, opts);
 }

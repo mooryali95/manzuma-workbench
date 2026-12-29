@@ -9,7 +9,7 @@
  */
 
 import { fixCouncilName } from '../terms.js';   /* اسم المجلس للعرض */
-import { makeEntry, entryId, baseOf, classifyError, defaultsFor, applyToState, SENSITIVE_METHODS, offlineError, guardFinance, guardLinkedAmounts } from '../outbox-model.js';
+import { makeEntry, entryId, baseOf, classifyError, defaultsFor, applyToState, DIRECT_TABLES, SENSITIVE_METHODS, offlineError, guardFinance, guardLinkedAmounts } from '../outbox-model.js';
 import { Outbox, runReplay, withReplayLock } from '../outbox.js';
 
 const nav = () => (typeof navigator !== 'undefined' ? navigator : { onLine: true });
@@ -98,6 +98,11 @@ export class OutboxAdapter extends EventTarget {
   }
 
   async _write(desc, direct, synth) {
+    if (Object.hasOwn(DIRECT_TABLES, desc.table)) {   /* تُحفظ الآن أو تُرفض */
+      if (!this.online) throw offlineError(DIRECT_TABLES[desc.table]);
+      if (this._mustQueue(desc.table, desc.key)) throw Object.assign(new Error('تعديلات سابقة لم تصل بعد. انتظر وصولها ثم أعد'), { code: 'OFFLINE_SENSITIVE' });
+      return this._direct(direct);
+    }
     if (!this._mustQueue(desc.table, desc.key)) {
       try { const r = await direct(); this.setNetDown(false); return r; }
       catch (e) {

@@ -7,6 +7,7 @@
  */
 import { isPlanLane } from './council-board-model.js';
 import { DEFAULT_TOL } from './variance-model.js';
+import { latePhase } from './metrics.js';
 import { count } from './ar.js';
 
 const S = (x) => String(x ?? '');
@@ -36,7 +37,7 @@ export function milestoneVariance(baseMembers = [], livePhases = [], { today = n
     const b = base.get(S(p.id));
     const bd = b ? ymd(b.end_date || b.start_date) : null;
     const slip = bd && cur ? days(bd, cur) : null;
-    const late = !!(cur && today && cur < today && p.status !== MS_DONE);
+    const late = !!(cur && today && latePhase({ ...p, end_date: cur }, today));
     const tone = late || (slip != null && slip > Number(tol?.slip_days ?? DEFAULT_TOL.slip_days)) ? 'red' : slip > 0 ? 'amber' : null;
     out.push({ phase_id: S(p.id), item_id: S(p.item_id), name: p.name_ar || p.name || S(p.id), item_name: names.get(S(p.item_id)) || S(p.item_id),
       base: bd, cur, slip, late, tone, done: p.status === MS_DONE });

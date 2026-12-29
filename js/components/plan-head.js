@@ -14,7 +14,7 @@ import { pageDate } from '../dates.js';   /* R1: تاريخ رأس الصفحة 
 import { PLAN_VIEWS, PLAN_VIEW_LABEL, YEAR_SECTIONS, YEAR_SECTION_LABEL, planView, yearSection, targetsOpen,
   planSwitchHrefs, yearSectionHrefs, executiveHref, planHref } from '../plan-unify-model.js';
 
-const ICON = { year: '◎', board: '🏛', gantt: '🗓' };
+const ICON = { year: '◎', board: '🏛', gantt: '🗓', cards: '▤' };
 
 export function planHeadModel(store, params = {}) {
   const year = /^(20\d\d|2100)$/.test(String(params.year)) ? Number(params.year) : 2027;

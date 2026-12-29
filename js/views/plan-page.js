@@ -5,6 +5,7 @@
  *          وys=annual (الخطط والمستهدفات المشتركة).
  *   اللوحة: لوحة المجلس كما هي (council-board) بفلاترها bl/bk/bs/bh/bq/qt وطباعتها وCSV والاعتماد.
  *   الجانت: الخطة الشاملة (roadmap).
+ *   البطاقات: من يحدّث ماذا، وما ينتظر تأكيد المكتب (plan-cards، v6_118).
  * كل عرض يرسم في جسم الصفحة ويعيد رسم نفسه فيه؛ الترويسة لا تتكرر في الطباعة.
  */
 import { planHeadModel, planHeadHtml, bindPlanHead } from '../components/plan-head.js';
@@ -52,6 +53,7 @@ export function renderPlanPage(root, store, router, params = {}, opts = {}) {
   const draw = (load, fn, ...extra) => load().then(mod => { if (body.isConnected) mod[fn](body, store, txRouter(router), params, ...extra); });
   const mo = { mode: lead ? 'lead' : 'ops' };
   if (m.pv === 'board') return draw(() => import('./council-board.js'), 'renderCouncilBoard');
+  if (m.pv === 'cards') return draw(() => import('./plan-cards.js'), 'renderPlanCards', mo);
   if (m.pv === 'gantt') return draw(() => import('./roadmap.js'), 'renderRoadmap');
   if (m.ys === 'formation') return draw(() => import('./foundation.js'), 'renderFoundation', mo);
   if (m.ys === 'annual') return draw(() => import('./annual.js'), 'renderAnnual', mo);

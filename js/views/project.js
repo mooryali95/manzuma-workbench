@@ -4,6 +4,7 @@
  * ومنه نماذج المراحل والمعالم التي تستعملها الخطة العامة للمنتج والمبادرة أيضاً (P3)، وقسم القرارات.
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { reportedOpen, waitPill } from '../cards-model.js';   /* v6_118 */
 import { kindOptions, isKind } from '../phase-kind.js';
 import { renderGantt } from '../components/gantt.js';
 import { openForm, fieldError, confirm as confirmDialog } from '../components/modal.js';
@@ -129,7 +130,7 @@ export function renderProjectDetail(root, store, router, params) {
           <div style="font-size:var(--m-sm, 11px);color:var(--ink-3);margin-top:2px;">${escapeText(p.start_date ? dualDate(p.start_date) : '—')} ← ${escapeText(p.end_date ? dualDate(p.end_date) : '—')}${dep ? ` · <span class="dep-meta">⛓ بعد: ${escapeText(nm(dep.name_ar))}</span>` : ''}</div>
         </div>
         ${overduePhase(p, riyadhToday()) ? `<span class="status-pill" data-s="blocked" data-phase-late>متأخرة ${forDays(dayDiff(String(p.end_date || p.start_date).slice(0, 10), riyadhToday()))}</span>` : ''}
-        <span class="status-pill" data-s="${p.status}">${statusLabelAr(p.status)}</span>
+        ${reportedOpen(p) ? waitPill : `<span class="status-pill" data-s="${p.status}">${statusLabelAr(p.status)}</span>`}
         <span class="tnum" style="font-size:var(--m-sm, 11px);color:var(--ink-2);min-width:35px;text-align:left;">${p.progress || 0}%</span>
         ${mayEdit ? `<button class="btn-icon sm" data-edit="${escapeAttr(p.id)}" aria-label="تعديل المرحلة: ${escapeAttr(p.name_ar || '')}">✎</button>` : ''}
         ${mayDel ? `<button class="btn-icon sm" data-del="${escapeAttr(p.id)}" aria-label="حذف المرحلة: ${escapeAttr(p.name_ar || '')}" style="color:var(--danger)">×</button>` : ''}
@@ -297,7 +298,7 @@ export function editPhaseModal(store, project, phase, { onDone } = {}) {
         value: phase.depends_on_phase_id ? String(phase.depends_on_phase_id) : '',
         options: dependencyOptions(phases, phase),
         help:'المراحل التي تعتمد على هذه المرحلة مستبعدة من القائمة لمنع الحلقات.' },
-      { name:'description_ar', label:'وصف', type:'textarea', value: phase.description_ar || '' }
+      { name:'description_ar', label:'وصف', type:'textarea', value: phase.description_ar || '', ...(project.card_type ? { help: 'يظهر لصاحب البطاقة' } : {}) }
     ],
     confirm: (data) => {
       if (phase.is_milestone) data.end_date = data.start_date;   /* S2: المعلم تاريخ واحد */

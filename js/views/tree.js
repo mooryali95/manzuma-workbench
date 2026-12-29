@@ -19,6 +19,7 @@ import { ownerIn } from '../responsible.js';
 import { treePredicate, textMatch, getFilter, syncFilter, saveFilter } from '../filter-model.js';
 import { renderBigTree } from './bigtree.js';
 import { riyadhToday } from '../dates.js';
+import { latePhases } from '../metrics.js';
 import { progressOf, rollupProgress, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
 import { prefs } from '../prefs.js';
 
@@ -215,8 +216,7 @@ function buildModel(store) {
 
   const itemNode = (raw) => {
     const phases = store.phasesOfProject(raw.id);
-    const overdue = phases.filter(p =>
-      p.status !== 'completed' && p.end_date && p.end_date < t).length;
+    const overdue = latePhases(phases, t).length;
     const plan = store.planOf(raw);
     const pr = progressOf(raw, ctx);   /* v6.58: الرقم نفسه في كل الشاشات */
     return {
