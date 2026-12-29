@@ -126,8 +126,9 @@ async function run(vp, mode) {
   check(mode === 'lead' ? ops : !ops, mode === 'lead' ? 'القيادة: «افتح في التشغيل» في الدرج' : 'التشغيل: لا «افتح في التشغيل»');
   check(!(await page.$('.dd button[data-a], .dd [data-close-work]')), 'الدرج قراءة فقط (لا أفعال كتابة)');
   if (narrow) {
-    const sheet = await page.$eval('.dd', el => { const r = el.getBoundingClientRect(); return { bottom: Math.round(r.bottom), w: Math.round(r.width), vh: innerHeight, vw: innerWidth }; });
-    check(sheet.bottom >= sheet.vh - 2 && sheet.w >= sheet.vw - 2, 'ورقة سفلية بعرض الشاشة', JSON.stringify(sheet));
+    const sheet = await page.$eval('.dd', async el => { await Promise.all(el.getAnimations().map(a => a.finished)); const r = el.getBoundingClientRect(); return { bottom: Math.round(r.bottom), w: Math.round(r.width), nav: Math.round(document.querySelector('.main-nav').getBoundingClientRect().top), vw: innerWidth }; });
+    /* S4: الورقة تنتهي عند رأس الشريط السفلي (لا تحته)، فأزرارها كلها تُضغط */
+    check(Math.abs(sheet.bottom - sheet.nav) <= 2 && sheet.w >= sheet.vw - 2, 'ورقة سفلية بعرض الشاشة وفوق الشريط السفلي', JSON.stringify(sheet));
     await noHScroll(page, 'الدرج على 390px');
   }
 
