@@ -479,6 +479,18 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   }
 }
 
+/* البطاقة تحت شريطها وفوق شريط التنقل السفلي على الجوال، فلا يُحجب زر منها؛ وإن طالت بعد فتحها أُعيد وضعها */
+function placeCard(el, r, gap) {
+  const put = () => {
+    const nav = document.querySelector('.main-nav'), low = nav && getComputedStyle(nav).position === 'fixed' ? nav.getBoundingClientRect().top : innerHeight;
+    el.style.maxHeight = `${low - 16}px`; el.style.overflowY = 'auto';
+    const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.top = `${Math.max(8, Math.min(r.bottom + gap, low - h - 8))}px`;
+    el.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
+  };
+  put(); new ResizeObserver(put).observe(el);
+}
+
 /* ─── بطاقة المهمة: نقرة على الشريط ─── */
 function openCard(store, t, anchor, { hasStart, refresh, commit, complete, relink }) {
   if (!t) return;
@@ -508,10 +520,7 @@ function openCard(store, t, anchor, { hasStart, refresh, commit, complete, relin
       <a class="btn sm" href="#tasks?node=${attr(encodeURIComponent(taskKey(t) || ''))}" ${taskKey(t) ? '' : 'hidden'}>مهام الجهة</a>
     </footer>`;
   document.body.appendChild(el);
-  const r = anchor.getBoundingClientRect();
-  const w = el.offsetWidth, h = el.offsetHeight;
-  el.style.top = `${Math.min(r.bottom + 8, innerHeight - h - 8)}px`;
-  el.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
+  placeCard(el, anchor.getBoundingClientRect(), 8);
   const close = () => { el.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onEsc); anchor.focus?.({ preventScroll: true }); };
   const outside = (e) => { if (!el.contains(e.target)) close(); };
   const onEsc = (e) => { if (e.key === 'Escape') close(); };
@@ -573,10 +582,7 @@ function openCreate(store, anchor, { start, end, hasStart, base, refresh, undoBa
   document.body.appendChild(el);
   const on = sharingOn(store.full), who = on && base.assignee ? assigneeOf(store, base.assignee) : { assignee: base.assignee || null };
   const sf = shareField(on ? el.querySelector('[data-tl-share]') : null, store, () => ({ ...base.link, ...who }));
-  const r = anchor.getBoundingClientRect();
-  const w = el.offsetWidth, h = el.offsetHeight;
-  el.style.top = `${Math.max(8, Math.min(r.bottom + 10, innerHeight - h - 8))}px`;
-  el.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
+  placeCard(el, anchor.getBoundingClientRect(), 10);
   const close = () => { el.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onEsc); onClose?.(); };
   const outside = (e) => { if (!el.contains(e.target)) close(); };
   const onEsc = (e) => { if (e.key === 'Escape') close(); };

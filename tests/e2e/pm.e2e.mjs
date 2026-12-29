@@ -113,7 +113,12 @@ async function s3(page) {
   await page.reload(); await page.waitForSelector('#app-root > *'); await gotoHash(page, '#tasks');
   const bar = page.locator('[data-tl-bar="t1"]').first();
   if (!check(await bar.count() > 0, 'شريط المهمة في الخط الزمني')) return;
-  await bar.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  /* الشريط في أسفل الشاشة: أسوأ موضع للبطاقة، وشريط التنقل السفلي على الجوال لا يحجب أزرارها */
+  await bar.evaluate(b => { document.body.style.paddingBottom = '900px'; const nav = document.querySelector('.main-nav'), low = getComputedStyle(nav).position === 'fixed' ? nav.getBoundingClientRect().top : innerHeight;
+    scrollBy({ top: b.getBoundingClientRect().bottom - low + 12, behavior: 'instant' }); b.focus({ preventScroll: true }); });
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  const free = await page.evaluate(() => [...document.querySelectorAll('#tl-card footer :is(button, a):not([hidden])')].map(b => { const r = b.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.bottom - 3); return b.contains(x); }));
+  check(free.length > 1 && free.every(Boolean), 'أزرار البطاقة ظاهرة كلها ولو كان الشريط أسفل الشاشة', JSON.stringify(free));
   /* v6_115: المسؤول يُغيَّر في نموذج المهمة، ومعه جملة «من يراها؟» */
   const edit = page.locator('#tl-card [data-card-edit]');
   if (!check(await edit.count() > 0, 'زر التعديل في بطاقة المهمة')) return;
