@@ -24,6 +24,13 @@
   .wt-dual, .wt-v, .bd-r-upd, .bd-row em, .kind-chip, .gt-ic{ font-size:13px; }
   :where(small){ font-size:13px; }
 
+  /* ترويسة العمل: النص الأوضح أطال السطور، فيُستردّ الفرق من الفراغ، وتبقى أول ثلاثة أسماء متأخرة في الشاشة الأولى */
+  .it-path{ margin:0 0 8px; }
+  .it-navrow{ margin-bottom:2px; }
+  .it-chips{ margin-top:0; }
+  .it-actions{ margin-top:4px; }
+  .it-hero:not([data-kind="concept"]){ padding-block:10px; }
+
   /* التبويبات أقرب إلى سطر واحد، وبعدها فراغ قبل المحتوى */
   .it-tab{ padding-inline:10px; }
   .ws-tabs, .ar-tabs, .mi-tabs{ margin-bottom:12px; }
