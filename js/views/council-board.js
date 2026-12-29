@@ -22,12 +22,17 @@ import { PHASE_KINDS } from '../phase-kind.js';
 import { PHASE_STATUSES } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday, dualDate, hijri, MONTHS } from '../dates.js';
+import { count } from '../ar.js';
 import { boardCsv, boardCsvName, scopeStamp, printScale } from '../board-export-model.js';
 import { APP } from '../../config.js';
 import { isDone, outsidePeriod } from '../health-model.js';
 import { basisNote } from '../kpi-model.js';
 import { basisChip } from '../components/kpi-glossary.js';
-import { hubTabsHtml } from '../components/hub-tabs.js';
+import { hubTabsHtml, editInOpsHtml } from '../components/hub-tabs.js';
+import { plansWaiting, waitingText, waitingHref, blockedText, inCouncils } from '../plan-waiting-model.js';   /* S4 */
+import { resolveLevel } from '../level-model.js';
+import { writeOpen } from '../write-gate.js';
+import { viewAccess } from '../components/cockpit.js';
 import { prefs } from '../prefs.js';
 import { closeChipFor } from '../components/close-work.js';   /* C1 */
 import { milestoneVariance, slipText, approvalPlan, approvalSummary, approvalOps, approvalUndo, approvalSnapName, APPROVE_SCOPE_ALL } from '../gates-model.js';
@@ -71,7 +76,13 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   const isOwner = store.auth ? !!store.auth.isOwner : store.adapter?.localIsOwner?.() !== false;   /* baseline.approve للمالك؛ الخادم يحسم */
   /* الاعتماد: ما تُظهره اللوحة بفلاترها، وفي المجلس الحالي وحده (خط الأساس لمجلس واحد) */
   const approveIds = approvableIds(store, view);
-  const proposedCount = approvalPlan(st, { itemIds: approveIds, year: s.year });
+  const proposedCount = approvalPlan(store.full, { itemIds: approveIds, year: s.year });
+  /* S4: المجالس المنتظرة في هذا المستوى (مصدر بطاقة «اليوم»). أكثر من مجلس بلا اختيار ← قائمة، والزر بعد الاختيار */
+  const level = resolveLevel('roadmap', params, store.full);
+  const wait = isOwner && !printing ? plansWaiting(store.full, { level, access: viewAccess(store), year: s.year }) : null;
+  const picked = f.c.length === 1 && !f._cFromO ? String(f.c[0]) : '';
+  const others = (wait?.councils || []).filter(c => c.id !== (picked || String(store.councilId)));
+  const canApprove = !!wait && !proposedCount.empty && (picked || !others.length);
 
   const idNames = (ids, rows, key = 'name_ar') => ids.map(id => { const x = (rows || []).find(r => String(r.id) === String(id)); return x?.[key] || x?.name || x?.name_ar || id; });
   const stampOf = (on = '') => scopeStamp({ year: s.year, zoom: s.zoom, q: s.q, lanes: s.lanes, kinds: s.kinds, states: s.states, health: s.health, search: s.bq,
@@ -147,6 +158,19 @@ export function renderCouncilBoard(root, store, router, params = {}) {
       ${nowAt !== null ? '<span class="cb-lg static"><i class="lg-now" aria-hidden="true"></i>اليوم</span>' : ''}
     </div>`;
 
+  const waitingHtml = () => {
+    const note = blockedText(wait.blocked);
+    const list = !picked && others.length ? wait.councils : [];
+    if (!list.length && !(picked && others.length) && !note) return '';
+    return `<section class="card cb-wait" data-cb-wait aria-label="خطط بانتظار الاعتماد">
+      ${list.length ? `<h3>خطة ${s.year} بانتظار الاعتماد في ${inCouncils(list.length)}</h3>
+        <p class="muted">يُعتمد كل مجلس وحده. اختر مجلساً لتراجع خطته وتعتمدها.</p>
+        <ul>${list.map(c => `<li><a href="${attr(waitingHref(s.year, level, c.id))}" data-cb-wait-c="${attr(c.id)}"><b>${esc(nm(c.name))}${c.org ? ` <small>${esc(c.org)}</small>` : ''}</b><span class="tnum">${esc(waitingText(c.plan.counts))}</span><i aria-hidden="true">←</i></a></li>`).join('')}</ul>` : ''}
+      ${picked && others.length ? `<p><a href="${attr(waitingHref(s.year, level))}" data-cb-wait-more>${others.length === 1 ? 'مجلس آخر ينتظر' : others.length === 2 ? 'مجلسان آخران ينتظران' : `${count(others.length, 'council')} أخرى تنتظر`} اعتماد الخطة ←</a></p>` : ''}
+      ${note ? `<p class="muted" data-cb-wait-blocked>${esc(note)}</p>` : ''}
+    </section>`;
+  };
+
   root.innerHTML = `${hubTabsHtml(store)}
     <section class="sx-hero rm-hero cb-hero">
       <div><h2 class="sx-h">🏛 لوحة المجلس · ${s.year}</h2>
@@ -155,8 +179,9 @@ export function renderCouncilBoard(root, store, router, params = {}) {
         ${!printing && s.year === 2027 ? `<a class="btn sm" data-overview href="#roadmap?view=overview&year=2027&${attr(new URLSearchParams(planParams(f)).toString())}">نظرة 2027</a>` : ''}
         <button class="btn ghost sm" type="button" data-cb-print${view.shown ? '' : ' disabled'}>🖨 نسخة المجلس</button>
         <button class="btn ghost sm" type="button" data-cb-csv${view.shown ? '' : ' disabled'}>⬇ CSV</button>
-        ${isOwner && !printing && !proposedCount.empty ? `<button class="btn primary sm" type="button" data-cb-approve>✓ اعتماد الخطة…</button>` : ''}</div>
+        ${!canApprove ? '' : writeOpen() ? `<button class="btn primary sm" type="button" data-cb-approve>✓ اعتماد الخطة…</button>` : editInOpsHtml(true, 'btn primary sm', 'انتقل إلى التشغيل لتعتمد')}</div>
     </section>
+    ${wait ? waitingHtml() : ''}
     <header class="cb-print-head" data-cb-stamp>
       <h1>لوحة المجلس · ${s.year}</h1>
       <dl>${stampOf(dualDate(today)).slice(1).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
@@ -340,7 +365,18 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   });
 
   /* ─── S6: اعتماد الخطة — النطاق والسبب ← المعاينة ← «معتمد» ← خط أساس من لقطة ← «تراجع» ─── */
-  root.querySelector('[data-cb-approve]')?.addEventListener('click', () => approvePlan(root, store, router, params, approveIds, s.year, st));
+  /* S4: من بطاقة «خطة السنة بانتظار الاعتماد»: ما يُفعل أمام العين، مرة واحدة (يُزال ap من الرابط) */
+  if (params.ap === '1') {
+    try { history.replaceState(history.state, '', location.hash.replace(/([?&])ap=1(&|$)/, (_, a, b) => (b ? a : ''))); } catch { /* بلا تاريخ */ }
+    const at = canApprove ? '.cb-hero' : '.cb-wait';
+    requestAnimationFrame(() => setTimeout(() => {
+      const el = document.querySelector(at), top = document.querySelector('.app-header');
+      if (!el) return;
+      const fixed = top && ['sticky', 'fixed'].includes(getComputedStyle(top).position) ? top.getBoundingClientRect().height : 0;
+      window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - fixed - 12), behavior: 'instant' });
+    }, 60));
+  }
+  root.querySelector('[data-cb-approve]')?.addEventListener('click', () => approvePlan(root, store, router, params, approveIds, s.year, store.full));
 
   const wrap = root.querySelector('.cb-wrap');
   if (wrap && s.zoom === 'quarter') {
@@ -409,7 +445,7 @@ async function approvePlan(root, store, router, params, ids, year, full) {
     }
     if (root.isConnected) renderCouncilBoard(root, store, router, params);
     if (!done.length) return;
-    offerUndo(`اعتُمد ${done.length} بنداً${bl}`, async () => {
+    offerUndo(`اعتُمد ${count(done.length, ['بند', 'بندان', 'بنود', 'بنداً'])}${bl}`, async () => {
       let n = 0;
       try { await inOneOp(store, async (s) => { for (const u of approvalUndo(done)) { await s.actUpdate(u.table, u.id, u.patch); n++; } }); }
       catch (e) { toast.toastError(`تراجع جزئي: أُعيد ${n} من ${done.length} — ${e?.message || e}`); return; }
