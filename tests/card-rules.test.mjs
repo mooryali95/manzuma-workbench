@@ -140,3 +140,18 @@ test('المفتاح: الجسم نفسه بمفتاحه، وأي تغيير ب�
 });
 
 test('كلمات المقعد كلمات المنصة نفسها', () => { for (const [k, v] of Object.entries(R.SEAT_WORDS)) assert.equal(SEAT_STATES[k].ar, v); });
+
+test('البوابة المنقولة إلى شهر كامل آخر لا تعرض عبارة شهرها القديم', () => {
+  const g = (m, when) => ({ id: 'g', start: `2027-0${m}-01`, end: m === 2 ? '2027-02-28' : '2027-03-31', when });
+  assert.equal(R.gateWhen(g(2, 'فبراير، قبل رمضان')), 'فبراير، قبل رمضان'); assert.equal(R.gateWhen(g(3, 'فبراير، قبل رمضان')), 'مارس'); assert.equal(R.gateWhen(g(3, 'بعد العيد')), 'بعد العيد');
+});
+test('يوم حدث لا يكون قادماً، ويوم مُسوّد بعد اختيار المكتب لا يحبس البطاقة', () => {
+  const T = '2027-01-05', err = (req, e) => R.draftError({ ...R.newDraft(), entries: { x: { req: 'r', ...e } } }, T, [{ id: 'r', entries: [], ...req }])?.text;
+  assert.equal(err({ kind: 'date' }, { on: '2027-01-06' }), 'اليوم لم يأتِ بعد'); assert.equal(err({ kind: 'date' }, { on: T }), undefined);
+  const chosen = { kind: 'dates', entries: [{ id: 'a', state: 'confirmed', on: '2027-02-10' }] }; assert.equal(err(chosen, { on: '2027-02-10' }), undefined); assert.equal(err(chosen, { on: '2027-01-01' }), undefined);
+});
+test('أيام أعادها المكتب ولم تُعدَّل لا تُحسب من الثلاثة، وما اقترحه غيره منها لا يظهر', () => {
+  const back = (id, mine) => ({ id, state: 'returned', on: '2027-02-0' + id, mine }), day = (n) => ({ req: 'r', on: '2027-02-1' + n });
+  const req = { id: 'r', kind: 'dates', entries: [back('1', true), back('2', true), back('3', false)] }, d = (n) => ({ ...R.newDraft(), entries: Object.fromEntries(Array.from({ length: n }, (_, i) => ['n' + i, day(i)])) });
+  assert.deepEqual(R.reqRows(req, null).map(e => e.id), ['1', '2']); assert.equal(R.draftError(d(3), '2027-01-05', [req]), null); assert.match(R.draftError(d(4), '2027-01-05', [req]).text, /3 أيام/);
+});

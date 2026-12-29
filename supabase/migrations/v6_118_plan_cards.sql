@@ -334,7 +334,8 @@ BEGIN
         k := CASE WHEN q.kind IN ('text', 'decision') THEN wb_card_text(e ->> 'text', 500, q.title) END;   -- «قرار» نص حتى تُبنى طريقته
         v_on := CASE WHEN q.kind = 'date' THEN (e ->> 'on')::date END;
         IF q.kind IN ('text', 'decision') AND k IS NULL THEN RAISE EXCEPTION 'اكتب «%»', q.title USING HINT = 'invalid'; END IF;
-        IF q.kind = 'date' AND (v_on IS NULL OR v_on NOT BETWEEN '2026-01-01' AND '2035-12-31') THEN RAISE EXCEPTION 'اختر تاريخاً صحيحاً في «%»', q.title USING HINT = 'invalid'; END IF;
+        IF q.kind = 'date' AND (v_on IS NULL OR v_on < '2026-01-01') THEN RAISE EXCEPTION 'اختر تاريخاً صحيحاً في «%»', q.title USING HINT = 'invalid'; END IF;
+        IF q.kind = 'date' AND v_on > today THEN RAISE EXCEPTION 'اليوم لم يأتِ بعد في «%»', q.title USING HINT = 'invalid'; END IF;   -- يوم حدث فعلاً، لا موعد
         -- قيمة واحدة لكل مطلوب: الأحدث يحل محل ما قبله ويُمحى ما قبله
         UPDATE wb_card_entries SET state = 'withdrawn', value_text = NULL, value_on = NULL, updated_at = now() WHERE req_id = q.id AND id <> v_id AND state IN ('recorded', 'returned');
         INSERT INTO wb_card_entries (id, req_id, item_id, person_id, channel, state, value_on, value_text)
@@ -345,7 +346,8 @@ BEGIN
     END LOOP;
     FOR k, n IN SELECT key, value::int FROM jsonb_each_text(touched) LOOP
       SELECT * INTO q FROM wb_card_reqs WHERE id = k;
-      IF q.kind = 'dates' THEN                   -- يوم إلى ثلاثة أيام مختلفة
+      IF q.kind = 'dates' THEN                   -- يوم إلى ثلاثة أيام مختلفة. واليوم الجديد من أي منهما يحل محل كل ما أعاده المكتب، بعد السطور كلها
+        IF n > 0 THEN UPDATE wb_card_entries SET state = 'withdrawn', value_text = NULL, value_on = NULL, updated_at = now() WHERE req_id = k AND state = 'returned'; END IF;
         IF (SELECT count(*) FROM wb_card_entries WHERE req_id = k AND state IN ('proposed', 'returned')) > 3 THEN RAISE EXCEPTION 'اقترح 3 أيام على الأكثر' USING HINT = 'long'; END IF;
         IF EXISTS (SELECT 1 FROM wb_card_entries WHERE req_id = k AND state IN ('proposed', 'returned') GROUP BY value_on HAVING count(*) > 1) THEN RAISE EXCEPTION 'اليوم نفسه مكتوب مرتين. اختر أياماً مختلفة' USING HINT = 'invalid'; END IF;
       ELSIF (SELECT count(*) FROM wb_card_entries WHERE req_id = k AND state IN ('proposed', 'recorded', 'returned', 'confirmed')) > 60 THEN
@@ -496,7 +498,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_tem
 DECLARE k wb_card_links; today date := (now() AT TIME ZONE 'Asia/Riyadh')::date;
 BEGIN
   IF wb_current_role() IS DISTINCT FROM 'owner' THEN RAISE EXCEPTION 'الروابط للمالك وحده' USING ERRCODE = '42501'; END IF;
-  PERFORM 1 FROM wb_individuals WHERE id = p_person AND deleted_at IS NULL FOR UPDATE;
+  PERFORM 1 FROM wb_individuals WHERE id = p_person AND deleted_at IS NULL FOR NO KEY UPDATE;   -- يتتابع المالكان؛ ولا يتعارض مع قفل المفتاح في إرسال جارٍ من الرابط نفسه (كان تشابكاً يُسقط الإيقاف)
   IF NOT FOUND THEN RAISE EXCEPTION 'الشخص غير موجود'; END IF;
   IF p_action = 'new' THEN
     IF p_until IS NULL OR p_until < today OR p_until > today + 200 THEN RAISE EXCEPTION 'اختر يوم انتهاء خلال 200 يوم'; END IF;
@@ -670,7 +672,7 @@ BEGIN
   back := jsonb_build_object('kind', 'dates', 'req', q.id, 'entry', p_pick);
   IF why = 'fixed' THEN
     back := back || jsonb_build_object('gate', g.id, 'start', g.start_date, 'end', g.end_date);
-    UPDATE wb_project_phases SET start_date = least(start_date, d), end_date = d, updated_at = now() WHERE id = g.id;
+    UPDATE wb_project_phases SET start_date = CASE WHEN is_milestone THEN d ELSE least(start_date, d) END, end_date = d, updated_at = now() WHERE id = g.id;
   END IF;
   UPDATE wb_card_entries SET state = CASE WHEN id = p_pick THEN 'confirmed' ELSE 'unchosen' END, decided_by = auth.uid(), decided_at = now() WHERE req_id = q.id AND state = 'proposed';
   RETURN jsonb_build_object('ok', true, 'on', d, 'why', why, 'gate', g.id, 'undo', back);
@@ -749,7 +751,8 @@ BEGIN
     SELECT * INTO e FROM wb_card_entries WHERE id = p ->> 'entry' AND req_id = q.id FOR UPDATE;
     IF e.id IS NULL OR e.state <> 'confirmed' OR e.decided_by IS DISTINCT FROM auth.uid() OR e.decided_at < now() - interval '1 hour' THEN RAISE EXCEPTION 'تغيّر اختيار اليوم بعد فعلك'; END IF;
     IF p ->> 'gate' IS NOT NULL THEN
-      IF g.id IS NULL OR g.status = 'completed' OR g.end_date IS DISTINCT FROM e.value_on OR (p ->> 'end') IS NULL OR (p ->> 'start')::date > (p ->> 'end')::date THEN RAISE EXCEPTION 'تغيّرت البوابة بعد فعلك، فلا يمكن التراجع من هنا'; END IF;
+      IF g.id IS NULL OR g.status = 'completed' OR g.end_date IS DISTINCT FROM e.value_on
+         OR g.start_date IS DISTINCT FROM (CASE WHEN g.is_milestone THEN e.value_on ELSE least((p ->> 'start')::date, e.value_on) END) OR (p ->> 'end') IS NULL OR (p ->> 'start')::date > (p ->> 'end')::date THEN RAISE EXCEPTION 'تغيّرت البوابة بعد فعلك، فلا يمكن التراجع من هنا'; END IF;
       UPDATE wb_project_phases SET start_date = (p ->> 'start')::date, end_date = (p ->> 'end')::date, updated_at = now() WHERE id = g.id;
     END IF;
     UPDATE wb_card_entries SET state = 'proposed', decided_by = NULL, decided_at = NULL WHERE req_id = q.id AND (id = e.id OR (state = 'unchosen' AND decided_at = e.decided_at));

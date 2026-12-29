@@ -41,8 +41,8 @@ export function gateWhen(g, reqs = []) {
   if (!e) return '';
   if (reqs.some(r => r.kind === 'dates' && (r.gate ?? r.phase_id) === g.id && chosenDay(r) === e)) return dayText(e);   /* اليوم الذي ثبّته المكتب، ولو كان آخر الشهر */
   if (s.slice(8) !== '01' || addDays(e, 1).slice(8) !== '01') return dayText(e);
-  if (g.when) return g.when;
   const a = MONTHS[+s.slice(5, 7) - 1], b = MONTHS[+e.slice(5, 7) - 1];
+  if (g.when && !MONTHS.some(m => m !== a && g.when.startsWith(m))) return g.when;   /* نُقلت إلى شهر آخر: عبارة الشهر القديم تسقط */
   return s.slice(0, 7) === e.slice(0, 7) ? a : `${a} – ${b}`;
 }
 
@@ -94,7 +94,7 @@ export const KINDS = {
     all: (rows) => { const d = rows.map(onOf).filter(Boolean); return rows.length > LIMITS.days ? `اقترح ${LIMITS.days} أيام على الأكثر` : new Set(d).size < d.length ? 'اليوم نفسه مكتوب مرتين. اختر أياماً مختلفة' : ''; } },
   date: single({ label: 'يوم حدث', fills: 'اليوم الذي تم فيه', done: 'حين يُسجَّل اليوم', office: 'يقرأه، أو يعيده بسبب', goes: 'سطر المطلوب في البطاقة',
     status: (r) => { const v = rowsOf(r, 'recorded').at(-1); return v ? dayText(onOf(v)) : 'لم يُسجَّل'; },
-    rec: (x) => x.on ? `سُجّل ${x.title}: ${dayText(x.on)}` : `سُجّل: ${x.title}`, check: (e) => e.on ? '' : 'اختر اليوم' }),
+    rec: (x) => x.on ? `سُجّل ${x.title}: ${dayText(x.on)}` : `سُجّل: ${x.title}`, check: (e, today) => !e.on ? 'اختر اليوم' : e.on > today ? 'اليوم لم يأتِ بعد' : '' }),
   list: { label: 'قائمة أسماء', fills: 'اسماً في كل سطر، وملاحظة إن لزمت', done: 'حين يكتمل العدد، أو يقول صاحبها «اكتملت القائمة»', office: 'يقرأها، أو يعيد اسماً بسبب', goes: 'سطور المطلوب في البطاقة، ولا يُنشأ منها مورد ولا جهة',
     open: (r) => !listInfo(r).complete, complete: (r) => listInfo(r).complete,
     status: (r) => { const l = listInfo(r); return l.complete ? `اكتملت القائمة: ${l.filled}` : l.needed ? `${l.filled} من ${l.needed}` : l.filled ? `${l.filled} حتى الآن` : 'لم يُسجَّل'; },
@@ -111,10 +111,12 @@ export const reqComplete = (req) => kindOf(req.kind).complete(req);
 /* هل بقي على صاحب البطاقة شيء فيه؟ ما أرسله وينتظر المكتب ليس عليه */
 const backed = (req) => rowsOf(req, 'returned').some(e => e.mine !== false);   /* أعاده المكتب إليه: عليه الآن ولو كان لبوابة قادمة */
 export const reqOpen = (req) => backed(req) || kindOf(req.kind).open(req);
-/* سطور المطلوب كما ستكون بعد المسودة: ما وصل، وعليه ما كُتب ولم يُرسل (local) */
+/* يوم أعاده المكتب ولم يُعدَّل: يحل محله أول يوم جديد (wb_card_write)، فلا يُحسب من الثلاثة */
+export const staleDay = (req, e) => req.kind === 'dates' && e.state === 'returned' && !e.local;
+/* سطور المطلوب كما ستكون بعد المسودة: ما وصل، وعليه ما كُتب ولم يُرسل (local). ويوم غيره المُعاد لا يظهر: لا يملك فيه شيئاً */
 export function reqRows(req, draft) {
   const mine = Object.entries(draft?.entries || {}).filter(([, e]) => e.req === req.id && !('closed' in e)), by = new Map(mine);
-  const old = (req.entries || []).filter(e => e.state !== 'withdrawn').map(e => by.has(e.id) ? { ...e, ...by.get(e.id), local: true } : e);
+  const old = (req.entries || []).filter(e => e.state !== 'withdrawn' && !(e.mine === false && staleDay(req, e))).map(e => by.has(e.id) ? { ...e, ...by.get(e.id), local: true } : e);
   const ids = new Set(old.map(e => e.id));
   return [...old, ...mine.filter(([id]) => !ids.has(id)).map(([id, e]) => ({ id, state: 'draft', mine: true, ...e, local: true }))].filter(e => !e.remove);
 }
@@ -208,8 +210,8 @@ export function draftError(draft, today, reqs = []) {
     || (Object.keys(draft.entries || {}).length > LIMITS.entries ? { field: 'entries', text: `أرسل ${LIMITS.entries} سطراً على الأكثر في المرة` } : null)
     || reqs.reduce((bad, q) => {
       const mine = Object.values(draft.entries || {}).filter(e => e.req === q.id);
-      if (bad || !mine.length) return bad;
-      const k = kindOf(q.kind), t = mine.filter(e => !e.remove).map(e => k.check(e, today)).find(Boolean) || k.all(reqRows(q, draft).filter(e => e.state !== 'unchosen'));
+      if (bad || !mine.length || (q.kind === 'dates' && datesInfo(q).on)) return bad;   /* اختار المكتب: ما بقي في المسودة يرده الخادم في skipped ولا يحبس البطاقة */
+      const k = kindOf(q.kind), t = mine.filter(e => !e.remove).map(e => k.check(e, today)).find(Boolean) || k.all(reqRows(q, draft).filter(e => e.state !== 'unchosen' && !staleDay(q, e)));
       return t ? { field: 'req:' + q.id, text: t } : null;
     }, null);
 }
