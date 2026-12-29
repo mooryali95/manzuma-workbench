@@ -27,7 +27,7 @@ import { miCached } from '../mi-actions.js';
 import { miCounts } from '../mi-model.js';   /* N4 */
 import { renderMiInbox, unsureNote } from '../components/mi-inbox.js';   /* N4 */
 import { renderNamesPanel, askCardPerson } from '../components/person-names.js';   /* v6_116 */
-import { namesOn, openCount, openNames, ensureNames, namesNow, cardQuestion, ownerIn, eventKeyOf, approvePersonCard, approveTaskCard, NOT_KEPT } from '../person-names-actions.js';
+import { namesOn, openCount, openNames, ensureNames, namesNow, cardQuestion, ownerIn, eventKeyOf, approvePersonCard, approveTaskCard, decisionOf, NOT_KEPT } from '../person-names-actions.js';
 import { aiProbe, aiAnalyze, aiUndo, aiSetMatch, aiLastBatch, matchSources } from '../workshop-ai-actions.js';
 import { matchKindOf, confidenceLabel } from '../workshop-match-model.js';
 import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';
@@ -63,7 +63,6 @@ function wsTabs(store, tab) {
   </div>`;
 }
 function bindWsTabs(root, router, scope) {
-  revealTab(root);
   root.querySelectorAll('.ws-tabs [data-tab]').forEach(b => b.addEventListener('click', () =>
     router.navigate('workshops', b.dataset.tab === 'list' ? { ...scope } : { ...scope, sub: b.dataset.tab })));
 }
@@ -78,6 +77,7 @@ function renderMiTab(root, store, router, params) {
   const panel = root.querySelector('.ws-mi-panel');
   if (!isOwner(store)) { panel.innerHTML = '<div class="tk-empty" data-mi="denied">الوارد من MI للمالك وحده.</div>'; return; }
   renderMiInbox(panel, store, router, params, scope);
+  revealTab(root);   /* أخيراً: يقيس الصفحة، وقياسها فارغة يعيدها إلى أعلاها */
 }
 
 /* v6_116: «أسماء بلا مورد»: للمالك وحده */
@@ -89,6 +89,7 @@ function renderNamesTab(root, store, router, params) {
     ${wsTabs(store, 'names')}<div class="ws-names-panel"></div>`;
   bindWsTabs(root, router, scope);
   renderNamesPanel(root.querySelector('.ws-names-panel'), store, again);
+  revealTab(root);
 }
 
 export function renderWorkshops(root, store, router, params = {}) {
@@ -132,6 +133,7 @@ export function renderWorkshops(root, store, router, params = {}) {
   root.querySelectorAll('[data-ws-st]').forEach(b => b.addEventListener('click', () => go({ wst: b.dataset.wsSt })));
   root.querySelector('[data-ws="new"]')?.addEventListener('click', () => newFlow(store, router));
   bindWsTabs(root, router, {});
+  revealTab(root);
   root.querySelector('[data-ws="from-mi"]')?.addEventListener('click', () => fromMiFlow(store, router, mis));
 }
 
@@ -383,7 +385,7 @@ async function approveFlow(store, router, ws, card, again, setWs) {
         items: [{ head: card.title, plus: [linked.name_ar] }], confirmLabel: 'اعتمد' }) ? { personId: linked.id } : null) : await askCardPerson(store, q, card);
       if (!pick) return;
       let res;
-      try { res = await approvePersonCard(store, ws, card, pick); } catch (e) { toastError(e?.message || String(e)); return; }
+      try { res = await approvePersonCard(store, ws, card, { ...pick, was: decisionOf(q.x) }); } catch (e) { toastError(e?.message || String(e)); return; }
       setWs(res.ws); again();
       return offerUndo(!res.linked ? 'اعتُمدت البطاقة، ولم يُحفظ الاسم. اربطه من «أسماء بلا مورد».'
         : `اعتُمدت البطاقة، ورُبط «${card.title}» بـ«${res.person.name_ar}»${res.moved ? `، ${res.moved === 2 ? 'وانتقلت مهمتان' : `وانتقلت ${count(res.moved, 'task')}`} إلى ملفه` : ''}.`, async () => { setWs(await res.undo(store)); }, again);
@@ -401,6 +403,7 @@ async function approveFlow(store, router, ws, card, again, setWs) {
     const guess = aiWork(card, works) || matchWork(near.map(w => ({ id: w.value, name: w.label })), card.title);
     if (card.col === 'decisions' && !works.length) { toastError('لا عمل حياً يُسجَّل عليه القرار'); return; }
     const own = card.col === 'tasks' && namesOn(store) ? ownerIn(namesNow(store), eventKeyOf(ws), card.owner) : null;
+    const unsure = own && !own.person && !own.unconfirmed.length && S(card.owner).trim() ? [S(card.owner).trim()] : own?.unconfirmed || [];   /* نص بلا اسم (بريد): لا يظهر لمجلس */
     const owner = own?.person ? (own.heard === own.person.name_ar ? own.heard : `${own.person.name_ar} (ورد «${own.heard}»)`) : card.owner;
     return openForm({ title: card.col === 'tasks' ? 'اعتماد مهمة' : 'اعتماد قرار', confirmLabel: 'معاينة…',
       intro: `<p class="ws-q">«${esc(card.title)}»</p>`,
@@ -408,7 +411,7 @@ async function approveFlow(store, router, ws, card, again, setWs) {
         value: S(guess?.id || ''), options: [{ value: '', label: card.col === 'tasks' ? '— بلا —' : 'اختر العمل…' }, ...works] }],
       confirm: (d) => { setTimeout(() => run({ itemId: d.item || null }, { summary: card.col === 'tasks'
         ? `ستُضاف مهمة «${card.title}»${d.item ? ` مرتبطة بـ«${works.find(w => w.value === d.item)?.label}»` : ''}${owner ? ` للمسؤول ${owner}` : ''}.`
-        : `سيُسجَّل القرار على «${works.find(w => w.value === d.item)?.label}».`, note: unsureNote(own?.unconfirmed || []) }), 60); return true; } });
+        : `سيُسجَّل القرار على «${works.find(w => w.value === d.item)?.label}».`, note: unsureNote(unsure) }), 60); return true; } });
   }
   /* الأعمال والأفكار: اربط بالموجود أو أنشئ مبادرة/مشروعاً */
   const pfs = targetOptions(full);

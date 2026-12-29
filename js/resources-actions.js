@@ -187,7 +187,7 @@ export const mergeResource = (store, ...a) => inOneOp(store, (s) => mergeResourc
 async function mergeResourceIn(store, kind, from, into, { after } = {}) {
   const k = kindKey(kind);
   if (k === 'ind' && sharingOn(store.full)) {
-    await ensureNames(store);
+    await ensureNames(store, { fresh: true });
     const ties = await mergeTies(store, from, linkedTaskIds(store, from.id));
     if (ties.length) { toastError(`انقل هذه أولاً أو أزلها: ${ties.join('، ')}.`); return false; }
   } else if (k === 'ind' && (store.full.resource_orgs?.some(r => !r.deleted_at && r.individual_id === from.id)
@@ -225,11 +225,14 @@ async function mergeResourceIn(store, kind, from, into, { after } = {}) {
       await store.actUpdate(it.tb, it.id, { entity_id: String(into.id) });
       undos.push(() => store.actUpdate(it.tb, it.id, { entity_id: String(from.id) }));
     }
-    if (k === 'ind') await moveNamesOnMerge(store, from, into, undos);
+    const named = k === 'ind' && await moveNamesOnMerge(store, from, into, undos);
     await store.actRemove(KIND[k].table, from.id);
     undos.push(() => restoreRow(store, KIND[k].table, from));
     await store.logAudit?.({ action: 'resource_merge', entity_type: KIND[k].subject, entity_id: String(into.id), summary_ar: `دمج «${from.name_ar}» في «${into.name_ar}» (${plan.line})` });
-    offerUndo(`دُمج «${from.name_ar}» في «${into.name_ar}»`, () => inOneOp(store, runUndo), after);
+    offerUndo(`دُمج «${from.name_ar}» في «${into.name_ar}»`, () => {
+      if (named) store.assertOnline('names');   /* أسماؤه لا تدخل الطابور: لا يقال «تم التراجع» ونصفه لم يعد */
+      return inOneOp(store, runUndo);
+    }, after);
     after?.();
     return true;
   } catch (e) { await runUndo(); return fail('تعذّر الدمج', e); }

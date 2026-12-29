@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 /* الأفعال تعرض «تراجع»: عنصر صفحة صوري يكفي */
-const node = () => ({ children: [], style: {}, dataset: {}, classList: { add() {}, remove() {} }, append() {}, appendChild() {}, addEventListener() {}, setAttribute() {}, removeAttribute() {}, querySelector: () => node(), querySelectorAll: () => [], remove() {}, contains: () => false });
+const toasts = [];
+const node = () => { const q = {}, on = {}; return { on, children: [], style: {}, dataset: {}, classList: { add() {}, remove() {} }, append() {}, appendChild(x) { toasts.push(x); }, addEventListener(k, f) { on[k] = f; }, setAttribute() {}, removeAttribute() {}, querySelector: (k) => (q[k] ??= node()), querySelectorAll: () => [], remove() {}, contains: () => false }; };
+/* آخر رسالة «تراجع»: نصها، وضغط زرها (يعيد هل تم) */
+const undoToast = () => { const t = toasts.filter(x => x.className?.includes('toast-undo')).at(-1), b = t.querySelector('.tu-btn'); return { text: t.querySelector('.tu-msg').textContent, press: async () => { await b.on.click(); return b.disabled; } }; };
 globalThis.document ??= { body: node(), createElement: node, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {}, activeElement: null };
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.location ??= { hash: '' };
@@ -254,4 +257,138 @@ test('المصدر: لا سجل قديم، ولا تدخل الأسماء store.
   assert.ok(i > 0 && !/person_names/.test(all)); assert.equal(sb.match(/wb_person_names/g).length, 4);
   assert.match(await read('data/local-adapter.js'), /person_names: _pn, \.\.\.live/);
   for (const p of ['store.js', 'data/realtime-tables.js', 'data/outbox-adapter.js']) assert.ok(!/person_names/.test(await read(p)), p);
+});
+
+/* ─── مراجعة ما قبل الدمج: لكل ملاحظة حالة ─── */
+const REF = (h, ek = 'mi:m1') => ({ ek, key: M.personKey(h) });
+const task = (store, id) => store.full.tasks.find(t => t.id === id);
+test('DB-1: نص المنفّذ في بطاقة ورشة لا يصل إلى مجلس ولو كان بريداً، و«أنا وحدي» يبقيه', async () => {
+  for (const owner of ['سالم العتيبي salem@example.com', 'salem@example.com']) {
+    const run = async (share) => {
+      const card = { id: 'c', col: 'tasks', title: 'عقد', owner, state: 'proposed' }, w = { id: 'w', title: 'لقاء', cards: [card] }, store = await fresh({ full: F([], [w]) });
+      return task(store, (await A.approveTaskCard(store, w, card, { itemId: null }, share)).created[0].id).assignee;
+    };
+    assert.equal(await run({ follow_council_id: 'c1' }), null, owner); assert.equal(await run({ follow_work: true }), null, owner); assert.equal(await run({}), owner, 'أنا وحدي');
+  }
+});
+
+test('M1: إجابة جديدة بعد حذف الفرد المربوط تنقل مهام الربط القديم وتحفظها، و«تراجع» يعيدها إلى الاسم المسموع', async () => {
+  const on = { assignee: 'فلان', assignee_individual_id: 'gone', share_person_id: 'gone' };
+  const mk = () => fresh({ full: F([T('t1', on), T('t9', { ...on, follow_council_id: 'c1' })], [ws()], { individuals: [...structuredClone(IND), { id: 'gone', name_ar: 'فلان', deleted_at: 'x' }] }), feed: [mi()], rows: [row({ id: 'L', heard: 'أبو أحمد', individual_id: 'gone', task_ids: ['t1', 't9'] })] });
+  const store = await mk();
+  assert.equal(await A.linkName(store, [REF('أبو أحمد')], 's'), true);
+  assert.deepEqual(['t1', 't9'].map(i => [task(store, i).assignee_individual_id, task(store, i).share_person_id]), [['s', null], ['s', null]]); assert.deepEqual(store.s.person_names[0].task_ids, ['t1', 't9']);
+  assert.equal(await undoToast().press(), true);
+  assert.equal(store.s.person_names[0].individual_id, 'gone'); assert.deepEqual(['t1', 't9'].map(i => [task(store, i).assignee, task(store, i).assignee_individual_id]), [['أبو أحمد', null], [null, null]]);
+});
+
+test('M2 وADP-3: اعتماد تكليفات فشل ثانيها: ما أُنشئ يُضاف إلى صف الاسم، ويعود مع الخطأ', async () => {
+  const m = mi({ applied: {}, actions: [{ text: 'أ', owner: 'أبو أحمد' }, { text: 'ب', owner: 'أبو أحمد' }] });
+  const mk = async () => { const s = await fresh({ full: F([]), feed: [m], rows: [row({ heard: 'أبو أحمد', individual_id: 's' })] }), real = s.taskCreate; let n = 0; s.taskCreate = async (r) => { if (++n === 2) throw new Error('انقطع'); return real(r); }; return s; };
+  let store = await mk(), err = await A.approveMiActions(store, m, [0, 1], null, {}).catch(e => e);
+  assert.equal(err.message, 'انقطع'); assert.equal(err.created.length, 1); assert.equal(err.kept, true); assert.ok(err.row.applied.a);
+  assert.deepEqual(store.s.person_names[0].task_ids, [err.created[0].id]);
+  m.applied = {}; store = await mk(); store.adapter.savePersonNames = async () => { throw new Error('x'); };
+  err = await A.approveMiActions(store, m, [0, 1], null, {}).catch(e => e); assert.equal(err.kept, false, 'يُقال إن ارتباطها لم يُحفظ');
+  assert.match(await readFile(new URL('../js/components/mi-inbox.js', import.meta.url), 'utf8'), /created: e\.created, kept: e\.kept/);
+});
+
+test('M3: «N/A» وأمثالها لا أحد، ولا تُقسم اسمين', () => {
+  for (const v of ['N/A', 'n/a', ' N / A ', 'none', 'غير معروف', 'لم يُحدَّد', 'لم يحدد']) assert.deepEqual(M.splitNames(v), [], v);
+});
+
+test('M5: البريد بجوار الاسم يُحذف وحده ويبقى الاسم', () => {
+  for (const v of ['سالم العتيبي salem@example.com', 'سالم العتيبي <s@x.com>', 'سالم العتيبي (s@x.com)', 'سالم العتيبي، s@x.com', 's@x.com؛ سالم العتيبي']) { assert.equal(M.nameText(v), 'سالم العتيبي', v); assert.deepEqual(M.splitNames(v), ['سالم العتيبي'], v); }
+  for (const v of ['a@b.com', '<a@b.com>', '(a@b.com)']) assert.equal(M.nameText(v), '', v);
+  assert.equal(taskFromAction({}, { text: 'x', owner: 'سالم <s@x.com>' }).assignee, 'سالم');
+  /* مهمة قديمة نصها فيه البريد تنتقل مع اسمها */
+  const f = F([T('t1', { assignee: 'أبو أحمد <s@x.com>' })]), x = of(M.heardNames(f, [mi({ actions: [{ text: 'إعداد العرض', owner: 'أبو أحمد <s@x.com>' }] })], []), 'أبو أحمد');
+  assert.deepEqual(M.tasksToMove(f, x, me).map(t => t.id), ['t1']);
+});
+
+test('M6: بطاقة صارت باسمين لا تُطوى في تكليف باسم واحد، ولا العكس', () => {
+  const w = ws(); w.cards[0].owner = 'أبو أحمد، سارة';
+  const f = F([T('t1'), T('t9', { assignee: null, follow_council_id: 'c' })], [w]), x = of(M.heardNames(f, [mi()], []), 'أبو أحمد');
+  assert.deepEqual(x.work.map(k => [!!k.two, k.tasks]), [[false, ['t1']], [true, ['t9']]]); assert.deepEqual(M.tasksToMove(f, x, me).map(t => t.id), ['t1']);
+  const back = ws(), y = of(M.heardNames(F([T('t9')], [back]), [mi({ actions: [{ text: 'إعداد العرض', owner: 'أبو أحمد، سارة' }] })], []), 'أبو أحمد');
+  assert.deepEqual(y.work.map(k => [!!k.two, k.tasks]), [[true, ['t1']], [false, ['t9']]]);
+});
+
+test('ADP-1: «تراجع» دون اتصال لا يمس مهمة ولا صفاً، في الربط والفرد الجديد و«ليس هو» والدمج', async () => {
+  const { mergeResource } = await import('../js/resources-actions.js'), rowsOn = (p, ids) => [row({ id: 'L', heard: 'أبو أحمد', individual_id: p, task_ids: ids })];
+  const cases = {
+    'الربط': [{}, (s) => A.linkName(s, [REF('أبو أحمد')], 's')],
+    'فرد جديد': [{}, (s) => A.newPersonForName(s, [REF('أبو أحمد')], 'ماجد')],
+    'ليس هو': [{ rows: rowsOn('s', ['t1']), t: { assignee: 'سالم العتيبي', assignee_individual_id: 's' } }, (s) => A.unlinkName(s, 'L')],
+    'الدمج': [{ rows: rowsOn('s', ['t1']), t: { assignee: 'سالم العتيبي', assignee_individual_id: 's' } }, (s) => mergeResource(s, 'ind', IND[0], IND[1])]
+  };
+  /* off: عُرف الانقطاع. stale: لم يُعرف بعد، والمهام تدخل الطابور والأسماء تُرفض */
+  for (const [name, [o, run]] of Object.entries(cases)) for (const how of ['off', 'stale']) {
+    const store = await fresh({ full: F([T('t1', o.t)], [], { council_seats: [], resource_orgs: [] }), feed: [mi()], rows: structuredClone(o.rows || []) });
+    assert.equal(await run(store), true, name);
+    const was = JSON.stringify([store.s.person_names, store.full.tasks]), real = store.taskUpdate; let sent = 0;
+    if (how === 'off') store.online = false; else for (const k of ['savePersonNames', 'removePersonNames']) store.adapter[k] = async () => { throw Object.assign(new Error('Failed to fetch'), { kind: 'names' }); };
+    store.taskUpdate = async (...a) => { sent++; return real(...a); };
+    const failed = !(await undoToast().press());   /* الزر يعود صالحاً إن تعذّر التراجع */
+    assert.equal(sent, 0, `${name} ${how}`); assert.equal(JSON.stringify([store.s.person_names, store.full.tasks]), was, `${name} ${how}`);
+    if (name !== 'الدمج' || how === 'off') assert.ok(failed, `${name} ${how}: لا يقال «تم التراجع»`);
+  }
+});
+
+test('ADP-2: حفظ فشل بعد أول صف يعود كله، في الربط والدمج', async () => {
+  const two = () => [mi(), mi({ id: 'm2', actions: [], applied: {}, participants: ['أبو أحمد'] })];
+  const half = (store) => { const real = store.adapter.savePersonNames; let n = 0; store.adapter.savePersonNames = async (rows) => { if (++n > 1) return real(rows); await real(rows.slice(0, 1)); throw new Error('انقطع'); }; };
+  let store = await fresh({ full: F([]), feed: two(), rows: ['m1', 'm2'].map(m => row({ id: m, source_id: m, heard: 'أبو أحمد', created_at: m })) }); half(store);
+  assert.equal(await A.linkName(store, [REF('أبو أحمد'), REF('أبو أحمد', 'mi:m2')], 's'), false);
+  assert.deepEqual(store.s.person_names.map(r => r.individual_id), [null, null]);
+  store = await fresh({ full: F([]), feed: two(), rows: ['m1', 'm2'].map(m => row({ id: m, source_id: m, heard: 'أبو أحمد', individual_id: 's' })) }); half(store);
+  const undos = []; await assert.rejects(A.moveNamesOnMerge(store, IND[0], IND[1], undos), /انقطع/);
+  for (const u of undos.reverse()) await u();
+  assert.deepEqual(store.s.person_names.map(r => r.individual_id), ['s', 's']);
+});
+
+test('ADP-4: جواب على صفحة قديمة يُرفض ولا يكتب فوق جواب جهاز آخر', async () => {
+  const key = REF('أبو أحمد');
+  for (const [name, run] of Object.entries({ 'ربط': (s) => A.linkName(s, [key], 'k'), 'تجاهل': (s) => A.ignoreName(s, [key]), 'فرد جديد': (s) => A.newPersonForName(s, [key], 'ماجد') })) {
+    const store = await fresh({ full: FULL(), feed: [mi()] });
+    store.s.person_names = [row({ id: 'other', heard: 'أبو أحمد', individual_id: 's', task_ids: ['t1'] })]; Object.assign(task(store, 't1'), { assignee_individual_id: 's' });   /* من جهاز آخر */
+    assert.equal(await run(store), false, name);
+    assert.deepEqual(store.s.person_names.map(r => [r.id, r.individual_id, r.task_ids]), [['other', 's', ['t1']]], name); assert.equal(store.full.individuals.length, IND.length, name); assert.equal(task(store, 't1').assignee_individual_id, 's');
+  }
+  /* ما رآه المالك لا ما وصل إلى الذاكرة بعد أن فُتح النموذج */
+  let store = await fresh({ full: FULL(), feed: [mi()], rows: [row({ heard: 'أبو أحمد', individual_id: 's' })] });
+  assert.equal(await A.linkName(store, [{ ...key, was: '' }], 'k'), false); assert.equal(store.s.person_names[0].individual_id, 's');
+  /* «ليس هو» بعد أن غيّره جهاز آخر */
+  store = await fresh({ full: FULL(), feed: [mi()], rows: [row({ id: 'L', heard: 'أبو أحمد', individual_id: 's' })] }); store.s.person_names[0].individual_id = 'k';
+  assert.equal(await A.unlinkName(store, 'L'), false); assert.equal(store.s.person_names[0].individual_id, 'k');
+  /* وبطاقة الشخص في ورشة: لا تُعتمد ولا يُنشأ فرد */
+  const card = { id: 'c', col: 'people', title: 'أبو أحمد', state: 'proposed' }, w = { id: 'w', title: 'لقاء', cards: [card] };
+  store = await fresh({ full: F([], [w]) }); store.s.person_names = [row({ source: 'workshop', source_id: 'w', heard: 'أبو أحمد', individual_id: 's' })];
+  await assert.rejects(A.approvePersonCard(store, w, card, { name: 'ماجد', was: '' }), /تغيّرت الأسماء/); assert.equal(store.full.individuals.length, IND.length); assert.equal(store.full.workshops[0].cards[0].state, 'proposed');
+});
+
+test('ui-2: التجاهل يشمل ما عليه العلامة وما يصل بعده، لا ما كان على القائمة', async () => {
+  const at = (d) => new Date(Date.UTC(2026, 11, d)).toISOString(), m = (id, d) => mi({ id, participants: ['زياد'], actions: [], applied: {}, imported_at: at(d) });
+  const state = (rows, feed, ek) => of(M.heardNames(F([]), feed, rows), 'زياد', ek);
+  const no = row({ heard: 'زياد', created_at: at(10) });
+  assert.equal(state([no], [m('m1', 1), m('m2', 9)], 'mi:m2').state, 'open', 'كان على القائمة'); assert.equal(state([no], [m('m1', 1), m('m2', 11)], 'mi:m2').carried, true, 'وصل بعده');
+  const w = (d) => [{ id: 'w', title: 'و', created_at: at(d), cards: [{ id: 'c', col: 'people', title: 'زياد', state: 'proposed' }] }], ofW = (d) => of(M.heardNames(F([], w(d)), [m('m1', 1)], [no]), 'زياد', 'workshop:w').state;
+  assert.equal(ofW(9), 'open'); assert.equal(ofW(11), 'ignored');
+  const store = await fresh({ full: F([]), feed: [m('m1', 1), m('m2', 9)] });
+  assert.equal(await A.ignoreName(store, [REF('زياد')]), true); assert.equal(A.openCount(store), 1); assert.ok(!/ولن يُسأل/.test(undoToast().text), 'بقي سؤال: لا وعد');
+  assert.equal(await A.ignoreName(store, [REF('زياد', 'mi:m2')]), true); assert.equal(A.openCount(store), 0); assert.match(undoToast().text, /ولن يُسأل عنه لاحقاً/);
+});
+
+test('ui-5: «يعود الاسم إلى القائمة» حين يعود سؤالاً فقط', async () => {
+  const at = (d) => new Date(Date.UTC(2026, 11, d)).toISOString(), m = (id, d, n = 'زياد') => mi({ id, participants: [n], actions: [], applied: {}, imported_at: at(d) });
+  const asks = async (feed, rows) => A.unlinkPreview(await fresh({ full: F([]), feed, rows }), 'L').asks, L = row({ id: 'L', heard: 'زياد', individual_id: 's', created_at: at(12) });
+  assert.equal(await asks([m('m1', 1)], [L]), true); assert.equal(await asks([m('m1', 1, 'خالد')], [L]), false, 'غاب عن نسخة الاجتماع');
+  const no = row({ source_id: 'm2', heard: 'زياد', created_at: at(10) });
+  assert.equal(await asks([m('m1', 1), m('m2', 2)], [L, no]), true, 'تُجوهل في غيره وهذا كان على القائمة'); assert.equal(await asks([m('m1', 11), m('m2', 2)], [L, no]), false, 'يُحمل إليه التجاهل');
+});
+
+test('ui-7: يوم الاجتماع بتوقيت الرياض', () => {
+  const day = (x, w = []) => M.heardNames(F([], w), x ? [mi(x)] : [], [])[0].date;
+  assert.equal(day({ started_at: '2026-12-10T22:30:00Z' }), '2026-12-11'); assert.equal(day({ started_at: '2026-12-10T09:00:00Z' }), '2026-12-10');
+  assert.equal(day(null, [ws({ mi_meeting_id: null, held_on: '2026-12-10' })]), '2026-12-10'); assert.equal(day({ started_at: null }), '');
 });

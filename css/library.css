@@ -26,6 +26,7 @@
 .lib-card:hover { box-shadow: 0 4px 14px var(--line-strong); transform: translateY(-1px); }
 .lib-card-h { display: flex; gap: 8px; align-items: flex-start; }
 .lib-card-h h5 { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.lib-card-h h5:focus { outline: none; }
 .lib-meta, .lib-counts { margin: 0; font-size: 12.5px; }
 .lib-counts { color: var(--gold-ink); }
 .lib-ex { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.7; overflow-wrap: anywhere; }

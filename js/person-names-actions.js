@@ -2,6 +2,8 @@
  * person-names-actions.js (v6_116): قرارات المالك في أسماء الاجتماعات والورش، خارج Store (واجهته ثابتة).
  * القرارات في الذاكرة وحدها: لا تدخل store.full ولا التخزين ولا الطابور ولا السجل القديم الذي تحمّله كل جلسة.
  * كل ربط يمر بدالة واحدة (linkIn): الصف أولاً بمعرّفات المهام، ثم المهام. وما فشل نصفه يعود كله.
+ * الترتيب في كل كتابة: تُقرأ القرارات من جديد ويُرفض جواب على قديم، ثم تُسجَّل خطوة الإرجاع، ثم الصفوف، ثم المهام.
+ * و«تراجع» يبدأ بالصفوف أيضاً: لا تدخل طابور «دون اتصال»، فإن رُفضت لم تُمس مهمة.
  */
 import { heardNames, liveEvents, nameGroups, orgKeysOf, personKey, splitNames, kindOf, tasksToMove, tasksToReturn, heldTasks } from './person-names-model.js';
 import { miCached, miRefresh, miFetched, miApproveActions } from './mi-actions.js';
@@ -103,25 +105,40 @@ async function drop(s, ids) { if (!ids.length) return; ready(s); await s.adapter
 const rowOf = (x, individual_id, task_ids = []) => ({ ...(x.row ? { id: x.row.id, name_key: x.row.name_key, heard: x.row.heard } : { name_key: x.key.slice(0, 200), heard: x.heard }), source: x.event.source, source_id: x.event.source_id, individual_id, task_ids });
 const plain = ({ id, source, source_id, name_key, heard, individual_id, task_ids }) => ({ id, source, source_id, name_key, heard, individual_id, task_ids });
 const sameName = (r, x) => r.source === x.event.source && S(r.source_id) === S(x.event.source_id) && personKey(r.heard) === x.key;
-/* حفظ قرار لكل مدخل: يبقى صف واحد للاسم في الحدث. يعيد دالة تراجع */
+/* حفظ قرار لكل مدخل: يبقى صف واحد للاسم في الحدث. يعيد دالة تراجع. الحفظ صف بعد صف: إن فشل أوسطه عاد ما قبله */
 async function decide(s, list) {
-  const undos = [], back = async (q) => { for (const u of [...undos].reverse()) await u(q); };
+  const back = async (q) => {
+    const had = list.filter(({ x }) => x.row), fresh = list.filter(({ x }) => !x.row);
+    ready(q);
+    await drop(q, st.rows.filter(r => fresh.some(({ x }) => sameName(r, x))).map(r => r.id));
+    if (had.length) await save(q, had.map(({ x }) => ({ ...plain(x.row), id: st.rows.find(r => sameName(r, x))?.id || x.row.id })));
+  };
   try {
-    const saved = await save(s, list.map(({ x, id, tasks }) => rowOf(x, id, tasks)));
-    undos.push(async (q) => {
-      const had = list.filter(({ x }) => x.row), fresh = list.filter(({ x }) => !x.row);
-      await drop(q, st.rows.filter(r => fresh.some(({ x }) => sameName(r, x))).map(r => r.id));
-      if (had.length) await save(q, had.map(({ x }) => ({ ...plain(x.row), id: st.rows.find(r => sameName(r, x))?.id || x.row.id })));
-    });
+    await save(s, list.map(({ x, id, tasks }) => rowOf(x, id, tasks)));
     await drop(s, list.flatMap(({ x }) => x.extra).map(r => r.id));   /* صفوف بمفتاح قديم لا قرار فيها بعد الآن */
-    return { saved, back };
+    return back;
   } catch (e) { await back(s).catch(() => {}); throw e; }
 }
+const STALE = 'تغيّرت الأسماء. أعد فتح الصفحة.';
+/* القرار في الاسم الآن: '' لم يُجب، '-' متجاهَل، وإلا الفرد */
+export const decisionOf = (x) => (x?.row ? S(x.row.individual_id) || '-' : '');
+const at = (now, r) => now?.entries.find(x => x.ek === r.ek && x.key === r.key);
 /* المداخل كما هي الآن: ما رُسم قد يكون قديماً */
 function freshEntries(store, refs) {
-  const now = namesNow(store), out = refs.map(r => now?.entries.find(x => x.ek === r.ek && x.key === r.key)).filter(Boolean);
-  if (!out.length) throw new Error('تغيّرت الأسماء. أعد فتح الصفحة.');
+  const now = namesNow(store), out = refs.map(r => at(now, r)).filter(Boolean);
+  if (!out.length) throw new Error(STALE);
   return out;
+}
+async function reread(store) {
+  await ensureNames(store, { fresh: true });
+  if (st.phase === 'error') throw new Error('تعذّرت قراءة الأسماء. أعد المحاولة.');
+}
+/* جواب على صفحة لم تر جواب جهاز آخر لا يُكتب فوقه. was: القرار الذي رآه المالك، وإلا ما في الذاكرة */
+async function sameAsSeen(store, refs) {
+  const now = namesNow(store), was = refs.map(r => r.was ?? decisionOf(at(now, r)));
+  await reread(store);
+  const next = namesNow(store);
+  if (next && refs.some((r, i) => decisionOf(at(next, r)) !== was[i])) throw new Error(STALE);
 }
 /* الدالة الواحدة التي تكتب ربطاً: الصفوف، ثم مهام الاسم التي كتبها المالك. skip: ما أزال علامته */
 async function linkIn(s, refs, personId, { skip = [] } = {}) {
@@ -131,15 +148,17 @@ async function linkIn(s, refs, personId, { skip = [] } = {}) {
   const list = freshEntries(s, refs).map(x => {
     const tasks = tasksToMove(s.full, x, me).filter(t => !no.has(S(t.id)));
     const had = x.row && S(x.row.individual_id) === S(person.id) ? x.row.task_ids || [] : [];
-    return { x, id: S(person.id), move: tasks, tasks: [...new Set([...had, ...tasks.map(t => S(t.id))])] };
+    /* مهمة على فرد محذوف: «تراجع» يعيدها إلى الاسم المسموع، فلا تُسند إلى محذوف */
+    const heard = new Map(x.row ? tasksToReturn(s.full, x.row, me).map(r => [S(r.id), r.patch]) : []);
+    return { x, id: S(person.id), move: tasks.map(t => ({ t, was: t.assignee_individual_id != null && heard.get(S(t.id)) || assigneeWas(s.full, t) })), tasks: [...new Set([...had, ...tasks.map(t => S(t.id))])] };
   });
-  const { back } = await decide(s, list), undos = [back];
-  const undo = async (q) => { for (const u of [...undos].reverse()) await u(q); };
+  const back = await decide(s, list), undos = [];
+  const undo = async (q) => { await back(q); for (const u of [...undos].reverse()) await u(q); };
   let moved = 0;
   try {
-    for (const t of list.flatMap(l => l.move)) {
-      const was = assigneeWas(s.full, t), id = t.id;
-      await s.taskUpdate(id, { assignee_individual_id: S(person.id), assignee: person.name_ar });
+    for (const { t, was } of list.flatMap(l => l.move)) {
+      const id = t.id;
+      await s.taskUpdate(id, { assignee_individual_id: S(person.id), assignee: person.name_ar, ...(t.share_person_id != null ? { share_person_id: null } : {}) });
       undos.push(async (q) => { const cur = (q.full.tasks || []).find(k => S(k.id) === S(id)); if (cur && S(cur.assignee_individual_id) === S(person.id)) await q.taskUpdate(id, was); });
       moved++;
     }
@@ -164,10 +183,11 @@ export function eventsText(events) {
 }
 const movedText = (n) => (n ? `، ${n === 2 ? 'وانتقلت مهمتان' : `وانتقلت ${count(n, MOVED)}`} إلى ملفه` : '');
 const say = (what, e) => { toastError(`${what}: ${friendlyError(e?.message || String(e))}`); return false; };
-/* فعل بعملية واحدة، ورسالته بـ«تراجع» */
-async function act(store, what, after, fn) {
+/* فعل بعملية واحدة، ورسالته بـ«تراجع». refs: الأسماء التي يُجاب عنها، ولا يُكتب فوق قرار لم يره المالك */
+async function act(store, what, after, fn, refs = []) {
   try {
     ready(store);
+    if (refs.length) await sameAsSeen(store, refs);
     const { text, undo } = await inOneOp(store, fn);
     after?.();
     offerUndo(text, () => inOneOp(store, (q) => undo(q)), after);
@@ -179,39 +199,45 @@ async function act(store, what, after, fn) {
 export const linkName = (store, refs, personId, { heard = '', skip = [], after } = {}) => act(store, 'تعذّر الربط', after, async (s) => {
   const r = await linkIn(s, refs, personId, { skip });
   return { undo: r.undo, text: `رُبط «${heard || r.entries[0].heard}» بـ«${r.person.name_ar}» في ${eventsText(r.entries.map(x => x.event))}${movedText(r.moved)}.` };
-});
+}, refs);
 export const newPersonForName = (store, refs, name, { heard = '', skip = [], after } = {}) => act(store, 'تعذّرت الإضافة', after, async (s) => {
   const orgId = freshEntries(s, refs).find(x => x.orgId)?.orgId || null, row = await createPerson(s, name, orgId);
   try {
     const r = await linkIn(s, refs, row.id, { skip });
     return { text: `أُضيف «${row.name_ar}» ورُبط به «${heard || r.entries[0].heard}»${movedText(r.moved)}.`, undo: async (q) => { await r.undo(q); await q.actRemove('individuals', row.id); } };
   } catch (e) { await s.actRemove('individuals', row.id).catch(() => {}); throw e; }
-});
+}, refs);
 export const ignoreName = (store, refs, { after } = {}) => act(store, 'تعذّر التجاهل', after, async (s) => {
-  const list = freshEntries(s, refs), { back } = await decide(s, list.map(x => ({ x, id: null, tasks: [] })));
-  const quiet = list.every(x => !(x.cand?.people.length));
+  const list = freshEntries(s, refs), back = await decide(s, list.map(x => ({ x, id: null, tasks: [] })));
+  const quiet = list.every(x => !(x.cand?.people.length)) && !namesNow(s).entries.some(x => x.state === 'open' && list.some(y => y.key === x.key));
   return { undo: back, text: `تُجوهل «${list[0].heard}» في ${eventsText(list.map(x => x.event))}.${quiet ? ' ولن يُسأل عنه لاحقاً ما لم يُضف مورد بهذا الاسم.' : ''}` };
-});
+}, refs);
 /* «أرجِع»: يُسأل عن الاسم من جديد في كل اجتماعاته، ومنها ما حُمل إليه التجاهل */
 export const restoreName = (store, key, { heard = '', after } = {}) => act(store, 'تعذّر الإرجاع', after, async (s) => {
   const now = namesNow(s), nulls = st.rows.filter(r => r.individual_id == null && personKey(r.heard) === key);
   const extra = now.entries.filter(x => x.key === key && x.row && x.row.individual_id == null).flatMap(x => x.extra);
-  if (!nulls.length) throw new Error('تغيّرت الأسماء. أعد فتح الصفحة.');
+  if (!nulls.length) throw new Error(STALE);
   const back = [...new Map(nulls.map(r => [`${r.source}:${r.source_id}`, plain(r)])).values()];
   await drop(s, [...new Set([...nulls, ...extra].map(r => S(r.id)))]);
   return { text: `عاد «${heard || nulls[0].heard}» إلى القائمة.`, undo: (q) => save(q, back.filter(r => !st.rows.some(x => x.source === r.source && S(x.source_id) === S(r.source_id) && personKey(x.heard) === key))) };
 });
-/* «ليس هو»: يُحذف الصف، ويعود ما نقله هذا الربط وحده وما زال على الفرد */
-export const unlinkPreview = (store, rowId) => { const row = st.rows.find(r => S(r.id) === S(rowId)); return row ? { row, tasks: tasksToReturn(store.full, row, store.myUserId) } : null; };
+/* «ليس هو»: يُحذف الصف، ويعود ما نقله هذا الربط وحده وما زال على الفرد. asks: هل يعود الاسم سؤالاً (لا يعود إن غاب عن نسخة الاجتماع أو حُمل إليه تجاهل) */
+const sameRow = (row) => (r) => r.source === row.source && S(r.source_id) === S(row.source_id) && personKey(r.heard) === personKey(row.heard);
+export function unlinkPreview(store, rowId) {
+  const row = st.rows.find(r => S(r.id) === S(rowId));
+  if (!row) return null;
+  const same = sameRow(row), left = heardNames(store.full, miCached(), st.rows.filter(r => !same(r)), orgKeysOf(store.full)).find(x => x.ek === `${row.source}:${row.source_id}` && x.key === personKey(row.heard));
+  return { row, tasks: tasksToReturn(store.full, row, store.myUserId), asks: left?.state === 'open' };
+}
 export const unlinkName = (store, rowId, { after } = {}) => act(store, 'تعذّر فك الربط', after, async (s) => {
+  const seen = st.rows.find(r => S(r.id) === S(rowId))?.individual_id;
+  await reread(s);
   const p = unlinkPreview(s, rowId);
-  if (!p) throw new Error('تغيّرت الأسماء. أعد فتح الصفحة.');
-  const row = plain(p.row), person = personOf(s, row.individual_id), undos = [];
-  const same = (r) => r.source === row.source && S(r.source_id) === S(row.source_id) && personKey(r.heard) === personKey(row.heard);
-  const undo = async (q) => { for (const u of [...undos].reverse()) await u(q); };
-  await drop(s, st.rows.filter(same).map(r => r.id));
-  undos.push((q) => save(q, [{ ...row, id: st.rows.find(same)?.id || row.id }]));
+  if (!p || S(p.row.individual_id) !== S(seen)) throw new Error(STALE);
+  const row = plain(p.row), same = sameRow(row), person = personOf(s, row.individual_id), undos = [];
+  const undo = async (q) => { await save(q, [{ ...row, id: st.rows.find(same)?.id || row.id }]); for (const u of [...undos].reverse()) await u(q); };
   try {
+    await drop(s, st.rows.filter(same).map(r => r.id));
     for (const { id, task, patch } of p.tasks) {
       const was = assigneeWas(s.full, task);
       await s.taskUpdate(id, patch);
@@ -222,7 +248,7 @@ export const unlinkName = (store, rowId, { after } = {}) => act(store, 'تعذّ
 });
 
 /* ─── الاعتماد ─── */
-/* المنفّذ لتكليف من حدث: فرد مربوط يُسند إليه، وما لم يُربط لا يقرأ مجلسٌ اسمه المسموع */
+/* المنفّذ لتكليف من حدث: فرد مربوط يُسند إليه، وما لم يُربط لا يقرأ مجلسٌ نصه، اسماً كان أو بريداً */
 export function ownerIn(now, ek, owner) {
   const names = splitNames(owner), x = names.length === 1 ? entryOf(now, ek, names[0]) : null;
   const person = x?.state === 'linked' ? now.people.find(p => S(p.id) === S(x.row.individual_id)) || null : null;
@@ -232,7 +258,7 @@ export function ownerPatch(now, ek, owner, share = {}) {
   if (!now) return {};
   const o = ownerIn(now, ek, owner);
   if (o.person) return { assignee_individual_id: S(o.person.id), assignee: o.person.name_ar };
-  return o.unconfirmed.length && (share.follow_council_id != null || share.follow_work) ? { assignee: null } : {};
+  return S(owner).trim() && (share.follow_council_id != null || share.follow_work) ? { assignee: null } : {};
 }
 /* المهام المعتمدة بعد الربط تُضاف إلى صفه، فيعيدها «ليس هو» وينقلها الدمج. made: [{ key, id }] */
 export async function addLinkedTasks(s, ek, made) {
@@ -248,9 +274,11 @@ export async function approveMiActions(store, row, idxs, itemId, share) {
   const now = namesNow(store), ek = `mi:${row.id}`;
   if (!now) return { ...await miApproveActions(store, row, idxs, itemId, share), kept: true };
   return inOneOp(store, async (s) => {
-    const res = await miApproveActions(s, row, idxs, itemId, (a) => ({ ...share, ...ownerPatch(now, ek, a.owner, share) }));
-    const made = res.created.map(c => ({ id: c.id, key: ownerIn(now, ek, row.actions?.[c.i]?.owner) })).filter(m => m.key.person).map(m => ({ id: m.id, key: m.key.key }));
-    return { ...res, kept: await addLinkedTasks(s, ek, made) };
+    const keepIds = (created) => addLinkedTasks(s, ek, created.map(c => ({ id: c.id, key: ownerIn(now, ek, row.actions?.[c.i]?.owner) })).filter(m => m.key.person).map(m => ({ id: m.id, key: m.key.key })));
+    try {
+      const res = await miApproveActions(s, row, idxs, itemId, (a) => ({ ...share, ...ownerPatch(now, ek, a.owner, share) }));
+      return { ...res, kept: await keepIds(res.created) };
+    } catch (e) { if (e?.created?.length) e.kept = await keepIds(e.created); throw e; }   /* اعتُمد بعضها ثم فشل ما بعده */
   });
 }
 /* بطاقة مهمة في ورشة */
@@ -266,6 +294,7 @@ export async function approveTaskCard(store, ws, card, opts, share = {}) {
 export async function approvePersonCard(store, ws, card, pick) {
   const ek = eventKeyOf(ws), name = splitNames(card.title)[0] || '', key = personKey(name);
   return inOneOp(store, async (s) => {
+    if (key && namesOn(s) && s.online !== false) await sameAsSeen(s, [{ ek, key, ...(pick.was != null ? { was: pick.was } : {}) }]);
     let person = pick.personId != null ? personOf(s, pick.personId) : null, made = [];
     if (!person) {
       if (!pick.name) throw new Error('اختر فرداً من الموارد');
@@ -298,16 +327,18 @@ export function mergeNamesLine(store, personId) {
   const events = [...new Map(st.rows.filter(r => S(r.individual_id) === S(personId)).map(r => [`${r.source}:${r.source_id}`, r])).values()], n = linkedTaskIds(store, personId).length;
   return events.length ? `وأسماؤه في ${eventsText(events)}${n ? ` ومعها ${n === 2 ? 'مهمتان' : count(n, MOVED)}` : ''}` : '';
 }
-/* داخل عملية الدمج: الصفوف ومهامها إلى الباقي. يدفع التراجع في undos خطوة بخطوة */
+/* داخل عملية الدمج: الصفوف ومهامها إلى الباقي. خطوة تراجع واحدة في undos: الصفوف ثم المهام. يعيد هل نُقل شيء */
 export async function moveNamesOnMerge(s, from, into, undos) {
-  if (!namesOn(s)) return;
+  if (!namesOn(s)) return false;
   const rows = st.rows.filter(r => S(r.individual_id) === S(from.id)).map(plain), ids = linkedTaskIds(s, from.id);
-  if (!rows.length) return;
+  if (!rows.length) return false;
+  const tasks = [];
+  undos.push(async () => { await save(s, rows); for (const u of [...tasks].reverse()) await u(); });
   await save(s, rows.map(r => ({ ...r, individual_id: S(into.id) })));
-  undos.push(() => save(s, rows));
   for (const id of ids) {
     const t = s.full.tasks.find(k => S(k.id) === id), was = assigneeWas(s.full, t);
     await s.taskUpdate(id, { assignee_individual_id: S(into.id), assignee: into.name_ar, ...(t.share_person_id != null ? { share_person_id: null } : {}) });
-    undos.push(() => s.taskUpdate(id, was));
+    tasks.push(() => s.taskUpdate(id, was));
   }
+  return true;
 }

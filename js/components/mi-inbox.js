@@ -18,7 +18,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { MI_STATES, GENERAL, miParams, miQuery, miEntities, miBadge, defaultEntity, entityName, filterMi, miCounts, durationAr, pending } from '../mi-model.js';
 import { nameText } from '../person-names-model.js';
 import { miClearCache, miCached, miCacheAt, miRefresh, miDetail, miAudio, miImport, miSetState, miUndoImport, miApproveDecision, miUndoActions, miPushEntities } from '../mi-actions.js';
-import { namesNow, namesPhase, namesOn, ensureNames, openNames, approveMiActions, ownerIn, NOT_KEPT } from '../person-names-actions.js';   /* v6_116 */
+import { namesNow, namesPhase, namesOn, ensureNames, openNames, approveMiActions, ownerIn, openCount, NOT_KEPT } from '../person-names-actions.js';   /* v6_116 */
 import { miNamesHtml, bindMiNames, NAMES_SETUP } from './person-names.js';
 import { readerHtml } from './library-panel.js';
 import { inOneOp } from '../one-op.js';
@@ -56,6 +56,7 @@ export function renderMiInbox(panel, store, router, params = {}, scope = {}) {
   const again = () => {
     renderMiInbox(panel, store, router, params, scope);
     const n = document.querySelector('[data-tab="mi"] .hub-n'); if (n) n.textContent = String(miCounts(miCached()).new);
+    const w = document.querySelector('[data-tab="names"] .hub-n'); if (w) w.textContent = String(openCount(store));
   };
   const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
   const active = f.q || f.entities.length || f.from || f.to;
@@ -188,7 +189,7 @@ function cardHtml(r, full, online, names) {
     nameOf([...(full.projects || []), ...(full.initiatives || []), ...(full.products || [])], r.item_id)].filter(Boolean).join(' · ') : '';
   return `<article class="lib-card mi-card" data-mi-card="${attr(r.id)}" data-state="${attr(r.state || 'new')}">
     <header class="lib-card-h">${(r.state || 'new') === 'new' ? `<input type="checkbox" data-mi="pick" value="${attr(r.id)}" aria-label="حدّد ${attr(r.title)}">` : ''}
-      <h5>${esc(r.title || 'اجتماع بلا عنوان')}</h5>${badgeHtml(r, full)}</header>
+      <h5 tabindex="-1">${esc(r.title || 'اجتماع بلا عنوان')}</h5>${badgeHtml(r, full)}</header>
     <p class="lib-meta muted">${esc(meta)}${r.has_summary ? '' : ' · <span class="mi-nosum">بلا ملخص بعد</span>'}</p>
     ${where ? `<p class="lib-meta mi-where">🔗 ${esc(where)}</p>` : ''}
     ${(r.summary_preview || r.summary) ? `<p class="lib-ex">${esc(S(r.summary_preview || r.summary).slice(0, 220))}</p>` : ''}
@@ -342,7 +343,7 @@ async function approveTasks(store, r, panel, again) {
   if (!(await wait)) return;
   let res;
   try { res = await approveMiActions(store, r, idxs, r.item_id || null, sf?.patch() || {}); }
-  catch (e) { toastError(e?.message || String(e)); res = e?.created?.length ? { row: e.row, created: e.created } : null; if (!res) { again(); return; } }
+  catch (e) { toastError(e?.message || String(e)); res = e?.created?.length ? { row: e.row, created: e.created, kept: e.kept } : null; if (!res) { again(); return; } }
   again();
   if (res.created.length) offerUndo(`أُضيفت ${res.created.length} مهمة${res.kept === false ? `.${NOT_KEPT}` : ''}`, async () => { await miUndoActions(store, res.row, res.created); }, again);
 }

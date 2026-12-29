@@ -102,7 +102,9 @@ async function miApproveActionsIn(store, row, idxs, itemId = null, share = {}) {
   for (const i of idxs) {
     const a = pending(cur).actions[i];
     if (!a || a.done) continue;
-    const t = await store.taskCreate(taskFromAction(cur, a, itemId, { wide: sharingOn(store.full), share: typeof share === 'function' ? share(a) : share }));   /* دالة: لكل تكليف منفّذه (v6_116) */
+    let t;   /* share دالة: لكل تكليف منفّذه (v6_116). وما أُنشئ قبل الفشل يعود مع الخطأ */
+    try { t = await store.taskCreate(taskFromAction(cur, a, itemId, { wide: sharingOn(store.full), share: typeof share === 'function' ? share(a) : share })); }
+    catch (e) { throw Object.assign(e, { created, row: cur }); }
     if (!t) continue;
     try { cur = await patchApplied(store, cur, 'a', i, t.id); }
     catch (e) {   /* لا مهمة يتيمة: ما لم يُسجَّل في الاجتماع يُحذف، وما سبقه يبقى قابلاً للتراجع */

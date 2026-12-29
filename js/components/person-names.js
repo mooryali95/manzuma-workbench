@@ -4,7 +4,7 @@
  * النموذج في person-names-model.js، والأفعال في person-names-actions.js. للمالك وحده، و«القيادة» قراءة.
  */
 import { nameGroups, candidates, whyOf, labelOf, withoutTitle, personKey, tasksToMove, profileMeetings, WORK_STATE } from '../person-names-model.js';
-import { namesNow, namesPhase, nameBuckets, ensureNames, linkName, newPersonForName, ignoreName, restoreName, unlinkName, unlinkPreview, eventsText } from '../person-names-actions.js';
+import { namesNow, namesPhase, nameBuckets, ensureNames, linkName, newPersonForName, ignoreName, restoreName, unlinkName, unlinkPreview, eventsText, decisionOf } from '../person-names-actions.js';
 import { councilOfTask } from '../task-share.js';
 import { dupsOf } from '../resources-model.js';
 import { openForm, close as closeModal } from './modal.js';
@@ -37,15 +37,17 @@ function councilLine(store, tasks) {
   const ids = tasks.map(t => councilOfTask(store.full, t)).filter(id => id != null), names = [...new Set(ids.map(id => fixCouncilName((store.full.councils || []).find(c => S(c.id) === S(id))?.name_ar) || 'مجلس لا يظهر لك'))];
   return ids.length ? `${ids.length === 1 ? 'مهمة منها يراها' : 'مهام منها يراها'} ${names.map(n => `«${n}»`).join(' و')}: سيظهر لهم اسم من تختاره.` : '';
 }
+/* المهام التي سينقلها الجواب: مهمة واحدة بلا مربع تنتقل دائماً */
+const going = (tasks, lead) => (tasks.length > 1 && !lead ? tasks.filter(t => !ui.skip.has(S(t.id))) : tasks);
 function eventHtml(store, g, x, { lead, only }) {
-  const tasks = tasksToMove(store.full, x, store.myUserId), many = visible(g).length > 1, line = councilLine(store, tasks);
+  const tasks = tasksToMove(store.full, x, store.myUserId), many = visible(g).length > 1, line = councilLine(store, going(tasks, lead));
   return `<li class="pn-ev" data-pn-event="${attr(x.ek)}">
     ${many && !lead ? `<label class="wp-tick"><input type="checkbox" data-pn-ev="${attr(evId(x))}"${ui.off.has(evId(x)) ? '' : ' checked'} aria-label="${attr(`يشمل الجواب: ${x.title}`)}"></label>` : ''}
     <div class="pn-ev-main">${only ? '' : `<a class="pn-ev-t" href="${attr(x.event.href)}">${esc(nm(x.title) || 'اجتماع بلا عنوان')}</a>`}
       <small>${esc([only || !x.date ? '' : dualDate(x.date), factsText(x)].filter(Boolean).join(' · '))}</small>
       ${tasks.length > 1 && !lead ? `<ul class="pn-tasks" aria-label="المهام التي تنتقل">${tasks.map(t => `<li><label><input type="checkbox" data-pn-task="${attr(t.id)}"${ui.skip.has(S(t.id)) ? '' : ' checked'}> ${esc(t.title || 'بلا عنوان')}</label></li>`).join('')}</ul>` : ''}
       ${x.work.some(w => w.two) ? '<small class="pn-warn">تكليف باسمين، اختر منفّذه من المهمة نفسها.</small>' : ''}
-      ${line ? `<small class="pn-warn" data-pn-council>${esc(line)}</small>` : ''}</div></li>`;
+      ${councilLine(store, tasks) ? `<small class="pn-warn" data-pn-council${line ? '' : ' hidden'}>${esc(line)}</small>` : ''}</div></li>`;
 }
 const them = (n) => (n === 1 ? 'ه' : n === 2 ? 'هما' : 'ها');
 const sentence = (g) => (g.kind === 'org' ? `«${g.heard}»` : g.people.length === 1 ? `ورد «${g.heard}»، هل هو ${nameOf(g.people[0])}؟` : `ورد «${g.heard}»، من هو؟`);
@@ -61,7 +63,7 @@ function answersHtml(g, people, { ignore = true, n = '' } = {}) {
 export function questionHtml(store, g, people, { lead = false, only = false, level = 3 } = {}) {
   const rest = g.entries.length - visible(g).length;
   return `<article class="pn-card" data-pn="${attr(g.key)}">
-    <div class="pn-q"><h${level} class="pn-h" tabindex="-1">${esc(sentence(g))}</h${level}>${g.kind !== 'org' && g.people.length === 1 ? `<span class="pn-why">${esc(why(g, g.people[0]))}</span>` : ''}</div>
+    <div class="pn-q"><h${level} class="pn-h" tabindex="-1" data-pn-h="${attr(only ? evId(g.entries[0]) : g.key)}">${esc(sentence(g))}</h${level}>${g.kind !== 'org' && g.people.length === 1 ? `<span class="pn-why">${esc(why(g, g.people[0]))}</span>` : ''}</div>
     <ul class="pn-evs">${visible(g).map(x => eventHtml(store, g, x, { lead, only })).join('')}</ul>
     ${rest ? `<p class="pn-rest">وورد أيضاً في ${esc(eventsText(g.entries.slice(SHOWN).map(x => x.event)))}: لا يشمل${them(rest)} الجواب. <button type="button" class="wp-link" data-pn-more>اعرض${them(rest)}</button></p>` : ''}
     ${lead ? '' : `<div class="pn-acts">${answersHtml(g, people, { n: nText(g) })}</div>`}
@@ -94,10 +96,32 @@ function newForm(store, g, people, onNew, onPick, confirmLabel = 'أضفه وا�
 
 /* ─── الربط بالأحداث ─── */
 let busy = false;
+/* بعد الجواب يذهب زره: ينتقل التركيز إلى ما حل محله في المكان نفسه (within: محدد المكان، item: ما يُعدّ فيه، none: إن لم يبق شيء).
+   الصفحة تُعاد لاحقاً أحياناً، فيُنتظر اختفاء ما كان مرسوماً. ولا يُنزع التركيز من موضع اختاره المالك */
+export function keepPlace(el, { within, item, focus = item, none }) {
+  const spot = () => document.querySelector(within), i = [...(spot()?.querySelectorAll(item) || [])].findIndex(x => x === el || x.contains(el));
+  return (again) => {
+    const was = spot()?.firstElementChild;
+    again();
+    const go = (n) => {
+      if (was?.isConnected && n) { requestAnimationFrame(() => go(n - 1)); return; }
+      const on = document.activeElement;
+      if (on && on !== document.body) return;
+      const now = [...(spot()?.querySelectorAll(item) || [])], x = now[Math.min(Math.max(i, 0), now.length - 1)];
+      ((x && (x.matches(focus) ? x : x.querySelector(focus))) || document.querySelector(none))?.focus({ preventScroll: true });
+    };
+    requestAnimationFrame(() => go(60));
+  };
+}
+function placeOf(b) {
+  const mi = b.closest('[data-mi-card]'), fold = b.closest('[data-pn-fold]');
+  if (mi) { const card = `[data-mi-card="${CSS.escape(mi.dataset.miCard)}"]`; return keepPlace(b, { within: card, item: '[data-pn]', focus: '.pn-h', none: `${card} h5` }); }
+  const within = fold ? `[data-pn-fold="${fold.dataset.pnFold}"]` : '[data-pn-open]';
+  return keepPlace(b, { within, item: '[data-pn], [data-pn-off]', focus: '.pn-h, [data-pn-back]', none: fold ? '[data-pn-open] .pn-h, .pn-none' : '.pn-none, [data-pn-fold] summary' });
+}
 export function bindQuestions(root, store, groups, people, again) {
   const find = (el) => { const c = el.closest('[data-pn]'); return groups.find(g => g.key === c?.dataset.pn); };
-  const after = () => { again(); if (document.activeElement === document.body || !document.activeElement) document.querySelector('.pn-h, .pn-none')?.focus({ preventScroll: true }); };
-  root.querySelectorAll('[data-pn-more]').forEach(b => b.addEventListener('click', () => { const g = find(b); ui.more.add(g.key); again(); }));
+  root.querySelectorAll('[data-pn-more]').forEach(b => b.addEventListener('click', () => { const g = find(b); const back = placeOf(b); ui.more.add(g.key); back(again); }));
   root.querySelectorAll('[data-pn-ev]').forEach(i => i.addEventListener('change', () => {
     i.checked ? ui.off.delete(i.dataset.pnEv) : ui.off.add(i.dataset.pnEv);
     const g = find(i), n = ticked(g).length, c = i.closest('[data-pn]');
@@ -105,12 +129,18 @@ export function bindQuestions(root, store, groups, people, again) {
     c.querySelectorAll('[data-pn-act]').forEach(b => { b.disabled = !n; });
   }));
   root.querySelectorAll('[data-pn] [data-pn-act]').forEach(b => { b.disabled = !ticked(find(b)).length; });
-  root.querySelectorAll('[data-pn-task]').forEach(i => i.addEventListener('change', () => { i.checked ? ui.skip.delete(i.dataset.pnTask) : ui.skip.add(i.dataset.pnTask); }));
+  root.querySelectorAll('[data-pn-task]').forEach(i => i.addEventListener('change', () => { 
+    i.checked ? ui.skip.delete(i.dataset.pnTask) : ui.skip.add(i.dataset.pnTask);
+    const ev = i.closest('[data-pn-event]'), says = ev.querySelector('[data-pn-council]'), x = find(i)?.entries.find(e => e.ek === ev.dataset.pnEvent);
+    if (says && x) { const line = councilLine(store, going(tasksToMove(store.full, x, store.myUserId), false)); says.textContent = line; says.hidden = !line; }
+  }));
   root.querySelectorAll('[data-pn-act]').forEach(b => b.addEventListener('click', () => {
     const g = find(b), act = b.dataset.pnAct;
     if (!g || busy) return;
     try { store.assertOnline('names'); } catch (e) { toastError(e.message); return; }
-    const refs = ticked(g).map(({ ek, key }) => ({ ek, key })), opts = { heard: g.heard, skip: [...ui.skip], after };
+    /* ما على الشاشة وحده: علامة أزيلت من قبل ولم يعد مربعها ظاهراً لا تترك مهمة وراءها */
+    const skip = [...b.closest('[data-pn]').querySelectorAll('[data-pn-task]:not(:checked)')].map(i => i.dataset.pnTask), back = placeOf(b);
+    const refs = ticked(g).map(x => ({ ek: x.ek, key: x.key, was: decisionOf(x) })), opts = { heard: g.heard, skip, after: () => back(again) };
     const run = async (fn) => { if (busy) return; busy = true; try { await fn(); } finally { busy = false; } };
     const pick = (id) => run(() => linkName(store, refs, id, opts));
     if (act === 'pick') return pick(b.dataset.person);
@@ -137,7 +167,7 @@ export function renderNamesPanel(panel, store, again) {
   const { open, orgs, ignored } = nameBuckets(now), people = now.people;
   const fold = (key, title, n, body) => (n ? `<details class="wp-fold pn-fold" data-pn-fold="${key}"${ui.folds.has(key) ? ' open' : ''}><summary>${title} (${n})</summary>${body}</details>` : '');
   panel.innerHTML = `<div class="pn-top"><p class="tk-sub pn-lead">أسماء وردت في اجتماعاتك المستوردة وورشك. لا يُربط اسم بأحد إلا باختيارك.</p>${open.length + orgs.length + ignored.length ? editInOpsHtml(true, 'btn', '✎ أجب في التشغيل') : ''}</div>
-    ${open.length ? `<div class="pn-list">${open.map(g => questionHtml(store, g, people, { lead })).join('')}</div>`
+    ${open.length ? `<div class="pn-list" data-pn-open>${open.map(g => questionHtml(store, g, people, { lead })).join('')}</div>`
       : '<p class="tk-empty pn-none" data-names="none" tabindex="-1">لا أسماء تنتظرك. تظهر هنا أسماء الاجتماعات بعد استيرادها.</p>'}
     ${fold('orgs', 'جهات وليست أفراداً', orgs.length, `<div class="pn-list">${orgs.map(g => questionHtml(store, g, people, { lead })).join('')}</div>`)}
     ${fold('ignored', 'المتجاهَلة', ignored.length, `<ul class="wp-list">${ignored.map(g => `<li class="wp-row" data-pn-off="${attr(g.key)}"><span class="wp-main"><span class="wp-name">${esc(g.heard)}</span><small>${esc(eventsText(g.entries.map(x => x.event)))}</small></span>${lead ? '' : `<button type="button" class="btn" data-mut data-pn-back="${attr(g.key)}">أرجِع</button>`}</li>`).join('')}</ul>`)}`;
@@ -145,8 +175,9 @@ export function renderNamesPanel(panel, store, again) {
   panel.querySelectorAll('[data-pn-fold]').forEach(d => d.addEventListener('toggle', () => { d.open ? ui.folds.add(d.dataset.pnFold) : ui.folds.delete(d.dataset.pnFold); }));
   panel.querySelectorAll('[data-pn-back]').forEach(b => b.addEventListener('click', async () => {
     const g = ignored.find(x => x.key === b.dataset.pnBack);
+    const back = placeOf(b);
     b.disabled = true;
-    await restoreName(store, g.key, { heard: g.heard, after: again });
+    await restoreName(store, g.key, { heard: g.heard, after: () => back(again) });
   }));
 }
 
@@ -168,12 +199,13 @@ export function askCardPerson(store, { x, now }, card) {
   const tasks = tasksToMove(store.full, x, store.myUserId), line = councilLine(store, tasks);
   return new Promise((resolve) => {
     let next = null;
-    openForm({ title: 'اعتماد شخص من الورشة', confirm: () => {}, cancel: () => { ok.hidden = false; next ? setTimeout(next, 60) : resolve(null); },
+    openForm({ title: 'اعتماد شخص من الورشة', confirm: () => false, cancel: () => { ok.hidden = false; next ? setTimeout(next, 60) : resolve(null); },
       intro: `<div class="pn-card pn-ask" data-pn-ask><div class="pn-q"><p class="pn-h">${esc(sentence(g))}</p>${g.people.length === 1 ? `<span class="pn-why">${esc(why(g, g.people[0]))}</span>` : ''}</div>
         <p class="muted">تُعتمد البطاقة ويُربط الاسم بمن تختاره${tasks.length ? '، وتنتقل إليه مهامه المعتمدة من هنا' : ''}.</p>${line ? `<p class="pn-warn">${esc(line)}</p>` : ''}
         <div class="pn-acts">${answersHtml(g, now.people, { ignore: false })}</div></div>` });
     const ok = document.querySelector('#modal-confirm');
     ok.hidden = true;   /* الجواب زر من الأزرار أعلاه؛ يعود الزر عند الإغلاق */
+    setTimeout(() => document.querySelector('[data-pn-ask] button')?.focus(), 100);   /* لا حقل فيها: أول جواب، فلوحة المفاتيح تعمل */
     document.querySelector('[data-pn-ask]').addEventListener('click', (e) => {
       const b = e.target.closest('[data-pn-act]');
       if (!b) return;
@@ -197,7 +229,7 @@ export function meetingsHtml(store, list, { lead }) {
       <p class="pn-mt-f">${[...m.facts].map(f => `<span class="psn-pill">${esc(f)}</span>`).join(' ')} <small>ورد باسم ${esc(and([...new Set(m.names.map(n => n.heard))]))}</small></p>
       ${m.names.filter(n => n.gone).map(n => `<p class="pn-warn">${m.names.length > 1 ? `«${esc(n.heard)}»: ` : ''}لم يعد الاسم في نسخة الاجتماع الحالية.</p>`).join('')}
       ${m.work.length ? `<ul class="pn-work">${m.work.map(w => `<li>${esc(w.text)} <small data-st="${w.state}">${w.state === 'open' || w.state === 'done' ? 'في المهام · ' : ''}${WORK_STATE[w.state]}</small></li>`).join('')}</ul>` : ''}
-      ${lead ? '' : `<button type="button" class="btn" data-mut data-not-him="${attr(m.ek)}" aria-label="${attr(`ليس هو في: ${m.title}`)}">ليس هو…</button>`}</li>`).join('');
+      ${lead ? '' : `<button type="button" class="btn" data-not-him="${attr(m.ek)}" data-mut aria-label="${attr(`ليس هو في: ${m.title}`)}">ليس هو…</button>`}</li>`).join('');
   return `<section class="wp-card psn-card" data-card="meetings"><h2 class="sr-only">الاجتماعات</h2>${list.length ? `<ul class="wp-list">${rows}</ul>`
     : `<p class="wp-none">لا اجتماعات مرتبطة به بعد.${waiting ? ` <a href="${NAMES_HREF}">راجع الأسماء التي تنتظرك</a>` : ''}</p>`}
     <p class="wp-foot">تراها أنت وحدك. لا يعني غياب اجتماع من هنا أنه لم يحضره: لا يرسل MI قائمة الحضور دائماً.</p></section>`;
@@ -206,9 +238,10 @@ export function bindMeetings(root, store, rec, list, again) {
   root.querySelectorAll('[data-not-him]').forEach(b => b.addEventListener('click', () => {
     const m = list.find(x => x.ek === b.dataset.notHim);
     try { store.assertOnline('names'); } catch (e) { toastError(e.message); return; }
-    if (m.names.length === 1) return undoLink(store, rec, m, m.names[0].row, again);
-    openForm({ title: 'أي الاسمين ليس هو؟', confirmLabel: 'التالي', fields: [{ name: 'row', label: 'الاسم', type: 'select', value: S(m.names[0].row.id), options: m.names.map(n => ({ value: S(n.row.id), label: n.heard })) }],
-      confirm: (d) => { setTimeout(() => undoLink(store, rec, m, m.names.find(n => S(n.row.id) === d.row).row, again), 60); } });
+    const back = keepPlace(b, { within: '[data-card="meetings"]', item: '[data-not-him]', none: '.it-tab.on' }), after = () => back(again);
+    if (m.names.length === 1) return undoLink(store, rec, m, m.names[0].row, after);
+    openForm({ title: m.names.length > 2 ? 'أي الأسماء ليس هو؟' : 'أي الاسمين ليس هو؟', confirmLabel: 'التالي', fields: [{ name: 'row', label: 'الاسم', type: 'select', value: S(m.names[0].row.id), options: m.names.map(n => ({ value: S(n.row.id), label: n.heard })) }],
+      confirm: (d) => { setTimeout(() => undoLink(store, rec, m, m.names.find(n => S(n.row.id) === d.row).row, after), 60); } });
   }));
 }
 async function undoLink(store, rec, m, row, again) {
@@ -216,8 +249,8 @@ async function undoLink(store, rec, m, row, again) {
   if (!p) { again(); return; }
   const councils = [...new Set(p.tasks.map(({ task }) => councilOfTask(store.full, task)).filter(id => id != null).map(id => `«${fixCouncilName((store.full.councils || []).find(c => S(c.id) === S(id))?.name_ar) || 'مجلس لا يظهر لك'}»`))];
   const ok = await confirmDiff({ title: 'فك الربط', confirmLabel: 'ليس هو',
-    summary: `«${row.heard}» في «${m.title}» ليس ${rec.name_ar}. يعود الاسم إلى القائمة${p.tasks.length ? '، وتعود هذه المهام كما كانت' : ''}.`,
-    items: p.tasks.length ? p.tasks.map(({ task, patch }) => ({ head: task.title || 'بلا عنوان', minus: [rec.name_ar], plus: [patch.assignee ? `«${patch.assignee}»` : 'بلا اسم'] })) : [{ head: `«${row.heard}»`, minus: [rec.name_ar], plus: ['ينتظر جوابك'] }],
+    summary: `«${row.heard}» في «${m.title}» ليس ${rec.name_ar}. ${p.asks ? 'يعود الاسم إلى القائمة' : 'يُحذف الربط'}${p.tasks.length ? '، وتعود هذه المهام كما كانت' : ''}.`,
+    items: p.tasks.length ? p.tasks.map(({ task, patch }) => ({ head: task.title || 'بلا عنوان', minus: [rec.name_ar], plus: [patch.assignee ? `«${patch.assignee}»` : 'بلا اسم'] })) : [{ head: `«${row.heard}»`, minus: [rec.name_ar], plus: [p.asks ? 'ينتظر جوابك' : 'بلا ربط'] }],
     note: [councils.length && `يراها ${councils.join(' و')}: يُحذف منها اسمه ولا يظهر لهم الاسم المسموع.`, p.tasks.some(({ task }) => task.share_person_id != null) && 'ما أُرسل إليه منها لن يصل إليه بعد الآن.'].filter(Boolean).join(' ') });
   if (ok) await unlinkName(store, row.id, { after: again });
 }

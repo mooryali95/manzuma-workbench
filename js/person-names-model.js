@@ -4,12 +4,14 @@
  * الحدث: اجتماع MI المستورد ('mi', معرّفه)، والورشة المفتوحة منه جزء منه؛ وما سواها ('workshop', معرّفها).
  * لا يُستعمل هنا تشابه workshop-match-model.js: «أبو أحمد» فيه يشبه «أحمد»، وهذا خطأ في الأشخاص.
  */
+import { riyadhDay } from './dates.js';
+
 const S = (v) => (v == null ? '' : String(v)).trim();
 const fold = (v) => S(v).toLowerCase().normalize('NFC').replace(/[\u064B-\u065F\u0670\u0640\u200e\u200f]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/[ىئ]/g, 'ي').replace(/ؤ/g, 'و')
   .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 const TITLE = new Set(['د', 'م', 'ا', 'دكتور', 'الدكتور', 'دكتوره', 'الدكتوره', 'مهندس', 'المهندس', 'مهندسه', 'المهندسه', 'استاذ', 'الاستاذ', 'استاذه', 'الاستاذه', 'الشيخ', 'شيخ', 'السيد', 'السيده', 'الاخ', 'الاخت', 'dr', 'mr', 'mrs', 'ms', 'eng', 'prof']);
 const ORG = new Set(['شركه', 'جمعيه', 'موسسه', 'فريق', 'اداره', 'قسم', 'لجنه', 'مجلس', 'وزاره', 'هييه', 'مكتب', 'مركز', 'بنك', 'مجموعه', 'جامعه', 'نادي', 'مصرف', 'صندوق', 'company', 'team', 'group']);
-const NOBODY = new Set(['الجميع', 'الكل', 'جميع', 'الفريق', 'فريق العمل', 'انا', 'نحن', 'غير محدد', 'لا يوجد', 'المتحدث', 'speaker', 'unknown', 'team', 'all', 'n a', 'tbd']);
+const NOBODY = new Set(['الجميع', 'الكل', 'جميع', 'الفريق', 'فريق العمل', 'انا', 'نحن', 'غير محدد', 'لا يوجد', 'المتحدث', 'speaker', 'unknown', 'team', 'all', 'n a', 'tbd', 'none', 'غير معروف', 'لم يحدد']);
 export const FACT = { attended: 'حضر', assigned: 'أُسند إليه', mentioned: 'ذُكر' };
 export const WHY = { known: 'أكدته من قبل', card: 'من بطاقة الورشة', same: 'الاسم نفسه', part: 'جزء من الاسم' };
 
@@ -19,15 +21,15 @@ export function withoutTitle(v) {
   while (w.length > 1 && TITLE.has(fold(w[0]))) w = w.slice(1);
   return w.join(' ');
 }
-/* الاسم نصاً: من نص أو من كائن فيه اسم. البريد والفارغ ليسا اسماً */
+/* الاسم نصاً: من نص أو من كائن فيه اسم. البريد والفارغ ليسا اسماً، والبريد بجوار الاسم يُحذف وحده */
 const raw = (v) => S(v && typeof v === 'object' ? (v.name ?? v.full_name ?? v.display_name ?? '') : v);
 export function nameText(v) {
-  const t = raw(v).replace(/\s+/g, ' ');
+  const t = raw(v).replace(/[<(]?[^\s<>(),،;؛]+@[^\s<>(),،;؛]+[>)]?/g, ' ').replace(/\s+/g, ' ').replace(/^[\s،,;؛]+|[\s،,;؛]+$/g, '');
   return /^(null|undefined|\[object Object\])$/.test(t) || t.includes('@') ? '' : t.slice(0, 200);
 }
 const titleOnly = (v) => fold(v).split(' ').every(w => !w || TITLE.has(w));
-/* لا يُقسم عند «و»: «وائل» اسم، و«سالم وخالد» نص واحد يتجاهله المالك إن شاء */
-export const splitNames = (v) => raw(v).split(/[،,;؛/+&\n\r]/).map(nameText).filter(x => x && !titleOnly(x));
+/* لا يُقسم عند «و»: «وائل» اسم، و«سالم وخالد» نص واحد يتجاهله المالك إن شاء. و«N/A» كله لا أحد: لا يُقسم عند «/» */
+export const splitNames = (v) => (NOBODY.has(fold(raw(v))) ? [] : raw(v).split(/[،,;؛/+&\n\r]/).map(nameText).filter(x => x && !titleOnly(x)));
 const bare = (w) => (w.length > 3 && w.startsWith('ال') ? w.slice(2) : w);
 /* المفاتيح تُحسب لكل اسم في كل رسم: ذاكرة محدودة بالنص */
 const memo = new Map();
@@ -113,7 +115,8 @@ export function liveEvents(full, miRows) {
   for (const [ek, e] of m) {
     const w = e.ws[0], r = e.mi;
     e.ek = ek;
-    e.date = S(r?.started_at || w?.held_on || w?.created_at).slice(0, 10);
+    e.date = riyadhDay(r?.started_at || w?.held_on || w?.created_at) || '';
+    e.since = Date.parse(r?.imported_at || w?.created_at || '') || 0;   /* متى وصل إلى القائمة */
     e.orgId = S((r?.entity_key && r.entity_key !== 'general' ? r.entity_key : null) ?? council(r?.council_id)?.org_id ?? w?.org_id ?? council(w?.council_id)?.org_id) || null;
     e.href = r ? `#workshops?sub=mi&mid=${encodeURIComponent(r.id)}` : `#workshop?id=${encodeURIComponent(w.id)}`;
   }
@@ -161,7 +164,7 @@ export function heardNames(full, miRows, rows, orgKeys = new Set(), events = liv
           if (!x) continue;
           x.facts.add(FACT.assigned);
           /* بطاقة منسوخة من تكليف الاجتماع: سطر واحد فيه مهمتا النسختين */
-          const ids = c.result?.table === 'tasks' ? [S(c.result.id)] : [], dup = x.work.find(k => k.q === fold(c.quote || c.title) && !k.card);
+          const ids = c.result?.table === 'tasks' ? [S(c.result.id)] : [], dup = x.work.find(k => k.q === fold(c.quote || c.title) && !k.card && k.two === (ns.length > 1));
           if (dup) { dup.card = true; dup.titles.push(S(c.title)); dup.tasks.push(...ids); }
           else x.work.push({ text: S(c.title), titles: [S(c.title)], q: fold(c.quote || c.title), two: ns.length > 1, card: true, tasks: ids });
         }
@@ -183,7 +186,9 @@ export function heardNames(full, miRows, rows, orgKeys = new Set(), events = liv
     x.alias = [...new Set([...x.known, ...x.cardPeople])];
     if (x.state !== 'open') continue;
     x.cand = candidates(x.heard, people, x.alias);
-    if (x.kind === 'person' && !x.row && !x.cand.people.length && same.length && same.every(r => r.individual_id == null)) { x.state = 'ignored'; x.carried = true; }
+    /* التجاهل يُحمل إلى ما وصل بعده وحده: ما كان على القائمة ولم يشمله الجواب يبقى سؤالاً */
+    const late = !x.event.since || same.some(r => !(x.event.since <= Date.parse(r.created_at)));
+    if (x.kind === 'person' && !x.row && !x.cand.people.length && same.length && same.every(r => r.individual_id == null) && late) { x.state = 'ignored'; x.carried = true; }
   }
   return out;
 }
@@ -206,13 +211,14 @@ export function nameGroups(entries, people = []) {
 
 /* ─── ما ينتقل وما يعود ─── */
 const shared = (t) => t.follow_council_id != null || !!t.follow_work;
-/* ما ينقله الربط: نصي، كتبه المالك، واسمه هو الاسم المسموع (أو فارغ في مهمة مشاركة وعنوانها هو التكليف) */
+/* ما ينقله الربط: نصي، كتبه المالك، واسمه هو الاسم المسموع (أو فارغ في مهمة مشاركة وعنوانها هو التكليف).
+   ومن رُبط به الاسم ثم حُذف: مهام ذلك الربط الباقية عليه تنتقل أيضاً */
 export function tasksToMove(full, x, me) {
-  const T = full.tasks || [], ix = taskIndex(T), out = [];
+  const T = full.tasks || [], ix = taskIndex(T), out = x.state === 'open' && x.row ? tasksToReturn(full, x.row, me).map(r => r.task) : [];
   for (const w of x.work) if (!w.two) for (const id of chain(T, w.tasks, ix)) {
     const t = ix.byId.get(id);
     if (mine(t, me) && t.assignee_individual_id == null && !out.includes(t)
-      && (S(t.assignee) ? personKey(t.assignee) === x.key : shared(t) && w.titles.some(k => fold(k.slice(0, 300)) === fold(t.title)))) out.push(t);
+      && (S(t.assignee) ? personKey(nameText(t.assignee)) === x.key : shared(t) && w.titles.some(k => fold(k.slice(0, 300)) === fold(t.title)))) out.push(t);
   }
   return out;
 }
@@ -227,7 +233,7 @@ export function heldTasks(full, entries, me) {
   const m = new Map(), T = full.tasks || [], ix = taskIndex(T);
   for (const x of entries) if (x.kind === 'person') for (const w of x.work) for (const id of chain(T, w.tasks, ix)) {
     const t = ix.byId.get(id);
-    if (mine(t, me) && t.assignee_individual_id == null && personKey(t.assignee) === x.key) m.set(id, x.state === 'open' ? 'ask' : 'off');
+    if (mine(t, me) && t.assignee_individual_id == null && personKey(nameText(t.assignee)) === x.key) m.set(id, x.state === 'open' ? 'ask' : 'off');
   }
   return m;
 }

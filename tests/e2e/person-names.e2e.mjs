@@ -5,6 +5,7 @@
  *   (5) «مورد جديد…» و«تجاهل»/«أرجِع»  (6) مهمة الاجتماع باسم مطابق سؤال على الملف  (7) اسمان متشابهان، والاسم في خمسة اجتماعات  (8) تبويب «الاجتماعات» و«ليس هو»
  *   (9) اعتماد تكليفين مربوطين، والمجلس لا يقرأ اسماً لم يؤكد  (10) الدمج ينقل الاجتماعات والمهام  (11) ورشة من MI
  *   (12) غير المالك: لا شيء ولا طلب  (13) «القيادة» ودون اتصال وقبل الترحيل. ومع العرض: لا تمرير أفقي، وأهداف 44 تُنقر فعلاً، وإتاحة.
+ *   (14) بعد الجواب: التمرير والتركيز وعدد التبويب  (15) العلامات وسطر المجلس  (16) «ليس هو» بصيغته والتركيز بعده  (17) لوحة المفاتيح في اعتماد الشخص
  * التشغيل: node tests/e2e/person-names.e2e.mjs
  */
 import { chromium } from 'playwright';
@@ -221,6 +222,78 @@ async function workshop(browser, w, h) {
   check(e && !/ملاحظة سرية|اقتباس|اجتماع مغلق/.test(J(e)), 'الجهة بلا ملاحظة ولا عنوان الاجتماع', J(e));
   await ctx.close();
 }
+/* مكان المالك في الصفحة: التمرير والتركيز والعدد بعد كل جواب */
+const focusOf = (page) => page.evaluate(() => { const a = document.activeElement; return { text: (a?.innerText || '').replace(/\s+/g, ' ').trim(), card: a?.closest('[data-mi-card]')?.dataset.miCard || '', sel: a?.matches('.pn-h') ? 'pn-h' : a?.matches('h5') ? 'h5' : a?.matches('[data-not-him]') ? 'not-him' : a?.matches('.it-tab') ? 'tab' : a?.tagName }; });
+const atY = (page) => page.evaluate(() => Math.round(scrollY));
+async function place(browser, w, h) {
+  console.log(`${state.tag} (14) المكان بعد الجواب`);
+  const who = ['زياد', 'ماجد', 'وليد', 'هيثم', 'رامي', 'باسل', 'طلال', 'نايف', 'فواز', 'مازن', 'عادل', 'سامر'];
+  const s = seedOf({ mi_meetings: who.map((n, i) => imported('m' + i, `اجتماع ${n}`, i + 1, { participants: i === 7 ? [n, 'أم خالد'] : [n], actions: i === 8 ? [{ text: 'إرسال العرض' }] : [], summary_preview: 'خطة الربع القادم وما تبقى من أعمال الشراكات.' })) });
+  const { ctx, page } = await open(browser, { w, h, seed: s, hash: NAMES, wait: '.pn-card' });
+  const near = async (y, what) => { const now = await atY(page); check(y > 150 && Math.abs(now - y) < 40, `${what}: الصفحة في مكانها`, `${y} ← ${now}`); };
+  const press = async (loc) => { await loc.scrollIntoViewIfNeeded(); await loc.evaluate(b => b.scrollIntoView({ block: 'center' })); const y = await atY(page); await loc.click(); await page.waitForTimeout(600); return y; };
+  let y = await press(q(page, 'رامي').locator('[data-pn-act=ignore]'));
+  await near(y, 'القائمة'); let f = await focusOf(page);
+  check(f.sel === 'pn-h' && f.text.includes('«باسل»'), 'والتركيز على السؤال الذي حل محله', J(f));
+  await undo(page); await near(y, 'التراجع'); check(await q(page, 'رامي').count() === 1, 'وعاد السؤال');
+
+  await go(page, '#workshops?sub=mi&ms=imported'); await page.waitForSelector('.mi-card');
+  const count = async () => Number(await page.locator('[data-tab=names] .hub-n').innerText()), n0 = await count(), card = page.locator('[data-mi-card=m7]');
+  y = await press(card.locator('.pn-card').first().locator('[data-pn-act=ignore]'));
+  await near(y, 'الوارد من MI'); f = await focusOf(page);
+  check(f.sel === 'pn-h' && f.card === 'm7' && f.text.includes('«نايف»'), 'والتركيز على السؤال التالي في البطاقة نفسها', J(f));
+  check(n0 === 13 && await count() === 12, 'عدد التبويب نقص', `${n0} ← ${await count()}`);
+  await press(page.locator('[data-mi-card=m8] [data-mi-act=tasks]')); y = await atY(page); await diff(page); await page.waitForTimeout(400);
+  await near(y, 'اعتماد تكليف في الوارد'); check(!!(await task(page, 'إرسال العرض')), 'واعتُمد');
+  await press(card.locator('[data-pn-act=ignore]')); f = await focusOf(page);
+  check(f.sel === 'h5' && f.card === 'm7', 'وبعد آخر سؤال على عنوان البطاقة', J(f)); check(await count() === 11, 'والعدد معه', await count());
+  await ctx.close();
+}
+async function ticks(browser, w, h) {
+  console.log(`${state.tag} (15) العلامات وسطر المجلس`);
+  const own = { assignee: 'سارة', follow_council_id: 'c1' };
+  const s = seedOf({ tasks: [mtask('q1', 'إعداد القائمة', own), mtask('q2', 'مراجعة العقد', own)], mi_meetings: [imported('m1', 'اجتماع الشراكات', 3, { actions: [{ text: 'إعداد القائمة', owner: 'سارة' }, { text: 'مراجعة العقد', owner: 'سارة' }], applied: { a: { 0: 'q1', 1: 'q2' } } })] });
+  const { ctx, page } = await open(browser, { w, h, seed: s, hash: NAMES, wait: '.pn-card' });
+  const line = page.locator('[data-pn-council]'), tick = (id) => page.locator(`[data-pn-task=${id}]`);
+  check(/^مهام منها يراها/.test(await line.innerText()), 'السطر للمهمتين', await line.innerText());
+  await tick('q1').uncheck(); check(/^مهمة منها يراها/.test(await line.innerText()), 'ويتبع العلامة', await line.innerText());
+  await tick('q2').uncheck(); check(!(await line.isVisible()), 'ويغيب إن لم ينتقل شيء'); await tick('q2').check(); check(await line.isVisible(), 'ويعود');
+  /* أُسندت الثانية يدوياً: لم يبق للأولى مربع، فلا تبقى العلامة القديمة خفية */
+  await page.evaluate(() => window.__manzuma.store.taskUpdate('q2', { assignee: 'فلان' })); await page.waitForTimeout(700);
+  check(await has(page, '[data-pn-task]') === 0 && /^مهمة منها يراها/.test(await line.innerText()), 'مهمة واحدة بلا مربع، والسطر يذكرها');
+  await act(page, 'سارة', 'pick'); check((await task(page, 'إعداد القائمة')).assignee_individual_id === 'ind4', 'وتنتقل', J(await task(page, 'إعداد القائمة')));
+  await ctx.close();
+}
+async function notHim(browser, w, h) {
+  console.log(`${state.tag} (16) «ليس هو»`);
+  const s = seedOf({ mi_meetings: [imported('m1', 'اجتماع الشراكات', 1, { participants: ['أبو أحمد', 'أبو فهد', 'أبو سعد'] }), imported('m2', 'اجتماع آخر', 2)],
+    person_names: [pname('n1', 'm1', 'أبو أحمد', 'ind2'), pname('n2', 'm1', 'أبو فهد', 'ind2'), pname('n3', 'm1', 'أبو سعد', 'ind2'), pname('n4', 'm2', 'اسم غاب', 'ind2')] });
+  const { ctx, page } = await open(browser, { w, h, seed: s, hash: SALEM + '&tab=meetings', wait: '[data-mt]' });
+  const say = async () => { await page.waitForSelector('[data-imp=diff]'); return T(page, '#modal-body'); };
+  await page.locator('[data-not-him="mi:m1"]').click(); check(/أي الأسماء ليس هو؟/.test(await T(page, '.modal[data-open=true]')), 'ثلاثة أسماء: جمع', await T(page, '.modal[data-open=true]'));
+  await ok(page); let txt = await say(); check(/يعود الاسم إلى القائمة/.test(txt) && /ينتظر جوابك/.test(txt), 'اسم في الاجتماع يعود', txt); await ok(page); await page.waitForTimeout(400);
+  let f = await focusOf(page); check(f.sel === 'not-him', 'والتركيز على الزر نفسه', J(f));
+  await page.locator('[data-not-him="mi:m2"]').click(); txt = await say();
+  check(/يُحذف الربط/.test(txt) && !/يعود الاسم إلى القائمة|ينتظر جوابك/.test(txt), 'واسم غاب عن الاجتماع لا يُوعد بعودته', txt); await ok(page); await page.waitForTimeout(400);
+  f = await focusOf(page); check(f.sel === 'not-him' && await has(page, '[data-mt]') === 1, 'والتركيز على الاجتماع الباقي', J(f));
+  await page.locator('[data-not-him]').click(); check(/أي الاسمين ليس هو؟/.test(await T(page, '.modal[data-open=true]')), 'اسمان: مثنى'); await ok(page); await say(); await ok(page);
+  await page.locator('[data-not-him]').click(); await say(); await ok(page); await page.waitForTimeout(400);
+  f = await focusOf(page); check(f.sel === 'tab' && await has(page, '[data-mt]') === 0, 'وبعد آخرها على التبويب', J(f));
+  await ctx.close();
+}
+async function keys(browser, w, h) {
+  console.log(`${state.tag} (17) لوحة المفاتيح في اعتماد الشخص`);
+  const s = seedOf({ workshops: [{ id: 'w1', title: 'لقاء', status: 'draft', source: 'manual', org_id: 'o1', created_at: new Date().toISOString(), updated_at: new Date().toISOString(), cards: [cardOf('c1', 'people', 'سارة')] }] });
+  const { ctx, page } = await open(browser, { w, h, seed: s, hash: '#workshop?id=w1', wait: '[data-ws-act=approve]' });
+  const st = async () => (await LS(page, 'workshops'))[0].cards[0].state, opened = () => page.evaluate(() => document.querySelector('.modal')?.dataset.open === 'true');
+  const ask = async () => { await page.waitForSelector('[data-ws-act=approve]:not([disabled])'); await page.locator('[data-ws-act=approve]').focus(); await page.keyboard.press('Enter'); await page.waitForSelector('.modal[data-open=true] [data-pn-ask]'); await page.waitForTimeout(300); };
+  await ask(); check(await page.evaluate(() => document.activeElement?.matches('[data-pn-ask] [data-pn-act=pick]')), 'التركيز على أول جواب', J(await focusOf(page)));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400); check(await st() === 'proposed' && !(await opened()), 'Escape يلغي');
+  await ask(); await page.evaluate(() => document.activeElement.blur()); await page.keyboard.press('Enter'); await page.waitForTimeout(300); check(await opened() && await st() === 'proposed', 'وEnter بلا جواب لا يغلق النافذة');
+  await page.locator('[data-pn-ask] [data-pn-act=pick]').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(700);
+  check(await st() === 'approved' && J(await names(page)) === J([['w1', 'سارة', 'ind4']]), 'وEnter على الجواب يعتمد ويربط', J(await names(page)));
+  await ctx.close();
+}
 async function others(browser, w, h) {
   console.log(`${state.tag} (12) غير المالك`);
   for (const as of ['editor', 'viewer']) {
@@ -263,7 +336,7 @@ const only = process.env.E2E_ONLY?.split(',');
 try {
   for (const [w, h] of [[1280, 900], [390, 844]]) {
     state.tag = `[${w}px]`;
-    for (const f of [main, held, many, profile, approve, merge, workshop, others, states]) { if (only && !only.includes(f.name)) continue; try { await f(browser, w, h); } catch (e) { fail(`${f.name}: ${String(e.message).split('\n').slice(0, 3).join(' ')} ${String(e.stack).match(/person-names\.e2e\.mjs:\d+/)?.[0] || ''}`); } }
+    for (const f of [main, held, many, profile, approve, merge, workshop, place, ticks, notHim, keys, others, states]) { if (only && !only.includes(f.name)) continue; try { await f(browser, w, h); } catch (e) { fail(`${f.name}: ${String(e.message).split('\n').slice(0, 3).join(' ')} ${String(e.stack).match(/person-names\.e2e\.mjs:\d+/)?.[0] || ''}`); } }
   }
 } finally { await browser.close(); server.close(); }
 if (failures.length) { console.error(`\nفشل فحص أسماء الموارد (${failures.length}):\n` + failures.join('\n')); process.exit(1); }
