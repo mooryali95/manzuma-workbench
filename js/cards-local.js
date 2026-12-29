@@ -188,7 +188,7 @@ export function runCard(s, fn, a, c) {
   if (fn === 'link') {
     if (!c.owner) deny('الروابط للمالك وحده', '42501');
     const live = s.card_links.find(l => same(l.person_id, a.p_person) && !l.stopped_at);
-    if (a.p_action === 'copy') return { result: live && live.until >= today ? { state: 'live', token: live.token, until: live.until } : { state: 'none' } };
+    if (a.p_action === 'copy') return { result: live && live.until >= today ? { state: 'live', id: live.id, token: live.token, until: live.until } : { state: 'none' } };
     if (a.p_action === 'new' && !(a.p_until >= today && a.p_until <= addDays(today, 200))) deny('اختر يوم انتهاء خلال 200 يوم');
     if (live) live.stopped_at = now();
     if (a.p_action === 'stop') return { result: { state: 'stopped' } };

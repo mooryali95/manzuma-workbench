@@ -379,7 +379,7 @@ steps.i = async () => {
   }
 };
 /* مراجعة الواجهة: ما لا نعرفه لا يُقال إنه غير موجود، وضغطة واحدة لكل فعل، والمؤشر يبقى */
-const cards = (page, fn, how, ms = 0) => page.evaluate(([f, h, t]) => { const a = window.__manzuma.store.adapter; window.__raw ||= a.cardCall; const n = window.__calls = []; a.cardCall = async function (x, y) { if (f.includes(x)) { n.push(x); if (t) await new Promise(r => setTimeout(r, t)); if (h === 'fail') throw new Error('انقطع'); if (h === 'empty') return []; } return window.__raw.call(a, x, y); }; }, [[fn].flat(), how, ms]);
+const cards = (page, fn, how, ms = 0) => page.evaluate(([f, h, t]) => { const a = window.__manzuma.store.adapter; window.__raw ||= a.cardCall; const n = window.__calls = []; a.cardCall = async function (x, y) { if (f.includes(x) && y?.p_action !== 'stop') { n.push(x); if (t) await new Promise(r => setTimeout(r, t)); if (h === 'fail') throw new Error('انقطع'); if (h === 'empty') return []; } return window.__raw.call(a, x, y); }; }, [[fn].flat(), how, ms]);
 const toastsOf = async (page) => (await page.locator('[class*=toast]').allInnerTexts()).join(' | ');
 const at = async (page) => page.evaluate(() => { const a = document.activeElement; return a?.id || [a?.dataset?.a, a?.dataset?.p || a?.dataset?.c].join(':'); });
 steps.j = async () => {
@@ -453,6 +453,39 @@ steps.u = async () => {
 steps.v = async () => {
   for (const [w, touch] of [[1280, false], [390, true]]) { const { page, ctx } = await open({ mode: 'lead', w, touch }); await cards(page, 'links_state', 'fail'); await go(page, '#councils'); await go(page, PV); await page.waitForTimeout(400); const b = page.locator('[data-links-off] button');
     check(await b.isVisible(), `«القيادة» ${w}: «أعد المحاولة» ظاهرة`); if (await b.isVisible()) { await cards(page, 'links_state', 'ok'); await b.click(); await page.waitForTimeout(500); check(await page.locator('[data-links-off]').count() === 0, 'وتعيد القراءة'); } await ctx.close(); }
+};
+/* بقايا «رابط لشخص»: نافذة أُعيد فتحها، ورد ضائع في التراجع، وزميل غيّر الأساس */
+steps.w = async () => {
+  const start = async (page, name, fresh) => { await page.locator('[data-a="link-any"]').click(); await page.locator('#plk-q').waitFor(); await page.locator('#plk-q').fill(name); await page.locator(`[data-plk-found] [data-k="${fresh ? 'new' : 'pick'}"]`).first().click(); };
+  const mark = (page, name) => page.locator('.plk-card', { hasText: name }).locator('input').check(), kept = (page) => page.locator('[data-plk-kept] button');
+  const data = { ...ORG, card_links: [{ id: 'L1', person_id: 'p3', token: 'x'.repeat(40), until: '2027-03-31', created_at: '2027-01-05T08:00:00.000Z' }] };
+  const { page, ctx } = await open({ data }); await cards(page, 'link', 'fail'); await start(page, 'ماجد'); await mark(page, 'مبادرة بلا مسؤول'); await pressOk(page); await page.locator('#modal-cancel').click(); if (await modalOpen(page)) await page.locator('#modal-cancel').click(); await page.waitForTimeout(400);
+  await start(page, 'ماجد'); await pressOk(page); await page.evaluate(() => { const a = window.__manzuma.store.adapter, was = a.cardCall; a.cardCall = async function (fn, x) { if (fn === 'links_state') await new Promise(r => setTimeout(r, 200)); return was.call(a, fn, x); }; });
+  await kept(page).click(); await page.waitForTimeout(1500); check((await text(page.locator('#modal-title'))) === 'رابط لشخص' && await page.locator('[data-plk]').count() === 1 && await peopleOf(page, 'w4') === '' && !(await LS(page)).card_links[0].stopped_at, '«تراجع» في نافذة أُعيد فتحها: تبقى هي، ولا سؤال مكانها', await text(page.locator('.modal'))); await ctx.close();
+};
+steps.x = async () => {
+  const { page, ctx } = await open({ data: ORG }); await cards(page, 'link', 'fail'); await page.locator('[data-a="link-any"]').click(); await page.locator('#plk-q').fill('زياد الخطأ'); await page.locator('[data-plk-found] [data-k="new"]').click();
+  const row = page.locator('.plk-card', { hasText: 'مشروع الوثائق' }); await row.locator('input').check(); await row.locator('select').selectOption('main'); await pressOk(page);
+  await page.evaluate(() => { const a = window.__manzuma.store.adapter, was = a.cardCall; a.cardCall = async function (fn, x) { if (fn === 'link' && x.p_action === 'stop') return window.__raw.call(a, fn, x); const r = await was.call(a, fn, x); if (fn === 'undo') throw new Error('انقطع'); return r; }; });
+  await page.locator('[data-plk-kept] button').click(); await page.waitForTimeout(900); check((await text(page.locator('[data-plk-who]'))).includes('زياد الخطأ جديد') && (await text(page.locator('[data-plk-kept]'))) === '', 'ضاع رد التراجع بعد أن تم: النافذة تعرف أنه أُزيل', await text(page.locator('.modal')));
+  check((await text(row)).includes('الأساس: هند النموذج'), 'والأساس القديم عاد في القائمة'); await cards(page, 'link', 'fail'); await pressOk(page); const who = (await LS(page)).individuals.find(p => p.name_ar === 'زياد الخطأ'); check(who && await peopleOf(page, 'w3') === `${who.id}:main`, 'والمحاولة التالية أساس واحد حي', await peopleOf(page, 'w3')); await ctx.close();
+};
+steps.y = async () => {
+  const { page, ctx } = await open({ data: ORG }); await page.locator('[data-a="link-any"]').click(); await page.locator('#plk-q').fill('ماجد'); await page.locator('[data-plk-found] [data-k="pick"]').first().click(); const row = page.locator('.plk-card', { hasText: 'مبادرة بلا مسؤول' }); await row.locator('input').check();
+  await page.evaluate(() => window.__manzuma.store.actCreate('card_people', { id: 'zz', item_id: 'w4', individual_id: 'p4', role: 'main' })); await page.waitForTimeout(400); await pressOk(page);
+  check(await peopleOf(page, 'w4') === 'p4:main' && (await text(page.locator('[data-plk-err]'))).includes('تغيّر أساس مبادرة بلا مسؤول') && (await text(row)).includes('الأساس: نورة الاختبار') && !(await row.locator('input').isChecked()), 'زميل وضع أساساً: لا يُرفع بصمت', await text(page.locator('.modal')));
+  await row.locator('input').check(); await row.locator('select').selectOption('main'); await pressOk(page); check(await peopleOf(page, 'w4') === 'p3:main', 'وإن اختاره بعد أن رآه يُحفظ'); await ctx.close();
+};
+/* علامة البوابة بعد محاولة فاشلة */
+const gateTry = async () => { const o = await open(), { page } = o, f = page.locator('[data-form="w3"]'); await card(page, 'w3').locator('[data-a="form"]').click(); await f.locator('[data-d="done"]').fill('أنهينا'); await f.locator('[data-d="gate"]').check(); await cards(page, 'office_send', 'fail'); await f.locator('[type=submit]').click(); await page.waitForTimeout(600); return { ...o, f }; };
+steps.z = async () => {
+  const { page, ctx, f } = await gateTry(); await page.evaluate(() => { const st = window.__manzuma.store, s = JSON.parse(localStorage.manzuma_wb_v4); s.project_phases.find(p => p.id === 'k1').reported_on = '2027-01-10'; s.card_updates.push({ id: 'uz', item_id: 'w3', person_id: 'p2', channel: 'link', by_user: null, at: '2027-01-10T09:00:00.000Z', recs: [], gate_id: 'k1', gate_name: 'الوثائق', gate_on: '2027-01-09', gate_since: '2027-01-10', gate_state: 'pending', send_key: 'other' }); localStorage.manzuma_wb_v4 = JSON.stringify(s); return st.reload(); }); await page.waitForTimeout(600);
+  check((await text(f.locator('[data-gate-note]'))).includes('وصل إغلاق «الوثائق» من قبل') && await f.locator('[data-d="gate"]').count() === 0, 'فشلت محاولتك ثم أبلغ غيرك: تُزال علامتك ويُقال'); await cards(page, 'office_send', 'ok'); await f.locator('[type=submit]').click(); await page.waitForTimeout(900);
+  check((await LS(page)).card_updates.find(u => u.id === 'uz').gate_state === 'pending', 'ولا يُستبدل بلاغه'); await ctx.close();
+};
+steps['1'] = async () => {
+  const { page, ctx, f } = await gateTry(); await page.evaluate(() => { const st = window.__manzuma.store, s = JSON.parse(localStorage.manzuma_wb_v4); s.project_phases = s.project_phases.filter(p => p.id !== 'k1'); localStorage.manzuma_wb_v4 = JSON.stringify(s); return st.reload(); }); await page.waitForTimeout(600);
+  check((await text(f.locator('[data-gate-note]'))).includes('لم تعد البوابة في البطاقة') && await f.locator('[data-d="gate"]:checked').count() === 0, 'حُذفت البوابة: تُزال العلامة وبسببها'); await cards(page, 'office_send', 'ok'); await f.locator('[type=submit]').click(); await page.waitForTimeout(900); check(await f.count() === 0, 'ويُحفظ ما كُتب'); await ctx.close();
 };
 steps.r = async () => {
   const { page, ctx } = await open(), f = page.locator('[data-form="w3"]'), start = () => card(page, 'w3').locator('[data-a="form"]').click();

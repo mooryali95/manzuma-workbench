@@ -55,7 +55,8 @@ export const linkActs = (store, person, after) => {
 export const offerStop = (store, after) => (people) => {
   const one = people.length === 1, names = people.map(p => nm(p.name_ar)).join('، ');
   if (!isCardOwner(store)) { toastInfo(one ? `لم تبق لـ${names} بطاقة عندك، ورابطه يعمل. إيقافه للمالك.` : `لم تبق عندك بطاقة لهؤلاء، وروابطهم تعمل: ${names}. إيقافها للمالك.`); return; }
-  setTimeout(() => confirmDialog({ title: one ? 'رابط بلا بطاقات' : 'روابط بلا بطاقات', confirmLabel: one ? 'أوقف الرابط' : 'أوقف الروابط', cancelLabel: one ? 'اتركه' : 'اتركها', danger: true,
+  setTimeout(() => document.querySelector('.modal[data-open="true"]') ? toastInfo(`لم تبق بطاقة لـ${names}، والرابط يعمل. أوقفه من «البطاقات».`)   /* لا سؤال فوق نافذة مفتوحة */
+    : confirmDialog({ title: one ? 'رابط بلا بطاقات' : 'روابط بلا بطاقات', confirmLabel: one ? 'أوقف الرابط' : 'أوقف الروابط', cancelLabel: one ? 'اتركه' : 'اتركها', danger: true,
     message: one ? `لم تبق بطاقة لـ${names}، فرابطه سيُفتح فارغاً. توقفه؟` : `لم تبق بطاقة لهؤلاء، فروابطهم ستُفتح فارغة: ${names}. توقفها؟`, onConfirm: () => stopLink(store, people, after) }), 50);
 };
 
@@ -131,6 +132,7 @@ export async function linkFlow(store, after) {
   openForm({ title: 'رابط لشخص', intro: `<div class="plk" data-plk><div data-plk-who></div><div data-plk-cards></div><p class="plc-err" role="alert" data-plk-err hidden></p><div class="plk-kept" data-plk-kept></div></div>`, confirmLabel: 'أنشئ الرابط وانسخ الرسالة',
     fields: [{ name: 'until', label: 'يعمل حتى', type: 'date', value: linkEnd(today), required: true }], confirm: save, cancel: () => { closed = true; handOver(); } });
   const root = document.querySelector('[data-plk]'), at = (k) => root.querySelector(`[data-plk-${k}]`), until = document.querySelector('#modal-body [data-name="until"]').closest('.field');
+  const shown = () => !closed && root.isConnected;   /* زر الحفظ مشترك بين النوافذ */
   const say = (t) => { const e = at('err'); e.textContent = t; e.hidden = !t; if (t) e.scrollIntoView({ block: 'nearest' }); };
   const found = () => foundHtml(store, st.q, true);
   const drawWho = () => {
@@ -139,12 +141,12 @@ export async function linkFlow(store, after) {
         ${live() ? `<p class="plc-soft">له رابط يعمل حتى ${esc(dayText(l.until))}، ويبقى كما هو.</p><label class="plc-check"><input type="checkbox" data-k="renew"${st.renew ? ' checked' : ''}> أنشئ رابطاً جديداً، والقديم يتوقف</label>` : ''}`
       : `<label for="plk-q">الشخص</label><input type="text" id="plk-q" maxlength="80" autocomplete="off" placeholder="ابحث في الموارد أو اكتب اسماً جديداً" value="${attr(st.q)}"><div data-plk-found aria-live="polite">${found()}</div>`;
     const keep = live() && !st.renew;
-    until.hidden = keep; document.getElementById('modal-confirm').textContent = keep ? 'انسخ الرسالة' : 'أنشئ الرابط وانسخ الرسالة';
+    until.hidden = keep; if (shown()) document.getElementById('modal-confirm').textContent = keep ? 'انسخ الرسالة' : 'أنشئ الرابط وانسخ الرسالة';
   };
   const drawCards = () => {
     if (!who()) { at('cards').innerHTML = ''; return; }
     at('cards').innerHTML = `<fieldset class="plk-cards"><legend>بطاقاته</legend>${cardPicks(store.full, st.person?.id ?? null).map(c => {
-      const other = c.main && S(c.main.id) !== S(st.person?.id) ? nm(c.main.name_ar) : '', role = st.picks.get(c.id) || c.role, on = !!role;
+      const other = c.main && S(c.main.id) !== S(st.person?.id) ? nm(c.main.name_ar) : '', role = st.picks.get(c.id)?.role || c.role, on = !!role;
       const note = c.role === 'main' ? 'هو أساسها الآن' : `${c.role ? 'مساهم فيها الآن · ' : ''}${other ? `الأساس: ${other}` : 'بلا أساس'}`;
       return `<div class="plk-card"><label class="plc-check"><input type="checkbox" data-k="card" data-id="${attr(c.id)}"${on ? ' checked' : ''}${c.role ? ' disabled' : ''}><span>${esc(c.name)}<small>${esc(note)}</small></span></label>
         ${on && c.role !== 'main' ? `<select data-k="role" data-id="${attr(c.id)}" aria-label="${attr(`دوره في ${c.name}`)}"><option value="contributor"${role !== 'main' ? ' selected' : ''}>مساهم</option><option value="main"${role === 'main' ? ' selected' : ''}>${other ? `أساس بدل ${esc(other)}` : 'أساس'}</option></select>` : ''}</div>`;
@@ -163,8 +165,9 @@ export async function linkFlow(store, after) {
   root.addEventListener('change', (e) => {
     const { k, id } = e.target.dataset;
     if (k === 'renew') { st.renew = e.target.checked; drawWho(); root.querySelector('[data-k="renew"]').focus(); }
-    if (k === 'role') st.picks.set(id, e.target.value);
-    if (k === 'card') { const c = cardPicks(store.full).find(x => x.id === id); if (e.target.checked) st.picks.set(id, c.main ? 'contributor' : 'main'); else st.picks.delete(id); say(''); drawCards(); root.querySelector(`[data-k="card"][data-id="${CSS.escape(id)}"]`)?.focus(); }
+    const c = cardPicks(store.full).find(x => x.id === id), pick = (role) => st.picks.set(id, { role, main: S(c?.main?.id) });   /* main: الأساس حين اختار */
+    if (k === 'role') pick(e.target.value);
+    if (k === 'card') { if (e.target.checked) pick(c.main ? 'contributor' : 'main'); else st.picks.delete(id); say(''); drawCards(); root.querySelector(`[data-k="card"][data-id="${CSS.escape(id)}"]`)?.focus(); }
   });
   /* ما حُفظ قبل الفشل: يُقال هنا مع «تراجع»، والشخص ثابت حتى تنجح المحاولة أو يُعاد كل شيء */
   const drawKept = () => { at('kept').innerHTML = flowOpen(flow) ? `<p>${esc(`${flowKept(flow)}.`)} أعد المحاولة، أو تراجع عمّا حُفظ.</p><button type="button" class="btn" data-k="undo">↶ تراجع</button>` : ''; };
@@ -172,9 +175,11 @@ export async function linkFlow(store, after) {
   drawWho(); setTimeout(() => root.querySelector('#plk-q')?.focus(), 100);
 
   async function save(v) {
-    const all = cardPicks(store.full, st.person?.id ?? null), picks = all.filter(c => st.picks.has(c.id) && st.picks.get(c.id) !== c.role).map(c => ({ card: c, role: st.picks.get(c.id) })), fresh = !live() || st.renew;
+    const all = cardPicks(store.full, st.person?.id ?? null), picks = all.filter(c => st.picks.has(c.id) && st.picks.get(c.id).role !== c.role).map(c => ({ card: c, role: st.picks.get(c.id).role })), fresh = !live() || st.renew;
     const bad = !who() ? 'اختر الشخص من القائمة، أو أضفه إلى الموارد' : !picks.length && !all.some(c => c.role) ? 'اختر بطاقة واحدة على الأقل' : fresh ? badEnd(v.until, today) : '';
     say(bad); if (bad) return false;
+    const moved = picks.filter(p => p.role === 'main' && S(p.card.main?.id) !== st.picks.get(p.card.id).main);
+    if (moved.length) { for (const p of moved) st.picks.delete(p.card.id); drawCards(); say(`تغيّر أساس ${moved.map(p => p.card.name).join('، ')} وأنت هنا. اختر من جديد`); return false; }
     adopt(); lock(true);
     /* سؤال «أوقف رابطه؟» عمّن رُفع ينتظر إغلاق النافذة. وبعد «تراجع» من الرسالة يظهر فوراً */
     let r;
@@ -184,7 +189,7 @@ export async function linkFlow(store, after) {
       else if (st.person && !flowOpen(flow) && !store.full.individuals.some(p => S(p.id) === S(st.person.id) && !p.deleted_at)) { st.person = null; st.picks.clear(); }
       await after?.(); redraw(); say(`لم يُنشأ الرابط: ${r.error}`);
       if (closed) { toastError(`لم يُنشأ الرابط: ${r.error}`); handOver(); }
-      else setTimeout(() => { if (!closed && document.activeElement === document.body) document.getElementById('modal-confirm').focus(); }, 0);
+      else setTimeout(() => { if (shown() && document.activeElement === document.body) document.getElementById('modal-confirm').focus(); }, 0);
       return false;
     }
     done = true;
@@ -196,9 +201,9 @@ export async function linkFlow(store, after) {
   /* له رسالة «ولم يُنشأ الرابط» باقية من نافذة سابقة: تُغلق، ويُكمل هذا الحفظ ما فيها، فيبقى «تراجع» واحد صحيح */
   function adopt() { const old = dropUnfinished(st.person?.id); if (old && !flowOpen(flow)) Object.assign(flow, old); }
   function ask(people) { if (busy || (!done && !closed)) left = people; else stop(people); }
-  function lock(on) { busy = on; root.inert = on; if (!closed) document.getElementById('modal-confirm').disabled = on; }
+  function lock(on) { busy = on; root.inert = on; if (shown()) document.getElementById('modal-confirm').disabled = on; }
   /* أُغلقت وبقي شيء محفوظ: رسالة واحدة تحمل «تراجع» */
-  function handOver() { if (busy || done || !flowOpen(flow)) return; done = true; unfinished.set(S(st.person.id), { flow, toast: keptToast(store, flow, after) }); if (left) stop(left); }
+  function handOver() { if (busy || done || !flowOpen(flow)) return; done = true; unfinished.set(S(st.person.id), { flow, toast: keptToast(store, flow, after, stop) }); if (left) stop(left); }
   async function undo() {
     if (busy) return;
     say(''); lock(true); at('kept').querySelector('button').textContent = 'جارٍ التراجع…';

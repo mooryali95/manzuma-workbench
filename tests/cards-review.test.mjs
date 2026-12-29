@@ -96,6 +96,22 @@ test('«رابط لشخص»: «تراجع» واحد يعيد البطاقات،
     assert.equal(await undoFlow(st, newFlow()), '', 'ولا شيء للتراجع: لا خطأ');
   } finally { globalThis.Date = RealDate; }
 });
+test('«تراجع» بعد رد ضائع: رابط من أُضيف يقف، والبيانات تُقرأ ولو فشل التراجع', async () => {
+  const RealDate = Date; globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : ['2027-01-11T08:00:00Z'])); } static now() { return RealDate.parse('2027-01-11T08:00:00Z'); } };
+  const lose = (st, fn, when = () => true) => { const was = st.adapter.cardCall; let n = 0; st.adapter.cardCall = async (f, a) => { const r = await was(f, a); if (f === fn && when(a) && !n++) throw new Error('انقطع'); return r; }; };
+  try {
+    for (const retry of [true, false]) {
+      const s = base(), st = shop(s), flow = newFlow(), spec = { name: 'زياد المضاف', picks: [{ card: card(s, 'x'), role: 'main' }], until: '2027-03-31', today, flow }; lose(st, 'link');
+      const f = await sendLink(st, spec); assert.equal(f.ok, false); assert.equal(s.card_links.length, 1);
+      if (retry) { assert.equal((await sendLink(st, { ...spec, person: f.person, name: '', picks: [], until: null })).ok, true); assert.match(said().at(-1), /يوقف هذا الرابط، ويزيل زياد المضاف/); const say = await press(); assert.match(say, /تم التراجع/); assert.doesNotMatch(say, /بقي/); }
+      else assert.equal(await undoFlow(st, flow), '');
+      assert.ok(s.card_links.every(l => l.stopped_at)); assert.ok(!s.individuals.some(p => p.id === f.person.id));
+    }
+    const s = base(), st = shop(s), flow = newFlow(); st.fail((fn) => { if (fn === 'link') throw new Error('انقطع'); }); let reads = 0; st.reload = async () => { reads++; };
+    await sendLink(st, { name: 'زياد المضاف', picks: [{ card: card(s, 'x'), role: 'main' }], until: '2027-03-31', today, flow }); st.fail((fn) => { if (fn === 'undo') throw new Error('انقطع'); }); reads = 0;
+    await assert.rejects(undoFlow(st, flow), /انقطع/); assert.ok(reads, 'فشل التراجع: يُعاد القراءة'); assert.ok(flow.made); st.fail(null); lose(st, 'undo'); await undoFlow(st, flow); assert.equal(flow.made, null, 'تم وضاع رده: لا يُحسب باقياً'); assert.equal(s.individuals.length, 4);
+  } finally { globalThis.Date = RealDate; }
+});
 test('من رُفع من آخر بطاقاته: غير المالك يُقال له ما يعرفه، والمالك يوقف الجميع', async () => {
   const s = base(); let read = 0; const st = shop(s, { owner: false, linksState: () => (read++ ? [] : [{ person_id: 'p2', state: 'live' }]) }), seen = [];
   await setPeople(st, [{ card: card(s), want: new Map([['p1', 'main']]) }], 'رفع', { onEmpty: (p) => seen.push(...p.map(x => x.id)) }); assert.deepEqual(seen, ['p2']);

@@ -124,9 +124,10 @@ function formHtml(c, ctx) {
   const area = (k, label, v, hint = '') => `<div class="plc-f"><label for="${id(k)}">${label}</label><textarea id="${id(k)}" rows="2" maxlength="${LIMITS.text}" data-d="${k}" data-c="${attr(c.id)}">${esc(v)}</textarea>${hint ? `<small>${hint}</small>` : ''}${err(k)}</div>`;
   /* العلامة على البوابة التي وُضعت عليها، ولو تغيّرت بوابة البطاقة. وإن أُبلغ بها أو أُغلقت بعد ذلك أُزيلت وقيل */
   const marked = d.gate && c.gates.find(x => x.id === d.gate.id);
-  const sent = d.gate && form.last?.body?.cards?.[0]?.gate?.id === d.gate.id;   /* أُرسلت ولم يصل الرد: قد يكون البلاغ بلاغك. تبقى، فتُعاد المحاولة بمفتاحها ولا يتكرر التحديث */
-  if (d.gate && !sent && (!marked || marked.reported_on || marked.status === 'completed')) { form.note = `وصل إغلاق «${marked?.name || 'البوابة'}» من قبل، فأُزيلت علامتك هنا.`; d.gate = null; }
-  const g = d.gate ? marked || d.gate : c.now.gate, radio = (v, t) => `<label class="plc-check"><input type="radio" name="${id('block')}" value="${v}" data-d="block" data-c="${attr(c.id)}"${d.block === v ? ' checked' : ''}> ${t}</label>`;
+  /* البلاغ بلاغك إن حمل مفتاح محاولتك (أو وصلت علامة البوابة قبل سطرها): تبقى، فتُعاد بمفتاحها ولا يتكرر التحديث */
+  const mine = marked && form.last && (c.updates.some(u => u.send_key === form.last.key && String(u.gate_id) === d.gate.id) || (marked.reported_on && !c.pending));
+  if (d.gate && (!marked || (!mine && (marked.reported_on || marked.status === 'completed')))) { form.note = marked ? `وصل إغلاق «${marked.name}» من قبل، فأُزيلت علامتك هنا.` : 'لم تعد البوابة في البطاقة، فأُزيلت علامتك هنا.'; d.gate = null; }
+  const g = d.gate ? marked : c.now.gate, radio = (v, t) => `<label class="plc-check"><input type="radio" name="${id('block')}" value="${v}" data-d="block" data-c="${attr(c.id)}"${d.block === v ? ' checked' : ''}> ${t}</label>`;
   return `<form class="plc-form" data-form="${attr(c.id)}"${form.sending ? ' inert aria-busy="true"' : ''} aria-label="${attr(`تحديث ${c.name}`)}">
     ${area('done', 'تم', d.done)}${area('next', 'القادم', d.next ?? d.plan, d.plan && d.next == null ? 'مأخوذ من الخطة. عدّله إن اختلف.' : '')}
     <fieldset class="plc-fs"><legend>العائق</legend>${radio('no', 'لا عائق')}${radio('yes', 'يوجد عائق')}
