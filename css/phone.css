@@ -38,6 +38,12 @@
   .mp-miss li{ flex-wrap:wrap; }
   .mp-miss .mp-pill{ flex:1 1 100%; max-width:none; }
 
+  /* «أو أضف وسوم اختيارية» في سطرها، ورابطاها معاً تحتها */
+  #qc-tags-l{ flex:1 1 100%; text-align:center; }
+  /* أنواع «الهيكل» الأربعة: الاسم والعدد في سطرين بلا الأيقونة */
+  .sx-tabs[role=tablist] .sx-tab{ border-radius:var(--r-md); }
+  .sx-tabs[role=tablist] .sx-tab > [aria-hidden]{ display:none; }
+
   /* الآيفون يكبّر الصفحة عند لمس حقل أصغر من 16 */
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea{ font-size:16px !important; }
 }
@@ -46,9 +52,12 @@
    الاستثناء (موثّق في tests/e2e/a11y.e2e.mjs): علامات داخل الرسوم الزمنية وشرائط النسب، فموضعها وعرضها بيانات */
 @media screen and (max-width:760px) and (pointer:coarse){
   :is(button, summary, select, [role=tab], [role=button], [role=menuitem],
-    input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]):not([type=file])):not(:is(.cb-wrap, .rm-wrap, .gantt-wrap, .tl-wrap, .mg, .ph-bar, svg) *){
+    input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]):not([type=file])):not(:is(.cb-wrap, .rm-wrap, .gantt-wrap, .tl-wrap, .mg, .ph-bar, svg) *):not(:is(.tk-due, .tk-act, .tl-pick, .tl-chip-due) > *){
     min-height:var(--tap) !important;
   }
+  /* الحقل الشفاف فوق عنوانه (الموعد، الأولوية، التكرار، أجّل، المسار): الهدف هو العنوان، والحقل بمقاسه لا يخرج عنه فوق الزر المجاور */
+  .tk-due, label.tk-act, .tl-pick{ display:inline-flex; align-items:center; gap:.3em; min-height:var(--tap); }
+  .gantt-wrap .add-btn, .tl-fold{ min-height:var(--tap); }
   /* العرض: للأزرار الأيقونية والقصيرة وحدها؛ الأزرار بنصّها تأخذ عرض نصّها ولا تنكمش عنه */
   .gear-btn, .lv-drop, .lv-more, .lv-home, .lv-crumb, .scope-x, .drag-handle, .hl-x, .gv-tick, .rq-st, .wp-ico, .wp-chipb, .wp-link, .chip, .cx-chip, .tk-act, button.pc-c, .it-kpi-n, .it-sub-n, .sx-n,
   .hint-trigger, .modal-close, .btn-icon, .eb-num, .td-close, .kpi-gl-btn, .user-chip, .tl-fold, .gt-tg, .oc-toggle,
@@ -74,7 +83,9 @@
   }
   /* الهامش يأكل من حشو الصف نفسه لا من الصف المجاور */
   :is(th, td) > a:not([class]), .adm-name, a.wt-in, .eg-org-h > a, .eb-name > a, .hl-home > a, .hl-link > a, .cc-works, .tk-path{ margin-block:-6px; }
-  .mw-crumbs.mw-crumbs a, #page-crumbs a, .breadcrumb a, .rs-crumbs a{ margin-block:-8px; }
+  /* المسار: الفراغ يؤخذ من حاوية المسار لا من بين سطريه، فلا يركب هدف على هدف حين يلتفّ */
+  .mw-crumbs, .breadcrumb{ margin-block:-8px; }
+  .rs-crumbs{ margin-block:-8px calc(var(--s-3) - 8px); }
   .ds-banner{ padding-block:0; }
   /* الأهداف 44 طوّلت الترويسة: تُستردّ من فراغها، فيبقى أول المحتوى في الشاشة الأولى */
   .app-header{ row-gap:2px; padding-bottom:6px; margin-bottom:8px; }
@@ -83,7 +94,9 @@
   .cn-num > :is(a, span){ min-height:var(--tap); align-items:center; }   /* الصفر نص والباقي روابط: على سطر واحد */
   .vs-cta a, [data-ph-outside] a{ min-height:var(--tap); }
   .empty-guide{ margin-block-end:16px; }
-  input[type=date]{ min-width:10.5em; }   /* السنة كاملة بعد خط 16 */
+  .td-plan-dec{ margin:0; }
+  .td-plan-dec > a{ margin-block:-8px; }
+  input[type=date]:not(:is(.tk-due, .tl-chip-due) > *){ min-width:10.5em; }   /* السنة كاملة بعد خط 16 */
   .it-chip{ align-content:center; }
   .ob-actions{ margin-block-end:8px; }
   #entity-bar > *{ line-height:44px; }
@@ -109,5 +122,9 @@
   /* أفعال صف المهمة: الهدف 44 يغني عن الفراغ بين السطرين */
   .tk-tags{ row-gap:0; margin-top:0; }
 }
-/* 360: أوضاع الخريطة الثلاثة في سطر واحد */
-@media screen and (max-width:380px){ .mp-mt{ flex-wrap:nowrap; } .mp-mt .tk-seg-btn{ padding-inline:7px; white-space:nowrap; } }
+/* 360: الأشرطة القصيرة في سطر واحد */
+@media screen and (max-width:380px){
+  .mp-mt{ flex-wrap:nowrap; } .mp-mt .tk-seg-btn{ padding-inline:7px; white-space:nowrap; }
+  .mode-opt{ padding-inline:6px !important; }              /* الترويسة سطران في «القيادة» */
+  .sec-tabs .hub-tab{ padding-inline:3px !important; }     /* أقسام «الكيانات» الخمسة بلا تمرير */
+}

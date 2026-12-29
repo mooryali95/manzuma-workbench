@@ -79,7 +79,7 @@ test('رابط القائمة يحمل المستوى صريحاً، وfh يمر
 test('الجملة (P1a: execVerdict وحدها): بنود الطابور لا تُحمِّر الحكم، والمتأخر والمعرّض يُذكران دائماً', () => {
   assert.equal(execVerdict({ late: 0, risk: 0, need: 0 }, 5).tone, 'green');
   const need = execVerdict({ late: 0, risk: 0, need: 4 }, 10);
-  assert.equal(need.tone, 'amber'); assert.equal(need.text, 'المنظومة على المسار، مع 4 بنود تحتاج انتباهك');
+  assert.equal(need.tone, 'amber'); assert.equal(need.text, 'Value\u200F على المسار، مع 4 بنود تحتاج انتباهك');
   assert.match(execVerdict({ late: 1, risk: 0, need: 4 }, 10).text, /على المسار، مع عمل واحد متأخر يحتاج انتباهك/);
   const red = execVerdict({ late: 3, risk: 0, need: 0 }, 6);
   assert.equal(red.tone, 'red'); assert.equal(red.head, 'تحتاج تدخلك');

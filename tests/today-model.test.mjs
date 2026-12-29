@@ -45,6 +45,7 @@ test('non-owner does not get decisions in focus', () => {
   const m = buildToday({ tasks: [], all, isOwner: false, now: NOW });
   assert.equal(m.focus.length, 0);
   assert.match(m.headline, /ينتظر Value/);
+  assert.equal(m.headline[m.headline.indexOf('Value') + 5], '\u200F', 'علامة الاتجاه بعد الاسم: الرقم التالي لا يقفز إلى يمينه');
 });
 
 test('limit caps focus and reports the rest', () => {

@@ -19,7 +19,7 @@ const S = (v) => (v == null ? '' : String(v));
  *  only: مجالس وسم السياق (اختياري). blocked: أعمال مقترحة لا تدخل الاعتماد بعد.
  */
 export function plansWaiting(full = {}, { level, access = null, year = null, only = null } = {}) {
-  const councils = new Map((full.councils || []).map(c => [S(c.id), c]));
+  const councils = new Map((full.councils || []).filter(c => c.is_active !== false).map(c => [S(c.id), c]))   /* ما تفتحه اللوحة (store.councils): الموقوف لا يُعتمد له */;
   const pfs = new Map((full.portfolios || []).map(p => [S(p.id), p]));
   const by = new Map();
   let blocked = 0;

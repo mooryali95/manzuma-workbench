@@ -37,6 +37,11 @@ test('بلا مسار صالح: لا يُحسب منتظراً، ويُذكر ف
   assert.match(blockedText(29), /^29 عملاً مقترحاً لا تدخل/);
   assert.equal(blockedText(0), '');
 });
+test('مجلس موقوف (is_active=false) لا تفتحه اللوحة: لا يُحسب منتظراً، وأعماله تُذكر', () => {
+  const f = full(); f.councils.find(c => c.id === 'c_b').is_active = false;
+  const m = plansWaiting(f, { year: 2027 });
+  assert.deepEqual([m.councils.map(c => c.id), m.blocked], [['c_a'], 3]);
+});
 test('السنة والمستوى والرؤية تحصر القائمة', () => {
   assert.deepEqual(plansWaiting(full(), { year: 2028 }).councils.map(c => c.id), ['c_a', 'c_b', 'c_d'], 'مرحلة 2028 في سنتها');
   assert.deepEqual(plansWaiting(full(), { year: 2027, level: { orgId: 'o2' } }).councils.map(c => c.id), ['c_b']);
@@ -47,6 +52,7 @@ test('بطاقة «اليوم»: مجلس واحد ← لوحته، وأكثر �
   const need = (f) => buildCockpit(f, { today: '2026-12-29', owner: true }).needs.all.find(x => x.type === 'approval');
   const f = full(), q = (n) => new URLSearchParams(n.href.split('?')[1]);
   assert.match(need(f).sub, /في مجلسين بانتظار الاعتماد$/);
+  assert.deepEqual(need(f).cids, ['c_a', 'c_b'], 'فلتر المجلس في «الطابور» يبقي الصف لمجلس منتظر');
   assert.equal(q(need(f)).get('year'), '2027'); assert.equal(q(need(f)).has('f_c'), false);
   f.projects.find(w => w.id === 'b1').plan_state = 'approved';
   assert.equal(q(need(f)).get('f_c'), 'c_a');

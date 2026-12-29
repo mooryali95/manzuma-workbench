@@ -7,7 +7,7 @@
  *   المركز (القرارات) · منطقة الانتظار · خمس حلقات للمحطات · طوق الحِمل
  */
 
-import { nameText as nm, TOP_NAME } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, TOP_NAME, TOP_SAY } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity, flattenGroups } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, atTopLevel } from '../components/entity-groups.js';
 import { ORBIT, applyStages } from '../orbit-config.js';
@@ -108,7 +108,7 @@ export function renderOrbit(root, store, router, params = {}) {
   /* P1a: الحكم من execVerdict: المستوى كالملخص، والمجلس والمحفظة من العدّاد الواحد بفلتر النطاق (الجهة والبراند) نفسه */
   const access = viewAccess(store);
   const V = LK && !narrower ? LK.verdict : scopeVerdict(store, level.type === 'all' ? store.councils.map(c => c.id) : [level.councilId],
-    { pfId: level.portfolioId || null, access, keep: scope, name: level.type === 'all' ? (narrower ? 'النطاق المختار' : 'المنظومة')
+    { pfId: level.portfolioId || null, access, keep: scope, name: level.type === 'all' ? (narrower ? 'النطاق المختار' : TOP_SAY)
       : nameAtLevel(store.full, { orgId: curF.o.length === 1 ? curF.o[0] : null, brandId: curF.b.length === 1 ? curF.b[0] : null }, title)
         + ((effF.e.length || effF.pf.length || effF.b.length > 1) && !isTagged() ? ' (ضمن الفلتر)' : '') });   /* اسم المجلس وحده لا يحمل حكم بعض أعماله */
   /* P1a: القرارات بتعريف kpi-model في كل مستوى (منها المنتجات)؛ وبلا «المحافظ» لا حكم من أعمال محجوبة، وتبقى أرقام المدار وحركته */
@@ -375,7 +375,7 @@ function dialSvg(m, isOwner) {
   parts.push(`<g class="ob-center" data-center tabindex="0" role="button" aria-label="${count(m.decisions.length, ['قرار معلّق', 'قراران معلّقان', 'قرارات معلّقة', 'قراراً معلّقاً'])}، اعرض القائمة">
     <circle r="${G.center}"/>
     <text class="n tnum" text-anchor="middle" dy="2">${m.decisions.length}</text>
-    <text class="l" text-anchor="middle" dy="20">${isOwner ? 'قراراتك' : 'بانتظار المكتب'}</text></g>`);
+    <text class="l" text-anchor="middle" dy="20">${isOwner ? 'قراراتك' : `بانتظار ${TOP_NAME}`}</text></g>`);
 
   const V = G.labelR + 30;
   return `<svg class="ob-dial" viewBox="${-V} ${-V} ${V * 2} ${V * 2}" role="group" aria-label="قرص المدار: اضغط اسم القطاع لعزله، والنقطة لبطاقتها">${parts.join('')}</svg>`;

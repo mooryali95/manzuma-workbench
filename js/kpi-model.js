@@ -11,6 +11,7 @@
  * والمسرد (KPI_DEFS) المصدر الواحد لتعريفات «ما معنى هذا الرقم؟». دوال نقية بلا DOM.
  */
 import { execVerdict, hiddenVerdict } from './exec-summary-model.js';
+import { TOP_SAY } from './terms.js';
 
 export const KPI_KEYS = ['works', 'late', 'risk', 'needsAttention', 'pendingDecisions', 'noPlan', 'coverage', 'verdict'];
 
@@ -44,7 +45,7 @@ export const pendingDecisionsOf = ({ works = 0, plans = 0 } = {}) => N(works) + 
 
 /**
  * المحدِّد: m = cockpitModel(…) أو buildCockpit(…) ← الأرقام الستة والحكم.
- * scopeName للجملة (اسم الكيان، أو «المنظومة» في القمة).
+ * scopeName للجملة (اسم الكيان، أو «Value» في القمة).
  */
 export function kpisOf(m = {}, scopeName = '') {
   const counts = m.counts || {};
@@ -60,7 +61,7 @@ export function kpisOf(m = {}, scopeName = '') {
   };
   /* P1a: بلا «المحافظ» الأعمال محجوبة لا صفر: الصفحات تُسقط أرقامها (hidden)، والحكم «غير متاحة لحسابك» */
   k.hidden = m.portfolios === false;
-  k.verdict = k.hidden ? hiddenVerdict(k.needsAttention) : execVerdict({ late: k.late, risk: k.risk, need: k.needsAttention, paused: m.pulse?.paused?.length }, works, (scopeName || (m.top !== false && !m.orgId ? 'المنظومة' : m.name || '')) + (m.filtered ? ' (ضمن الفلتر)' : ''));   /* P1a: الحكم المصفّى لا يُقرأ حكماً على الكل */
+  k.verdict = k.hidden ? hiddenVerdict(k.needsAttention) : execVerdict({ late: k.late, risk: k.risk, need: k.needsAttention, paused: m.pulse?.paused?.length }, works, (scopeName || (m.top !== false && !m.orgId ? TOP_SAY : m.name || '')) + (m.filtered ? ' (ضمن الفلتر)' : ''));   /* P1a: الحكم المصفّى لا يُقرأ حكماً على الكل */
   return k;
 }
 

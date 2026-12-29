@@ -22,7 +22,8 @@ import { PHASE_KINDS } from '../phase-kind.js';
 import { PHASE_STATUSES } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday, dualDate, hijri, MONTHS } from '../dates.js';
-import { count } from '../ar.js';
+import { count, beside } from '../ar.js';
+import { activeFilter } from '../context-model.js';
 import { boardCsv, boardCsvName, scopeStamp, printScale } from '../board-export-model.js';
 import { APP } from '../../config.js';
 import { isDone, outsidePeriod } from '../health-model.js';
@@ -79,8 +80,11 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   const proposedCount = approvalPlan(store.full, { itemIds: approveIds, year: s.year });
   /* S4: المجالس المنتظرة في هذا المستوى (مصدر بطاقة «اليوم»). أكثر من مجلس بلا اختيار ← قائمة، والزر بعد الاختيار */
   const level = resolveLevel('roadmap', params, store.full);
-  const wait = isOwner && !printing ? plansWaiting(store.full, { level, access: viewAccess(store), year: s.year }) : null;
-  const picked = f.c.length === 1 && !f._cFromO ? String(f.c[0]) : '';
+  const wait = isOwner && !printing ? plansWaiting(store.full, { level, access: viewAccess(store), year: s.year,
+    only: activeFilter()?.ctx?.tags?.c || [] }) : null;
+  /* الاختيار: مجلس صريح، أو محفظة واحدة (مجلسها هو store.councilId، والاعتماد يبقى لما تُظهره اللوحة) */
+  const picked = f.c.length === 1 && !f._cFromO ? String(f.c[0])
+    : f.pf.length === 1 && store.councils.some(c => String(c.id) === String(store.councilId)) ? String(store.councilId) : '';
   const others = (wait?.councils || []).filter(c => c.id !== (picked || String(store.councilId)));
   const canApprove = !!wait && !proposedCount.empty && (picked || !others.length);
 
@@ -197,7 +201,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
         <b class="tnum" aria-live="polite">الربع ${s.q} · ${s.year}</b>
         <button type="button" class="btn ghost sm" data-q="${s.q + 1}"${s.q >= 4 ? ' disabled' : ''} aria-label="الربع التالي">‹</button></div>` : ''}
       <span class="cb-count tnum">في النطاق · <span data-plan-counts>${breakdown}</span></span>
-      <span class="tnum" data-cb-count>${view.shown} من ${board.total} عملاً</span>${basisChip(doneN || outN ? basisNote(board.total, board.total - doneN - outN, [{ n: outN, label: 'خارج الربع الحالي' }, { n: doneN, label: 'منجزة أو مغلقة' }]) : null)}
+      <span class="tnum" data-cb-count>${view.shown} من ${board.total} ${beside(board.total, 'work')}</span>${basisChip(doneN || outN ? basisNote(board.total, board.total - doneN - outN, [{ n: outN, label: 'خارج الربع الحالي' }, { n: doneN, label: 'منجزة أو مغلقة' }]) : null)}
     </div>
     ${legend}
     ${!board.total ? `<div class="it-empty">لا توجد أعمال مطابقة للنطاق المحدد.</div>`
@@ -399,6 +403,10 @@ function approvableIds(store, view) {
   return view.lanes.flatMap(l => l.rows.map(r => r.id)).filter(id => mine.has(String(id)));
 }
 
+/* المعاينة تسمّي أول 40 مرحلة، ثم تقول كم بقي مما سيُعتمد معها */
+const PREVIEW_MAX = 40;
+const moreText = (rest) => { const ms = rest.filter(p => p.is_milestone).length;
+  return 'ومعها أيضاً ' + [rest.length - ms ? count(rest.length - ms, 'phase') : '', ms ? count(ms, 'milestone') : ''].filter(Boolean).join(' و'); };
 async function approvePlan(root, store, router, params, ids, year, full) {
   const [{ openForm }, { confirmDiff }, toast, { offerUndo }] = await Promise.all([import('../components/modal.js'),
     import('../components/impact-dialog.js'), import('../components/toast.js'), import('../components/undo.js')]);
@@ -418,7 +426,8 @@ async function approvePlan(root, store, router, params, ids, year, full) {
     const laneLabel = lane === APPROVE_SCOPE_ALL ? null : LANES.find(l => l.key === lane)?.name;
     const ok = await confirmDiff({ title: `أثر اعتماد ${laneLabel ? '«' + laneLabel + '»' : 'الخطة كاملة'}`, summary: approvalSummary(plan), confirmLabel: 'اعتمد',
       items: [...plan.items.map(r => ({ head: r.name || r.name_ar || r.id, plus: ['معتمد'], minus: ['مقترح'] })),
-        ...plan.phases.slice(0, 40).map(p => ({ head: `${p.is_milestone ? '◆ ' : ''}${p.name_ar || p.name || p.id}`, plus: ['معتمد'], minus: ['مقترح'] }))],
+        ...plan.phases.slice(0, PREVIEW_MAX).map(p => ({ head: `${p.is_milestone ? '◆ ' : ''}${p.name_ar || p.name || p.id}`, plus: ['معتمد'], minus: ['مقترح'] })),
+        ...(plan.phases.length > PREVIEW_MAX ? [{ head: moreText(plan.phases.slice(PREVIEW_MAX)) }] : [])],
       note: `بعدها: لقطة «${approvalSnapName(year, laneLabel)}» تُعتمد خط أساس للمجلس. «تراجع» يعيد «مقترح»، وتبقى اللقطة في السجل.` });
     if (!ok) return;
     const ops = approvalOps(plan), done = [];

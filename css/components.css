@@ -330,8 +330,8 @@
 /* S4: وعلى الهاتف فوق الشريط السفلي لا فوق الترويسة؛ والرسالة العابرة لا تمنع اللمس تحتها */
 @media (max-width:760px){
   .toast-container{ top:auto; bottom:calc(var(--nav-h) + 12px); }
-  /* نافذة أو ورقة سفلية مفتوحة: أزرارها أسفل الشاشة، فالرسالة أعلاها كي لا تغطيها */
-  body:has(.modal[data-open="true"], .dd-root, .fp-pop:not([hidden])) .toast-container{ bottom:auto; top:calc(12px + env(safe-area-inset-top)); }
+  /* تحت مكانها شيء عائم (نافذة، ورقة سفلية، قائمة ⚙، شريط التحديد): تعلو كي لا تغطي أزراره. toast.js يقيسه فلا قائمة أسماء هنا */
+  .toast-container.is-top{ bottom:auto; top:calc(12px + env(safe-area-inset-top)); }
   .toast:not(.toast-undo){ pointer-events:none; }
 }
 .toast{

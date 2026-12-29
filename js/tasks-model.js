@@ -204,9 +204,14 @@ export function countUnder(nodes, keys) {
   return out;
 }
 
+/* القمة تُخاطَب باسمها في أول النص وحده: «لـ Value …»، «مهمة لـ value: …»، «Value: …». said كما كُتبت، فيُحذف من العنوان بحالته */
+const TOP_ADDRESS = /^(?:مهم[ةه]\s+)?(?:(?:لـ|ل|إلى|الى)\s*(value)(?=[\s:：،,\-–]|$)(?!\s+[a-z])|(value)\s*(?=[:：،]|$))/i;
 /* مطابقة نص الالتقاط بكل المستويات */
 export function matchNodes(text, hierarchy) {
-  const pool = hierarchy.list.map(n => ({ id: n.key, level: n.level, name: n.name, aliases: n.aliases, depth: n.depth }));
+  const at = String(text || '').trim().match(TOP_ADDRESS);
+  if (at) return { level: 'cmo', id: CMO_ID, said: at[1] || at[2], confidence: 'high', alts: null };
+  /* «Value» كلمة إنجليزية شائعة (value proposition، earned value): لا تدخل المطابقة بالاحتواء */
+  const pool = hierarchy.list.map(n => ({ id: n.key, level: n.level, name: n.level === 'cmo' ? TOP_NAME_WAS : n.name, aliases: n.aliases, depth: n.depth }));
   const m = matchText(text, pool);
   if (!m) return null;
   const toLink = (key) => { const n = hierarchy.nodes.get(key); return { level: n.level, id: n.id }; };

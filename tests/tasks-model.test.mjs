@@ -62,6 +62,26 @@ test('المطابقة: اسم المجلس المختصر، ومستوى Value�
   assert.equal(matchNodes('شراء هدية', H), null);
 });
 
+test('«Value» في أول النص عنوان للقمة، وفي وسطه كلمة عادية لا تربط ولا تُقصّ من العنوان', () => {
+  const F = { ...FULL, portfolios: [...FULL.portfolios, { id: 'p3', name_ar: 'نمو', council_id: 'c_mohr' }, { id: 'p4', name_ar: 'تأسيس', council_id: 'c_mohr' }],
+    brands: [...FULL.brands, { id: 'b2', name: 'Luxe' }, { id: 'b3', name: 'Value Hub' }] };
+  const H2 = buildHierarchy(F, COUNCILS);
+  const cap = (t) => { const m = matchNodes(t, H2); return [m?.level || 'inbox', m?.id ?? null, m?.confidence ?? null, cleanTitle(t, m?.said)]; };
+  const inbox = (t, title = t) => assert.deepEqual(cap(t), ['inbox', null, null, title], t);
+  const top = (t, title) => assert.deepEqual(cap(t), ['cmo', 'cmo', 'high', title], t);
+  inbox('Value proposition for the new brand'); inbox('Value proposition: صياغة العرض'); inbox('undervalued assets review'); inbox('ورشة values الفريق');
+  inbox('مهمة لـ value proposition جديد', 'لـ value proposition جديد');
+  assert.deepEqual(cap('مهمة نمو: مراجعة value proposition'), ['portfolio', 'p3', 'high', 'مراجعة value proposition']);
+  assert.deepEqual(cap('Luxe: value chain'), ['brand', 'b2', 'high', 'value chain']);
+  assert.deepEqual(cap('تأسيس: تقرير earned value'), ['portfolio', 'p4', 'high', 'تقرير earned value']);
+  assert.deepEqual(cap('Value Hub: فتح حساب'), ['brand', 'b3', 'high', 'فتح حساب']);
+  top('لـ Value الميزانية', 'الميزانية'); top('لValue: الميزانية', 'الميزانية'); top('Value: الميزانية', 'الميزانية');
+  top('value: الميزانية', 'الميزانية'); top('Value، الميزانية', 'الميزانية'); top('مهمة لـ value: الميزانية', 'الميزانية');
+  top('مهمة لمنظومة قيمة: الميزانية', 'الميزانية');
+  /* العنوان الصريح يغلب اسماً أطول يرد بعده */
+  top('مهمة لـ Value: مراجعة خطة منظومة', 'مراجعة خطة منظومة'); top('مهمة لـ Value: تأسيس الشركة', 'تأسيس الشركة');
+});
+
 test('الالتباس: تساوي الطول يعيد الأعمق مع البدائل وثقة منخفضة', () => {
   const m = matchText('اجتماع سين', [
     { id: 'a', level: 'council', name: 'سين', depth: 2 },

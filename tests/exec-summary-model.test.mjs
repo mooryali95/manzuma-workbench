@@ -6,12 +6,12 @@ import { levelTally, emptyTally } from '../js/health-model.js';
 import { MODES } from '../js/nav-model.js';
 
 test('جملة الحكم: المثال المطلوب حرفياً', () => {
-  assert.equal(execVerdict({ late: 3, risk: 1, need: 2 }, 40).text, 'المنظومة على المسار، مع 3 أعمال متأخرة تحتاج انتباهك');
+  assert.equal(execVerdict({ late: 3, risk: 1, need: 2 }, 40).text, 'Value\u200F على المسار، مع 3 أعمال متأخرة تحتاج انتباهك');
 });
 test('جملة الحكم: لا شيء ← على المسار بلا استثناء، والنبرة خضراء', () => {
   const v = execVerdict({}, 10);
   assert.equal(v.tone, 'green');
-  assert.match(v.text, /^المنظومة على المسار، بلا أعمال متأخرة/);
+  assert.match(v.text, /^Value\u200F على المسار، بلا أعمال متأخرة/);
 });
 test('جملة الحكم: المتأخر ربع الأعمال أو أكثر ← «تحتاج تدخلك» بالأحمر، وباسم الكيان', () => {
   const v = execVerdict({ late: 3 }, 8, 'نهر');
@@ -20,7 +20,7 @@ test('جملة الحكم: المتأخر ربع الأعمال أو أكثر �
 });
 test('جملة الحكم: معرّض وحده، وقرار وحده', () => {
   assert.match(execVerdict({ risk: 1 }, 9).text, /عمل واحد معرّض للخطر/);
-  assert.match(execVerdict({ need: 1 }, 9).text, /^المنظومة على المسار، مع بند واحد يحتاج انتباهك$/);
+  assert.match(execVerdict({ need: 1 }, 9).text, /^Value\u200F على المسار، مع بند واحد يحتاج انتباهك$/);
 });
 
 test('الأرقام الثلاثة = levelTally (متأخر، معرّض) وطول الطابور (يحتاج انتباهك)', () => {

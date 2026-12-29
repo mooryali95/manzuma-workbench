@@ -6,7 +6,7 @@
  * الأزرار الأربعة الأخيرة تُحمَّل عند الحاجة. وهنا نموذج المجلس (councilForm) لكل من ينشئ مجلساً أو يعدّله.
  */
 
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, TOP_SAY } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { offerUndo } from '../components/undo.js';
@@ -94,7 +94,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const tally = verdictTally(store, B.works, B.today);
   const K = councils ? null : scopeKpis(store, p);
   const V = K ? K.verdict : scopeVerdict(store, B.councils.map(c => c.id), { access: acc, today: B.today, level,
-    name: nameAtLevel(store.full, level, B.councils.length === 1 ? nm(B.councils[0].name_ar) : councils ? 'المجالس المختارة' : 'المنظومة') });
+    name: nameAtLevel(store.full, level, B.councils.length === 1 ? nm(B.councils[0].name_ar) : councils ? 'المجالس المختارة' : TOP_SAY) });
   const decN = K ? K.pendingDecisions : V.decisions || 0;
   const f = parseScoped(p), q = new URLSearchParams({ f_o: '', ...serializeFilters(f) });
   const numbers = [

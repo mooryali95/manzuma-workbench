@@ -8,7 +8,7 @@
  * قراءة الصف: أين يقف هذا العنصر. قراءة العمود: أين يختنق المجلس.
  */
 
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, TOP_SAY } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity } from '../entity-group-model.js';   /* S3 */
 import { isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { buildMatrix, matrixVerdict, cellTasks, OTHER } from '../matrix-model.js';
@@ -173,7 +173,7 @@ function topName(store, councils) {
   }
   let name = '';
   try { if (store.orgsEnabled) { const lv = resolveLevel('matrix', effectiveParams(parseHash(location.hash).params), store.full); name = lv?.orgId || lv?.brandId ? levelName(store.full, lv) : ''; } } catch { name = ''; }
-  return name || 'المنظومة';
+  return name || TOP_SAY;
 }
 /* ─── المستوى الأعلى: المجالس ─────────────────────────────────── */
 function renderTop(root, store, router) {

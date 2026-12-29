@@ -186,7 +186,8 @@ export function buildCockpit(full = {}, opts = {}) {
     const wait = plansWaiting(full, { level: L, access, year, only: onlyCouncils });
     if (!wait.empty) {
       needs.push({ type: 'approval', key: 'approval', weight: wait.counts.items + wait.counts.phases + wait.counts.milestones, title: `خطة ${year} المقترحة`,
-        sub: waitingText(wait.counts) + (wait.n > 1 ? ` في ${inCouncils(wait.n)}` : '') + ' بانتظار الاعتماد', cids: [],
+        sub: waitingText(wait.counts) + (wait.n > 1 ? ` في ${inCouncils(wait.n)}` : '') + ' بانتظار الاعتماد', cids: wait.councils.map(c => c.id),   /* فلتر «المجلس» في «الطابور» يبقيه لمجلس منتظر */
+       
         href: waitingHref(year, L, wait.n === 1 ? wait.councils[0].id : '') });
     }
   }

@@ -240,7 +240,7 @@ a.sx-row:hover{ background:var(--paper-cream); }
 .hub-n{ font-style:normal; font-size:var(--m-sm, 12px); min-width:18px; text-align:center; display:inline-block; line-height:16px; font-weight:800; background:var(--soft); color:var(--ink-2); border-radius:var(--r-pill); padding:0 6px; vertical-align:middle; }
 .on > .hub-n, .on b > .hub-n{ background:var(--gold-bg); color:var(--gold-ink); }
 .hub-tab:hover{ color:var(--ink-1); }
-.hub-tab:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:1px; }
+.hub-tab:focus-visible, .it-tab:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:-3px; }   /* داخل التبويب: الشريط المُمرَّر يقصّ ما خارجه */
 .hub-ic{ font-size:20px; flex:none; }
 .hub-tx{ display:grid; min-width:0; }
 .hub-tx b{ font-size:var(--fs-lg); font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
