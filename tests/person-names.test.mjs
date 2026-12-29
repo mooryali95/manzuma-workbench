@@ -331,7 +331,7 @@ test('ADP-1: «تراجع» دون اتصال لا يمس مهمة ولا صفا
     store.taskUpdate = async (...a) => { sent++; return real(...a); };
     const failed = !(await undoToast().press());   /* الزر يعود صالحاً إن تعذّر التراجع */
     assert.equal(sent, 0, `${name} ${how}`); assert.equal(JSON.stringify([store.s.person_names, store.full.tasks]), was, `${name} ${how}`);
-    if (name !== 'الدمج' || how === 'off') assert.ok(failed, `${name} ${how}: لا يقال «تم التراجع»`);
+    assert.ok(failed, `${name} ${how}: لا يقال «تم التراجع»`);
   }
 });
 
@@ -391,4 +391,98 @@ test('ui-7: يوم الاجتماع بتوقيت الرياض', () => {
   const day = (x, w = []) => M.heardNames(F([], w), x ? [mi(x)] : [], [])[0].date;
   assert.equal(day({ started_at: '2026-12-10T22:30:00Z' }), '2026-12-11'); assert.equal(day({ started_at: '2026-12-10T09:00:00Z' }), '2026-12-10');
   assert.equal(day(null, [ws({ mi_meeting_id: null, held_on: '2026-12-10' })]), '2026-12-10'); assert.equal(day({ started_at: null }), '');
+});
+
+/* ─── المراجعة الثانية ─── */
+const DAY = (d) => new Date(Date.UTC(2026, 11, d)).toISOString();
+const ZIAD = (id, d) => mi({ id, participants: ['زياد'], actions: [], applied: {}, imported_at: DAY(d) });
+const says = (store, h, ek) => { const x = A.namesNow(store).entries.find(e => e.ek === ek && e.key === M.personKey(h)); return x.carried ? 'carried' : x.state; };
+
+test('act-1: «أرجِع» ثم «تراجع» يعيد التجاهل كما كان، ومعه ما حُمل إليه', async () => {
+  const store = await fresh({ full: F([]), feed: [ZIAD('m1', 1), ZIAD('m2', 11)], rows: [row({ id: 'n', heard: 'زياد', created_at: DAY(10) })] });
+  assert.equal(says(store, 'زياد', 'mi:m2'), 'carried');
+  assert.equal(await A.restoreName(store, 'زياد'), true); assert.equal(A.openCount(store), 1);
+  assert.equal(await undoToast().press(), true); assert.equal(A.openCount(store), 0); assert.equal(says(store, 'زياد', 'mi:m2'), 'carried'); assert.equal(store.s.person_names[0].created_at, DAY(10));
+});
+
+test('act-1: طلب القاعدة: وقت القرار حين يُعطى وحده، ودفعة مختلطة لا ترسل فراغاً', async () => {
+  const { SupabaseAdapter } = await import('../js/data/supabase-adapter.js'), { createClient } = await import('../js/vendor/supabase-js-2.117.2.js');
+  const sent = [], sb = new SupabaseAdapter();
+  sb.client = createClient('http://db.test', 'anon', { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (url, init = {}) => { const body = JSON.parse(init.body); sent.push({ method: init.method, body, prefer: new Headers(init.headers).get('Prefer') || '', url: new URL(url) }); return new Response(JSON.stringify([].concat(body)), { status: 200, headers: { 'content-type': 'application/json' } }); } } });
+  const r = (x) => ({ source: 'mi', source_id: 'm1', name_key: 'زياد', heard: 'زياد', individual_id: null, task_ids: [], ...x });
+  await sb.savePersonNames([r({ id: 'a', created_at: DAY(3) }), r({ id: 'b' }), r({ created_at: DAY(4) }), r({ name_key: 'منى' })]);
+  assert.deepEqual(sent.map(x => x.method), ['PATCH', 'PATCH', 'POST']); assert.equal(sent[0].body.created_at, DAY(3)); assert.ok(!('created_at' in sent[1].body));
+  const up = sent[2]; assert.equal(up.body[0].created_at, DAY(4)); assert.ok(!('created_at' in up.body[1])); assert.match(up.prefer, /missing=default/); assert.match(up.prefer, /merge-duplicates/); assert.equal(up.url.searchParams.get('on_conflict'), 'source,source_id,name_key');
+});
+
+test('act-6: التجاهل فوق ربط قديم وقته الآن: ما كان على القائمة يبقى سؤالاً، و«تراجع» يعيد الوقت القديم', async () => {
+  const store = await fresh({ full: F([], [], { individuals: [{ id: 'gone', name_ar: 'فلان', deleted_at: 'x' }] }), feed: [{ ...ZIAD('m1', 1), imported_at: '2020-01-01T00:00:00Z' }, { ...ZIAD('m2', 5), imported_at: '2020-01-05T00:00:00Z' }], rows: [row({ id: 'n', heard: 'زياد', individual_id: 'gone', created_at: '2020-01-02T00:00:00Z' })] });
+  assert.equal(await A.ignoreName(store, [REF('زياد')]), true);
+  assert.equal(says(store, 'زياد', 'mi:m2'), 'open'); assert.ok(!/ولن يُسأل/.test(undoToast().text));
+  assert.equal(await undoToast().press(), true); assert.deepEqual([store.s.person_names[0].individual_id, store.s.person_names[0].created_at], ['gone', '2020-01-02T00:00:00Z']);
+});
+
+test('act-2: «تراجع» عن الدمج يجرّب كل المهام ويقول ما تعذّر، والضغطة الثانية تكمل الباقي وحده', async () => {
+  const { mergeResource } = await import('../js/resources-actions.js'), on = { assignee: 'سالم العتيبي', assignee_individual_id: 's' };
+  const store = await fresh({ full: F([T('t1', on), T('t9', on)], [ws()], { council_seats: [], resource_orgs: [], entities: [] }), feed: [mi()], rows: [row({ id: 'L', heard: 'أبو أحمد', individual_id: 's', task_ids: ['t1', 't9'] })] });
+  assert.equal(await mergeResource(store, 'ind', IND[0], IND[1]), true); assert.deepEqual(store.full.tasks.map(t => t.assignee_individual_id), ['k', 'k']);
+  const real = store.taskUpdate, sent = []; let fails = 1;
+  store.taskUpdate = async (id, p) => { sent.push(id); if (fails-- > 0) throw new Error('رفض الخادم'); return real(id, p); };
+  const button = undoToast();
+  assert.equal(await button.press(), false, 'لا يقال «تم التراجع»'); assert.equal(sent.length, 2); assert.deepEqual(store.full.tasks.map(t => t.assignee_individual_id).sort(), ['k', 's']); assert.equal(store.s.person_names[0].individual_id, 's');
+  const bad = sent[0]; assert.equal(await button.press(), true); assert.deepEqual(sent.slice(2), [bad], 'ما عاد لا يُكرَّر'); assert.deepEqual(store.full.tasks.map(t => t.assignee_individual_id), ['s', 's']);
+});
+
+test('act-3: «أرجِع» بعد أن رُبط الاسم من جهاز آخر يُرفض ولا يحذف الربط', async () => {
+  const store = await fresh({ full: F([T('t1')]), feed: [mi()], rows: [row({ id: 'n', heard: 'أبو أحمد' })] });
+  store.s.person_names = [row({ id: 'n', heard: 'أبو أحمد', individual_id: 's', task_ids: ['t1'] })];
+  assert.equal(await A.restoreName(store, M.personKey('أبو أحمد')), false); assert.deepEqual(store.s.person_names.map(r => [r.individual_id, r.task_ids]), [['s', ['t1']]]);
+});
+
+test('act-4: اعتماد بربط قديم لا يكتب فوق ربط جهاز آخر، ويُقال إن الارتباط لم يُحفظ', async () => {
+  const other = () => [row({ id: 'B', heard: 'أبو أحمد', individual_id: 'k', task_ids: ['t9'] })], mine = () => [row({ id: 'A', heard: 'أبو أحمد', individual_id: 's' })], left = (s) => s.s.person_names.map(r => [r.individual_id, r.task_ids]);
+  const m = mi({ applied: {} }); let store = await fresh({ full: F([]), feed: [m], rows: mine() }); store.s.person_names = other();
+  assert.equal((await A.approveMiActions(store, m, [0], null, {})).kept, false); assert.deepEqual(left(store), [['k', ['t9']]]);
+  const card = { id: 'c', col: 'tasks', title: 'عقد', owner: 'أبو أحمد', state: 'proposed' }, w = { id: 'w', title: 'و', mi_meeting_id: 'm1', cards: [card] };
+  store = await fresh({ full: F([], [w]), feed: [mi()], rows: mine() }); store.s.person_names = other();
+  assert.equal((await A.approveTaskCard(store, w, card, { itemId: null }, {})).kept, false); assert.deepEqual(left(store), [['k', ['t9']]]);
+});
+
+test('act-4: تعذّر قراءة الأسماء لا يوقف الاعتماد', async () => {
+  const m = mi({ applied: {} }), store = await fresh({ full: F([]), feed: [m], rows: [row({ heard: 'أبو أحمد', individual_id: 's' })] }); store.adapter.personNames = async () => { throw new Error('503'); };
+  const r = await A.approveMiActions(store, m, [0], null, {}); assert.equal(task(store, r.created[0].id).assignee_individual_id, 's'); assert.equal(r.kept, false);
+  const card = { id: 'c', col: 'people', title: 'منى', state: 'proposed' }, w = { id: 'w', title: 'و', cards: [card] }, two = await fresh({ full: F([], [w]) }); two.adapter.personNames = async () => { throw new Error('503'); };
+  assert.equal((await A.approvePersonCard(two, w, card, { personId: 's', was: '' })).person.id, 's');
+});
+
+test('act-5: «ليس هو» يقارن بصاحب الصفحة لا بما وصل إلى الذاكرة', async () => {
+  const store = await fresh({ full: FULL(), feed: [mi()], rows: [row({ id: 'L', heard: 'أبو أحمد', individual_id: 's' })] });
+  store.s.person_names[0].individual_id = 'k'; await A.ensureNames(store, { fresh: true });
+  assert.equal(await A.unlinkName(store, 'L', { was: 's' }), false); assert.equal(store.s.person_names[0].individual_id, 'k');
+  assert.match(await readFile(new URL('../js/components/person-names.js', import.meta.url), 'utf8'), /unlinkName\(store, row\.id, \{ was: S\(rec\.id\)/);
+});
+
+test('act-7: تعذّرت قراءة الأسماء: مجلس لا يصله الاسم المسموع، و«أنا وحدي» كما كان؛ وقبل الترحيل لا تغيير', async () => {
+  const run = async (share, code) => {
+    const card = { id: 'c', col: 'tasks', title: 'عقد', owner: 'a@b.com', state: 'proposed' }, w = { id: 'w', title: 'و', cards: [card] }, m = mi({ applied: {} }), store = fakeStore({ full: F([], [w]), feed: [m] });
+    A.namesOn(fakeStore({ owner: false })); store.adapter.personNames = async () => { throw Object.assign(new Error('503'), { code }); };
+    await A.ensureNames(store); assert.equal(A.namesPhase(store), code ? 'off' : 'error');
+    const a = await A.approveMiActions(store, m, [0], null, share), b = await A.approveTaskCard(store, w, card, { itemId: null }, share);
+    return [!!A.namesOrBlank(store), task(store, a.created[0].id).assignee, task(store, b.created[0].id).assignee];
+  };
+  assert.deepEqual(await run({ follow_council_id: 'c1' }), [true, null, null]); assert.deepEqual(await run({}), [true, 'أبو أحمد', 'a@b.com']);
+  assert.deepEqual(await run({ follow_council_id: 'c1' }, '42P01'), [false, 'أبو أحمد', 'a@b.com']); assert.equal(A.namesOrBlank(fakeStore({ owner: false })), null);
+});
+
+test('act-8: حُفظ الربط وضاع رده: يُقرأ ثم يُزال، والاسم سؤال من جديد', async () => {
+  const store = await fresh({ full: FULL(), feed: [mi()] }), real = store.adapter.savePersonNames; let n = 0;
+  store.adapter.savePersonNames = async (r) => { const out = await real(r); if (!n++) throw new Error('timeout'); return out; };
+  assert.equal(await A.linkName(store, [REF('أبو أحمد')], 's'), false);
+  assert.equal(store.s.person_names.length, 0); assert.equal(says(store, 'أبو أحمد', 'mi:m1'), 'open'); assert.equal(A.heldFor(store).held.get('t1'), 'ask');
+});
+
+test('M5-r1: البريد فاصل، فلا يأخذ معه آخر الاسم ولا يجمع اسمين', () => {
+  for (const v of ['سالم العتيبي/salem@x.com', 'سالم العتيبي:s@x.com', 'سالم العتيبي-s@x.com', 'سالم العتيبي - s@x.com', 'سالم العتيبي|s@x.com', 'سالم العتيبي [s@x.com]', 's@x.com/سالم العتيبي']) { assert.equal(M.nameText(v), 'سالم العتيبي', v); assert.deepEqual(M.splitNames(v), ['سالم العتيبي'], v); }
+  for (const v of ['سالم <s@x.com> خالد <k@x.com>', 'سالم، <s@x.com>، خالد']) { assert.equal(M.nameText(v), 'سالم، خالد', v); assert.deepEqual(M.splitNames(v), ['سالم', 'خالد'], v); }
+  assert.equal(M.nameText('سالم@شركة'), ''); assert.equal(M.nameText('سالم،خالد'), 'سالم،خالد', 'بلا بريد كما هو');
 });

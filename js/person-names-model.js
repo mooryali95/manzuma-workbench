@@ -23,13 +23,14 @@ export function withoutTitle(v) {
 }
 /* الاسم نصاً: من نص أو من كائن فيه اسم. البريد والفارغ ليسا اسماً، والبريد بجوار الاسم يُحذف وحده */
 const raw = (v) => S(v && typeof v === 'object' ? (v.name ?? v.full_name ?? v.display_name ?? '') : v);
+const noMail = (v) => raw(v).replace(/\s*[<([]?[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[>)\]]?\s*/g, '، ').replace(/،(?:\s*،)+/g, '،');   /* فاصل مكانه: ما قبله اسم وما بعده اسم */
 export function nameText(v) {
-  const t = raw(v).replace(/[<(]?[^\s<>(),،;؛]+@[^\s<>(),،;؛]+[>)]?/g, ' ').replace(/\s+/g, ' ').replace(/^[\s،,;؛]+|[\s،,;؛]+$/g, '');
+  const t = noMail(v).replace(/\s+/g, ' ').replace(/^[\s،,;؛/:|+&-]+|[\s،,;؛/:|+&-]+$/g, '');
   return /^(null|undefined|\[object Object\])$/.test(t) || t.includes('@') ? '' : t.slice(0, 200);
 }
 const titleOnly = (v) => fold(v).split(' ').every(w => !w || TITLE.has(w));
 /* لا يُقسم عند «و»: «وائل» اسم، و«سالم وخالد» نص واحد يتجاهله المالك إن شاء. و«N/A» كله لا أحد: لا يُقسم عند «/» */
-export const splitNames = (v) => (NOBODY.has(fold(raw(v))) ? [] : raw(v).split(/[،,;؛/+&\n\r]/).map(nameText).filter(x => x && !titleOnly(x)));
+export const splitNames = (v) => (NOBODY.has(fold(noMail(v))) ? [] : noMail(v).split(/[،,;؛/+&\n\r]/).map(nameText).filter(x => x && !titleOnly(x)));
 const bare = (w) => (w.length > 3 && w.startsWith('ال') ? w.slice(2) : w);
 /* المفاتيح تُحسب لكل اسم في كل رسم: ذاكرة محدودة بالنص */
 const memo = new Map();

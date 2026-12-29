@@ -81,6 +81,8 @@ export function namesNow(store) {
   const full = store.full, events = liveEvents(full, miCached()), entries = heardNames(full, miCached(), st.rows, orgKeysOf(full), events);
   return { events, entries, rows: st.rows, people: (full.individuals || []).filter(p => !p.deleted_at) };
 }
+/* للاعتماد: تعذّرت القراءة، فلا اسم مؤكد. وقبل الترحيل ولغير المالك null كما كان */
+export const namesOrBlank = (store) => namesNow(store) || (namesPhase(store) === 'error' ? { events: new Map(), entries: [], rows: [], people: [] } : null);
 export const nameBuckets = (now) => nameGroups(now.entries, now.people);
 export const openCount = (store) => { const now = namesNow(store); return now ? nameBuckets(now).open.length : 0; };
 /* resourceTaskIndex(full, heldFor(store)): بلا الميزة لا يتغير شيء */
@@ -103,7 +105,8 @@ const keep = (saved, gone = []) => {
 async function save(s, rows) { ready(s); const out = await s.adapter.savePersonNames(rows); keep(out); return out; }
 async function drop(s, ids) { if (!ids.length) return; ready(s); await s.adapter.removePersonNames(ids); keep([], ids); }
 const rowOf = (x, individual_id, task_ids = []) => ({ ...(x.row ? { id: x.row.id, name_key: x.row.name_key, heard: x.row.heard } : { name_key: x.key.slice(0, 200), heard: x.heard }), source: x.event.source, source_id: x.event.source_id, individual_id, task_ids });
-const plain = ({ id, source, source_id, name_key, heard, individual_id, task_ids }) => ({ id, source, source_id, name_key, heard, individual_id, task_ids });
+/* created_at وقت القرار: يعود مع الصف في «تراجع»، فيبقى التجاهل على ما حُمل إليه */
+const plain = ({ id, source, source_id, name_key, heard, individual_id, task_ids, created_at }) => ({ id, source, source_id, name_key, heard, individual_id, task_ids, ...(created_at ? { created_at } : {}) });
 const sameName = (r, x) => r.source === x.event.source && S(r.source_id) === S(x.event.source_id) && personKey(r.heard) === x.key;
 /* حفظ قرار لكل مدخل: يبقى صف واحد للاسم في الحدث. يعيد دالة تراجع. الحفظ صف بعد صف: إن فشل أوسطه عاد ما قبله */
 async function decide(s, list) {
@@ -114,10 +117,11 @@ async function decide(s, list) {
     if (had.length) await save(q, had.map(({ x }) => ({ ...plain(x.row), id: st.rows.find(r => sameName(r, x))?.id || x.row.id })));
   };
   try {
-    await save(s, list.map(({ x, id, tasks }) => rowOf(x, id, tasks)));
+    /* تجاهل فوق صف قديم: وقته الآن */
+    await save(s, list.map(({ x, id, tasks }) => ({ ...rowOf(x, id, tasks), ...(x.row && id == null ? { created_at: new Date().toISOString() } : {}) })));
     await drop(s, list.flatMap(({ x }) => x.extra).map(r => r.id));   /* صفوف بمفتاح قديم لا قرار فيها بعد الآن */
     return back;
-  } catch (e) { await back(s).catch(() => {}); throw e; }
+  } catch (e) { await ensureNames(s, { fresh: true }); await back(s).catch(() => {}); throw e; }
 }
 const STALE = 'تغيّرت الأسماء. أعد فتح الصفحة.';
 /* القرار في الاسم الآن: '' لم يُجب، '-' متجاهَل، وإلا الفرد */
@@ -134,9 +138,9 @@ async function reread(store) {
   if (st.phase === 'error') throw new Error('تعذّرت قراءة الأسماء. أعد المحاولة.');
 }
 /* جواب على صفحة لم تر جواب جهاز آخر لا يُكتب فوقه. was: القرار الذي رآه المالك، وإلا ما في الذاكرة */
-async function sameAsSeen(store, refs) {
+async function sameAsSeen(store, refs, read = reread) {
   const now = namesNow(store), was = refs.map(r => r.was ?? decisionOf(at(now, r)));
-  await reread(store);
+  await read(store);
   const next = namesNow(store);
   if (next && refs.some((r, i) => decisionOf(at(next, r)) !== was[i])) throw new Error(STALE);
 }
@@ -214,9 +218,11 @@ export const ignoreName = (store, refs, { after } = {}) => act(store, 'تعذّ�
 }, refs);
 /* «أرجِع»: يُسأل عن الاسم من جديد في كل اجتماعاته، ومنها ما حُمل إليه التجاهل */
 export const restoreName = (store, key, { heard = '', after } = {}) => act(store, 'تعذّر الإرجاع', after, async (s) => {
-  const now = namesNow(s), nulls = st.rows.filter(r => r.individual_id == null && personKey(r.heard) === key);
+  const off = () => st.rows.filter(r => r.individual_id == null && personKey(r.heard) === key), seen = off().map(r => S(r.id));
+  await reread(s);
+  const now = namesNow(s), nulls = off();
   const extra = now.entries.filter(x => x.key === key && x.row && x.row.individual_id == null).flatMap(x => x.extra);
-  if (!nulls.length) throw new Error(STALE);
+  if (!nulls.length || seen.some(id => !nulls.some(r => S(r.id) === id))) throw new Error(STALE);   /* رُبط أحدها من جهاز آخر */
   const back = [...new Map(nulls.map(r => [`${r.source}:${r.source_id}`, plain(r)])).values()];
   await drop(s, [...new Set([...nulls, ...extra].map(r => S(r.id)))]);
   return { text: `عاد «${heard || nulls[0].heard}» إلى القائمة.`, undo: (q) => save(q, back.filter(r => !st.rows.some(x => x.source === r.source && S(x.source_id) === S(r.source_id) && personKey(x.heard) === key))) };
@@ -229,8 +235,9 @@ export function unlinkPreview(store, rowId) {
   const same = sameRow(row), left = heardNames(store.full, miCached(), st.rows.filter(r => !same(r)), orgKeysOf(store.full)).find(x => x.ek === `${row.source}:${row.source_id}` && x.key === personKey(row.heard));
   return { row, tasks: tasksToReturn(store.full, row, store.myUserId), asks: left?.state === 'open' };
 }
-export const unlinkName = (store, rowId, { after } = {}) => act(store, 'تعذّر فك الربط', after, async (s) => {
-  const seen = st.rows.find(r => S(r.id) === S(rowId))?.individual_id;
+/* was: الفرد المفتوحة صفحته */
+export const unlinkName = (store, rowId, { was: shown, after } = {}) => act(store, 'تعذّر فك الربط', after, async (s) => {
+  const seen = shown ?? st.rows.find(r => S(r.id) === S(rowId))?.individual_id;
   await reread(s);
   const p = unlinkPreview(s, rowId);
   if (!p || S(p.row.individual_id) !== S(seen)) throw new Error(STALE);
@@ -260,21 +267,25 @@ export function ownerPatch(now, ek, owner, share = {}) {
   if (o.person) return { assignee_individual_id: S(o.person.id), assignee: o.person.name_ar };
   return S(owner).trim() && (share.follow_council_id != null || share.follow_work) ? { assignee: null } : {};
 }
-/* المهام المعتمدة بعد الربط تُضاف إلى صفه، فيعيدها «ليس هو» وينقلها الدمج. made: [{ key, id }] */
+/* المهام المعتمدة بعد الربط تُضاف إلى صفه، فيعيدها «ليس هو» وينقلها الدمج. made: [{ key, id, person }]. صف لم يعد لمن أُسندت إليه لا يُكتب فوقه */
 export async function addLinkedTasks(s, ek, made) {
-  const now = namesNow(s), by = new Map();
-  for (const { key, id } of made) { const x = now?.entries.find(e => e.ek === ek && e.key === key && e.state === 'linked'); if (x) (by.get(x) || by.set(x, []).get(x)).push(S(id)); }
-  if (!by.size) return true;
-  try { await save(s, [...by].map(([x, ids]) => rowOf(x, S(x.row.individual_id), [...new Set([...(x.row.task_ids || []), ...ids])]))); return true; }
+  if (!made.length) return true;
+  try {
+    await reread(s);
+    const now = namesNow(s), by = new Map();
+    for (const { key, id, person } of made) { const x = at(now, { ek, key }); if (x?.state === 'linked' && S(x.row.individual_id) === S(person)) (by.get(x) || by.set(x, []).get(x)).push(S(id)); }
+    if (by.size) await save(s, [...by].map(([x, ids]) => rowOf(x, S(x.row.individual_id), [...new Set([...(x.row.task_ids || []), ...ids])])));
+    return [...by.values()].flat().length === made.length;
+  }
   catch (e) { console.warn('person names:', e?.message || e); return false; }
 }
 export const NOT_KEPT = ' ولم يُحفظ ارتباطها بالاسم، فلن يعيدها «ليس هو».';
 /* تكليفات اجتماع: لكل تكليف منفّذه */
 export async function approveMiActions(store, row, idxs, itemId, share) {
-  const now = namesNow(store), ek = `mi:${row.id}`;
+  const now = namesOrBlank(store), ek = `mi:${row.id}`;
   if (!now) return { ...await miApproveActions(store, row, idxs, itemId, share), kept: true };
   return inOneOp(store, async (s) => {
-    const keepIds = (created) => addLinkedTasks(s, ek, created.map(c => ({ id: c.id, key: ownerIn(now, ek, row.actions?.[c.i]?.owner) })).filter(m => m.key.person).map(m => ({ id: m.id, key: m.key.key })));
+    const keepIds = (created) => addLinkedTasks(s, ek, created.map(c => ({ id: c.id, key: ownerIn(now, ek, row.actions?.[c.i]?.owner) })).filter(m => m.key.person).map(m => ({ id: m.id, key: m.key.key, person: m.key.person.id })));
     try {
       const res = await miApproveActions(s, row, idxs, itemId, (a) => ({ ...share, ...ownerPatch(now, ek, a.owner, share) }));
       return { ...res, kept: await keepIds(res.created) };
@@ -283,18 +294,18 @@ export async function approveMiActions(store, row, idxs, itemId, share) {
 }
 /* بطاقة مهمة في ورشة */
 export async function approveTaskCard(store, ws, card, opts, share = {}) {
-  const now = namesNow(store), ek = eventKeyOf(ws);
+  const now = namesOrBlank(store), ek = eventKeyOf(ws);
   if (!now) return { ...await approveCard(store, ws, card, { ...opts, share }), kept: true };
   return inOneOp(store, async (s) => {
     const res = await approveCard(s, ws, card, { ...opts, share: { ...share, ...ownerPatch(now, ek, card.owner, share) } }), o = ownerIn(now, ek, card.owner);
-    return { ...res, kept: !o.person || await addLinkedTasks(s, ek, res.created.filter(c => c.table === 'tasks').map(c => ({ key: o.key, id: c.id }))) };
+    return { ...res, kept: !o.person || await addLinkedTasks(s, ek, res.created.filter(c => c.table === 'tasks').map(c => ({ key: o.key, id: c.id, person: o.person.id }))) };
   });
 }
 /* بطاقة شخص في ورشة: الفرد (قائم أو جديد)، ثم اعتماد البطاقة، ثم الربط الذي ينقل ما اعتُمد باسمه. pick: { personId } أو { name } */
 export async function approvePersonCard(store, ws, card, pick) {
   const ek = eventKeyOf(ws), name = splitNames(card.title)[0] || '', key = personKey(name);
   return inOneOp(store, async (s) => {
-    if (key && namesOn(s) && s.online !== false) await sameAsSeen(s, [{ ek, key, ...(pick.was != null ? { was: pick.was } : {}) }]);
+    if (key && namesOn(s) && s.online !== false) await sameAsSeen(s, [{ ek, key, ...(pick.was != null ? { was: pick.was } : {}) }], (x) => ensureNames(x, { fresh: true }));   /* تعذّر القراءة لا يوقف الاعتماد */
     let person = pick.personId != null ? personOf(s, pick.personId) : null, made = [];
     if (!person) {
       if (!pick.name) throw new Error('اختر فرداً من الموارد');
@@ -333,7 +344,12 @@ export async function moveNamesOnMerge(s, from, into, undos) {
   const rows = st.rows.filter(r => S(r.individual_id) === S(from.id)).map(plain), ids = linkedTaskIds(s, from.id);
   if (!rows.length) return false;
   const tasks = [];
-  undos.push(async () => { await save(s, rows); for (const u of [...tasks].reverse()) await u(); });
+  undos.push(async () => {
+    await save(s, rows);
+    let bad = null;   /* مهمة تعذّرت لا تترك ما بعدها، وما عاد لا يُعاد بضغطة ثانية */
+    for (const u of [...tasks].reverse()) try { await u(); tasks.splice(tasks.indexOf(u), 1); } catch (e) { bad ??= e; }
+    if (bad) throw bad;
+  });
   await save(s, rows.map(r => ({ ...r, individual_id: S(into.id) })));
   for (const id of ids) {
     const t = s.full.tasks.find(k => S(k.id) === id), was = assigneeWas(s.full, t);

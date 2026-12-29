@@ -199,7 +199,8 @@ async function mergeResourceIn(store, kind, from, into, { after } = {}) {
   if (plan.clash.length) { toastError(`«${into.name_ar}» يشغل مقعداً في المجلس نفسه؛ فرّغ أحد المقعدين أولاً`); return false; }
   const undos = [];
   const affBack = keepAffiliation(store, plan.seats.flatMap(s => [from.id, into.id].map(id => ({ id, council: councilOf(store, s) }))));
-  const runUndo = async () => { for (const u of undos.slice().reverse()) await u().catch(() => {}); };
+  /* تُجرّب كل الخطوات، وما تم يخرج من القائمة فلا تكرره ضغطة ثانية. تعيد أول خطأ */
+  const runUndo = async () => { let bad = null; for (const u of undos.slice().reverse()) try { await u(); undos.splice(undos.indexOf(u), 1); } catch (e) { bad ??= e; } return bad; };
   try {
     guard(store, 'دمج الموارد');
     for (const s of plan.seats) {
@@ -231,7 +232,7 @@ async function mergeResourceIn(store, kind, from, into, { after } = {}) {
     await store.logAudit?.({ action: 'resource_merge', entity_type: KIND[k].subject, entity_id: String(into.id), summary_ar: `دمج «${from.name_ar}» في «${into.name_ar}» (${plan.line})` });
     offerUndo(`دُمج «${from.name_ar}» في «${into.name_ar}»`, () => {
       if (named) store.assertOnline('names');   /* أسماؤه لا تدخل الطابور: لا يقال «تم التراجع» ونصفه لم يعد */
-      return inOneOp(store, runUndo);
+      return inOneOp(store, async () => { const bad = await runUndo(); if (bad) throw bad; });
     }, after);
     after?.();
     return true;

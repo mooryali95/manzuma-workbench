@@ -5,7 +5,7 @@
  *   (5) «مورد جديد…» و«تجاهل»/«أرجِع»  (6) مهمة الاجتماع باسم مطابق سؤال على الملف  (7) اسمان متشابهان، والاسم في خمسة اجتماعات  (8) تبويب «الاجتماعات» و«ليس هو»
  *   (9) اعتماد تكليفين مربوطين، والمجلس لا يقرأ اسماً لم يؤكد  (10) الدمج ينقل الاجتماعات والمهام  (11) ورشة من MI
  *   (12) غير المالك: لا شيء ولا طلب  (13) «القيادة» ودون اتصال وقبل الترحيل. ومع العرض: لا تمرير أفقي، وأهداف 44 تُنقر فعلاً، وإتاحة.
- *   (14) بعد الجواب: التمرير والتركيز وعدد التبويب  (15) العلامات وسطر المجلس  (16) «ليس هو» بصيغته والتركيز بعده  (17) لوحة المفاتيح في اعتماد الشخص
+ *   (14) بعد الجواب: التمرير والتركيز وعدد التبويب  (15) العلامات وسطر المجلس  (16) «ليس هو» بصيغته والتركيز بعده  (17) لوحة المفاتيح في اعتماد الشخص  (18) قراءة قديمة أو متعذرة، ومغادرة الصفحة
  * التشغيل: node tests/e2e/person-names.e2e.mjs
  */
 import { chromium } from 'playwright';
@@ -294,6 +294,26 @@ async function keys(browser, w, h) {
   check(await st() === 'approved' && J(await names(page)) === J([['w1', 'سارة', 'ind4']]), 'وEnter على الجواب يعتمد ويربط', J(await names(page)));
   await ctx.close();
 }
+/* جهاز آخر غيّر الربط، أو تعذّرت القراءة، أو غادر المالك الصفحة أثناء الحفظ */
+async function late(browser, w, h) {
+  console.log(`${state.tag} (18) قراءة قديمة أو متعذرة، ومغادرة الصفحة`);
+  const note = async (page) => { await page.waitForSelector('[data-imp=diff]'); return T(page, '#modal-body'); };
+  const s = () => seedOf({ mi_meetings: [imported('m1', 'اجتماع الشراكات', 3, { actions: [{ text: 'تكليف أول', owner: 'أبو أحمد' }] })], person_names: [pname('n1', 'm1', 'أبو أحمد', 'ind2')],
+    workshops: [{ id: 'w1', title: 'لقاء', status: 'draft', source: 'manual', org_id: 'o1', created_at: new Date().toISOString(), updated_at: new Date().toISOString(), cards: [cardOf('c1', 'tasks', 'كتابة المسودة', { owner: 'أم خالد' })] }] });
+  let { ctx, page } = await open(browser, { w, h, seed: s(), hash: '#workshops?sub=mi&mid=m1', wait: '.mi-card [data-mi-act=tasks]' });
+  await page.evaluate(() => window.__manzuma.store.adapter.savePersonNames([{ id: 'n1', source: 'mi', source_id: 'm1', name_key: 'أبو أحمد', heard: 'أبو أحمد', individual_id: 'ind1', task_ids: [] }]));
+  await page.locator('[data-mi-act=tasks]').click(); let txt = await note(page); check(/د. نورة القحطاني/.test(txt) && !/سالم الأحمد/.test(txt), 'المعاينة بالربط الحالي', txt); await ctx.close();
+  ({ ctx, page } = await open(browser, { w, h, seed: s(), hash: '#tasks' }));
+  await page.evaluate(() => { window.__manzuma.store.adapter.personNames = async () => { throw new Error('503'); }; });
+  await go(page, '#workshops?sub=mi&mid=m1'); await page.locator('[data-mi-act=tasks]').click(); txt = await note(page); check(/أسماء لم تؤكدها: «أبو أحمد»/.test(txt), 'تعذّرت القراءة: معاينة الاجتماع تقول', txt); await page.locator('#modal-cancel').click(); await page.waitForTimeout(400);
+  await go(page, '#workshop?id=w1'); await page.locator('[data-ws-act=approve]').click(); await page.waitForTimeout(500); await ok(page); txt = await note(page); check(/أسماء لم تؤكدها: «أم خالد»/.test(txt), 'ومعاينة الورشة', txt); await ctx.close();
+  const two = seedOf({ mi_meetings: [imported('m1', 'اجتماع أول', 1, { participants: ['أبو أحمد', 'أم خالد'] })], person_names: [pname('n1', 'm1', 'أبو أحمد', 'ind2'), pname('n2', 'm1', 'أم خالد', 'ind1')] });
+  ({ ctx, page } = await open(browser, { w, h, seed: two, hash: SALEM + '&tab=meetings', wait: '[data-not-him]' }));
+  await page.evaluate(() => { const a = window.__manzuma.store.adapter, real = a.removePersonNames.bind(a); a.removePersonNames = async (...x) => { await new Promise(r => setTimeout(r, 1500)); return real(...x); }; });
+  await page.locator('[data-not-him]').click(); await note(page); await page.locator('#modal-confirm').last().click(); await go(page, '#resources?rt=ind&rid=ind1&tab=meetings'); await page.waitForSelector('[data-not-him]'); await page.waitForTimeout(1700);
+  const f = await focusOf(page); check(!(await names(page)).some(r => r[2] === 'ind2') && f.sel !== 'not-him' && f.sel !== 'tab' && /نورة/.test(await T(page, '.it-title')), 'غادر أثناء الحفظ: لا يُنقل التركيز في الصفحة الجديدة', J(f));
+  await ctx.close();
+}
 async function others(browser, w, h) {
   console.log(`${state.tag} (12) غير المالك`);
   for (const as of ['editor', 'viewer']) {
@@ -336,7 +356,7 @@ const only = process.env.E2E_ONLY?.split(',');
 try {
   for (const [w, h] of [[1280, 900], [390, 844]]) {
     state.tag = `[${w}px]`;
-    for (const f of [main, held, many, profile, approve, merge, workshop, place, ticks, notHim, keys, others, states]) { if (only && !only.includes(f.name)) continue; try { await f(browser, w, h); } catch (e) { fail(`${f.name}: ${String(e.message).split('\n').slice(0, 3).join(' ')} ${String(e.stack).match(/person-names\.e2e\.mjs:\d+/)?.[0] || ''}`); } }
+    for (const f of [main, held, many, profile, approve, merge, workshop, place, ticks, notHim, keys, late, others, states]) { if (only && !only.includes(f.name)) continue; try { await f(browser, w, h); } catch (e) { fail(`${f.name}: ${String(e.message).split('\n').slice(0, 3).join(' ')} ${String(e.stack).match(/person-names\.e2e\.mjs:\d+/)?.[0] || ''}`); } }
   }
 } finally { await browser.close(); server.close(); }
 if (failures.length) { console.error(`\nفشل فحص أسماء الموارد (${failures.length}):\n` + failures.join('\n')); process.exit(1); }

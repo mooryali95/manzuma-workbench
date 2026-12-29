@@ -18,7 +18,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { MI_STATES, GENERAL, miParams, miQuery, miEntities, miBadge, defaultEntity, entityName, filterMi, miCounts, durationAr, pending } from '../mi-model.js';
 import { nameText } from '../person-names-model.js';
 import { miClearCache, miCached, miCacheAt, miRefresh, miDetail, miAudio, miImport, miSetState, miUndoImport, miApproveDecision, miUndoActions, miPushEntities } from '../mi-actions.js';
-import { namesNow, namesPhase, namesOn, ensureNames, openNames, approveMiActions, ownerIn, openCount, NOT_KEPT } from '../person-names-actions.js';   /* v6_116 */
+import { namesNow, namesOrBlank, namesPhase, namesOn, ensureNames, openNames, approveMiActions, ownerIn, openCount, NOT_KEPT } from '../person-names-actions.js';   /* v6_116 */
 import { miNamesHtml, bindMiNames, NAMES_SETUP } from './person-names.js';
 import { readerHtml } from './library-panel.js';
 import { inOneOp } from '../one-op.js';
@@ -332,8 +332,8 @@ async function approveTasks(store, r, panel, again) {
   const card = panel.querySelector(`[data-mi-card="${CSS.escape(S(r.id))}"]`);
   const idxs = [...card.querySelectorAll('[data-mi="tpick"]:checked')].map(x => Number(x.value));
   if (!idxs.length) { toastInfo('اختر تكليفاً واحداً على الأقل'); return; }
-  await ensureNames(store);
-  const p = pending(r).actions.filter(a => idxs.includes(a.i)), now = namesNow(store);
+  await ensureNames(store, { fresh: true });   /* إن تعذّر مضى الاعتماد بآخر ما عُرف */
+  const p = pending(r).actions.filter(a => idxs.includes(a.i)), now = namesOrBlank(store);
   const own = p.map(a => (now ? ownerIn(now, `mi:${r.id}`, a.owner) : null)), unsure = [...new Set(own.flatMap(o => o?.unconfirmed || []))];
   const same = own.length && own.every(o => o?.person && o.person.id === own[0]?.person?.id) ? own[0].person : null;   /* «أرسلها إلى…» حين تصح على الكل وحده */
   const wait = confirmDiff({ title: 'معاينة التكليفات', summary: `ستُضاف ${p.length} مهمة${r.item_id ? ' مرتبطة بالعمل' : ''}.`,

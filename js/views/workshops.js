@@ -27,7 +27,7 @@ import { miCached } from '../mi-actions.js';
 import { miCounts } from '../mi-model.js';   /* N4 */
 import { renderMiInbox, unsureNote } from '../components/mi-inbox.js';   /* N4 */
 import { renderNamesPanel, askCardPerson } from '../components/person-names.js';   /* v6_116 */
-import { namesOn, openCount, openNames, ensureNames, namesNow, cardQuestion, ownerIn, eventKeyOf, approvePersonCard, approveTaskCard, decisionOf, NOT_KEPT } from '../person-names-actions.js';
+import { namesOn, openCount, openNames, ensureNames, namesNow, namesOrBlank, cardQuestion, ownerIn, eventKeyOf, approvePersonCard, approveTaskCard, decisionOf, NOT_KEPT } from '../person-names-actions.js';
 import { aiProbe, aiAnalyze, aiUndo, aiSetMatch, aiLastBatch, matchSources } from '../workshop-ai-actions.js';
 import { matchKindOf, confidenceLabel } from '../workshop-match-model.js';
 import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';
@@ -360,7 +360,7 @@ function cardForm(store, ws, col, card = {}, setCards) {
 }
 
 async function approveFlow(store, router, ws, card, again, setWs) {
-  if (card.col === 'people' || card.col === 'tasks') await ensureNames(store);
+  if (card.col === 'people' || card.col === 'tasks') await ensureNames(store, { fresh: true });
   const full = store.full, isMi = !!ws.mi_meeting_id;   /* ما يولد من اجتماع MI لا يحمل اسم الورشة (workshop-actions.js) */
   const works = liveWorks(full);
   /* P1b (task-03): الموطن والاقتراح من كيان الورشة ومجلسها، ولا يُختار أول عمل أو محفظة في القائمة */
@@ -402,7 +402,7 @@ async function approveFlow(store, router, ws, card, again, setWs) {
   if (card.col === 'tasks' || card.col === 'decisions') {
     const guess = aiWork(card, works) || matchWork(near.map(w => ({ id: w.value, name: w.label })), card.title);
     if (card.col === 'decisions' && !works.length) { toastError('لا عمل حياً يُسجَّل عليه القرار'); return; }
-    const own = card.col === 'tasks' && namesOn(store) ? ownerIn(namesNow(store), eventKeyOf(ws), card.owner) : null;
+    const now = card.col === 'tasks' ? namesOrBlank(store) : null, own = now ? ownerIn(now, eventKeyOf(ws), card.owner) : null;
     const unsure = own && !own.person && !own.unconfirmed.length && S(card.owner).trim() ? [S(card.owner).trim()] : own?.unconfirmed || [];   /* نص بلا اسم (بريد): لا يظهر لمجلس */
     const owner = own?.person ? (own.heard === own.person.name_ar ? own.heard : `${own.person.name_ar} (ورد «${own.heard}»)`) : card.owner;
     return openForm({ title: card.col === 'tasks' ? 'اعتماد مهمة' : 'اعتماد قرار', confirmLabel: 'معاينة…',

@@ -1089,16 +1089,16 @@ export class SupabaseAdapter extends DataAdapter {
   }
   /* الصف المعروف يُعدَّل بمعرّفه (ومفتاحه المخزّن كما هو)؛ وما لا يُعرف أو حُذف من جهاز آخر يُكتب بقيد الاسم في الحدث */
   async savePersonNames(rows) {
-    const out = [], fresh = [];
+    const out = [], fresh = [], when = (r) => (r.created_at ? { created_at: r.created_at } : {});   /* وقت القرار حين يُعطى، وإلا وقت القاعدة */
     for (const r of rows || []) {
       if (!r.id) { fresh.push(r); continue; }
-      const { data, error } = await this.client.from('wb_person_names').update({ individual_id: r.individual_id ?? null, task_ids: r.task_ids || [] }).eq('id', r.id).select();
+      const { data, error } = await this.client.from('wb_person_names').update({ individual_id: r.individual_id ?? null, task_ids: r.task_ids || [], ...when(r) }).eq('id', r.id).select();
       if (error) throw error;
       if (data?.length) out.push(data[0]); else fresh.push(r);
     }
     if (fresh.length) {
       const { data, error } = await this.client.from('wb_person_names')
-        .upsert(fresh.map(r => ({ source: r.source, source_id: r.source_id, name_key: r.name_key, heard: r.heard, individual_id: r.individual_id ?? null, task_ids: r.task_ids || [] })), { onConflict: 'source,source_id,name_key' }).select();
+        .upsert(fresh.map(r => ({ source: r.source, source_id: r.source_id, name_key: r.name_key, heard: r.heard, individual_id: r.individual_id ?? null, task_ids: r.task_ids || [], ...when(r) })), { onConflict: 'source,source_id,name_key', defaultToNull: false }).select();
       if (error) throw error;
       out.push(...(data || []));
     }

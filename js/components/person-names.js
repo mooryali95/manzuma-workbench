@@ -10,6 +10,7 @@ import { dupsOf } from '../resources-model.js';
 import { openForm, close as closeModal } from './modal.js';
 import { confirmDiff } from './impact-dialog.js';
 import { toastError } from './toast.js';
+import { afterIfSame } from './undo.js';
 import { isLeadView, editInOpsHtml } from './hub-tabs.js';
 import { dualDate } from '../dates.js';
 import { fixCouncilName, nameText as nm } from '../terms.js';
@@ -238,7 +239,7 @@ export function bindMeetings(root, store, rec, list, again) {
   root.querySelectorAll('[data-not-him]').forEach(b => b.addEventListener('click', () => {
     const m = list.find(x => x.ek === b.dataset.notHim);
     try { store.assertOnline('names'); } catch (e) { toastError(e.message); return; }
-    const back = keepPlace(b, { within: '[data-card="meetings"]', item: '[data-not-him]', none: '.it-tab.on' }), after = () => back(again);
+    const back = keepPlace(b, { within: '[data-card="meetings"]', item: '[data-not-him]', none: '.it-tab.on' }), after = afterIfSame(() => back(again));   /* غادر الصفحة أثناء الحفظ: لا يُرسم فوق غيرها */
     if (m.names.length === 1) return undoLink(store, rec, m, m.names[0].row, after);
     openForm({ title: m.names.length > 2 ? 'أي الأسماء ليس هو؟' : 'أي الاسمين ليس هو؟', confirmLabel: 'التالي', fields: [{ name: 'row', label: 'الاسم', type: 'select', value: S(m.names[0].row.id), options: m.names.map(n => ({ value: S(n.row.id), label: n.heard })) }],
       confirm: (d) => { setTimeout(() => undoLink(store, rec, m, m.names.find(n => S(n.row.id) === d.row).row, after), 60); } });
@@ -252,5 +253,5 @@ async function undoLink(store, rec, m, row, again) {
     summary: `«${row.heard}» في «${m.title}» ليس ${rec.name_ar}. ${p.asks ? 'يعود الاسم إلى القائمة' : 'يُحذف الربط'}${p.tasks.length ? '، وتعود هذه المهام كما كانت' : ''}.`,
     items: p.tasks.length ? p.tasks.map(({ task, patch }) => ({ head: task.title || 'بلا عنوان', minus: [rec.name_ar], plus: [patch.assignee ? `«${patch.assignee}»` : 'بلا اسم'] })) : [{ head: `«${row.heard}»`, minus: [rec.name_ar], plus: [p.asks ? 'ينتظر جوابك' : 'بلا ربط'] }],
     note: [councils.length && `يراها ${councils.join(' و')}: يُحذف منها اسمه ولا يظهر لهم الاسم المسموع.`, p.tasks.some(({ task }) => task.share_person_id != null) && 'ما أُرسل إليه منها لن يصل إليه بعد الآن.'].filter(Boolean).join(' ') });
-  if (ok) await unlinkName(store, row.id, { after: again });
+  if (ok) await unlinkName(store, row.id, { was: S(rec.id), after: again });
 }

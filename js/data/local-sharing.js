@@ -203,10 +203,10 @@ export function writeNames(s, rows, c) {
   const all = (s.person_names ??= []);
   return (rows || []).map(r => {
     if (r.individual_id != null && !person(s, r.individual_id)) deny('الفرد غير موجود', '23503');
-    const v = { individual_id: r.individual_id ?? null, task_ids: (r.task_ids || []).map(S) };
+    const v = { individual_id: r.individual_id ?? null, task_ids: (r.task_ids || []).map(S), ...(r.created_at ? { created_at: r.created_at } : {}) };
     let row = r.id && all.find(x => same(x.id, r.id)) || all.find(x => x.source === r.source && same(x.source_id, r.source_id) && x.name_key === r.name_key);
     if (row) Object.assign(row, v);
-    else all.push(row = { id: 'pn_' + Math.random().toString(36).slice(2, 11), source: r.source, source_id: S(r.source_id), name_key: r.name_key, heard: r.heard, ...v, created_by: c.me, created_at: now() });
+    else all.push(row = { id: 'pn_' + Math.random().toString(36).slice(2, 11), source: r.source, source_id: S(r.source_id), name_key: r.name_key, heard: r.heard, created_by: c.me, created_at: now(), ...v });
     return { ...row, task_ids: [...row.task_ids] };
   });
 }
