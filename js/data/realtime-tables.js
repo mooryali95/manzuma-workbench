@@ -22,7 +22,12 @@ export const NEW_TABLES = [
   { table: 'req_templates',        db: 'wb_req_templates',        feature: 'councilReqs' },
   { table: 'brand_orgs',           db: 'wb_brand_orgs',           feature: 'brandJourney' },   /* U5 (v6_103) */
   { table: 'brand_stages',         db: 'wb_brand_stages',         feature: 'brandJourney' },
-  { table: 'brand_relation_kinds', db: 'wb_brand_relation_kinds', feature: 'brandJourney' }
+  { table: 'brand_relation_kinds', db: 'wb_brand_relation_kinds', feature: 'brandJourney' },
+  /* v6_118: البطاقات. جدول الروابط ليس هنا عمداً: لا يقرؤه المتصفح ولا يدخل النسخة الاحتياطية */
+  { table: 'card_people',  db: 'wb_card_people',  feature: 'cards' },
+  { table: 'card_reqs',    db: 'wb_card_reqs',    feature: 'cards' },
+  { table: 'card_updates', db: 'wb_card_updates', feature: 'cards' },
+  { table: 'card_entries', db: 'wb_card_entries', feature: 'cards' }
 ];
 /* wb_* ← الاسم المنطقي */
 export const NEW_DB_TABLE = Object.fromEntries(NEW_TABLES.map(t => [t.db, t.table]));
@@ -36,14 +41,15 @@ export const newRealtimeTables = (features = {}) => NEW_TABLES.filter(t => featu
    ثم يُرقَّع brand_id للمجالس. والكيانات وأنواع المجالس والمحافظ قبل الجميع (org_id/kind، وقوالب المتطلبات) */
 export const RESTORE_HEAD = ['orgs', 'council_kinds', 'portfolio_kinds'];
 /* أسطر السجل تاريخ لا يُعدَّل: إدراج بلا تحديث (on conflict do nothing) */
-export const INSERT_ONLY = new Set(['affiliation_log', 'council_terms', 'person_accounts']);
+export const INSERT_ONLY = new Set(['affiliation_log', 'council_terms', 'person_accounts', 'card_updates', 'card_entries']);
 /* سجلات الدورات السابقة والحالية يحميها الخادم. تسمح الاستعادة بخطط الدورات المقبلة فقط. */
 export const restorable = (t, rows) => t === 'council_terms' ? (rows || []).filter(r => r.state === 'planned') : rows;
 /* v6_115: ما لا يعود من النسخة الاحتياطية كما هو. follow_prev_id يكتبه الخادم وحده، والمجلس المتابع يعود إن كان حياً.
    غير المالك لا يكتب المجلس المتابع ولا فتح المهام للأعضاء ولا سطور انتماء الكيانات ولا ربط الحسابات، فتبقى على ما هي في القاعدة.
    وقبل الترحيل لا ترسل أعمدته */
 const SHARE_COLS = { items: ['responsible_id', 'team_ids', 'follow_council_id'], councils: ['members_see_tasks'], individuals: ['job_title'], affiliation_log: ['org_id'] };
-export function restoreShape(snap = {}, { sharing = false, owner = true } = {}) {
+const CARD_COLS = { items: ['card_type'], project_phases: ['weight', 'done_on', 'reported_on'] };   /* v6_118: لا تُرسل قبله */
+export function restoreShape(snap = {}, { sharing = false, owner = true, cards = false } = {}) {
   const ITEMS = ['products', 'initiatives', 'projects'], out = { ...snap };
   const has = (rows, k) => (rows || []).some(r => r && k in r);
   const drop = (t, keys) => { if (keys.some(k => has(out[t], k))) out[t] = out[t].map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k)))); };
@@ -57,6 +63,7 @@ export function restoreShape(snap = {}, { sharing = false, owner = true } = {}) 
     drop('councils', SHARE_COLS.councils);
     if (out.person_accounts) out.person_accounts = [];
   }
+  if (!cards) { for (const t of ITEMS) drop(t, CARD_COLS.items); drop('project_phases', CARD_COLS.project_phases); }
   if (!sharing) for (const t of ['individuals', 'affiliation_log']) drop(t, SHARE_COLS[t]);
   return out;
 }
@@ -72,4 +79,5 @@ export function restorePlan(snap = {}) {
 /* resource_orgs قبل council_seats: مشغّل المقعد المثبت يكتب انتماءً (v6_115)، فيسبقه المستعاد. وما كان قبل المقعد ليس في النسخة:
    انتماء ضاع صفه ثم استُعيد يُعد مكتوباً بيد المالك، فلا ينتهي مع المقعد. وperson_accounts بعد الأفراد وإدراج وحده */
 /* req_templates قبل council_reqs (template_id)، وbrand_relation_kinds قبل brand_orgs (relation_kind) */
-export const RESTORE_AFTER = ['person_accounts', 'resource_orgs', 'council_seats', 'council_terms', 'council_orgs', 'req_templates', 'council_reqs', 'brand_relation_kinds', 'brand_orgs', 'brand_stages', 'affiliation_log', 'item_links', 'annual_plans', 'annual_targets', 'annual_links'];
+export const RESTORE_AFTER = ['person_accounts', 'resource_orgs', 'council_seats', 'council_terms', 'council_orgs', 'req_templates', 'council_reqs', 'brand_relation_kinds', 'brand_orgs', 'brand_stages', 'affiliation_log', 'item_links', 'annual_plans', 'annual_targets', 'annual_links',
+  'card_people', 'card_reqs', 'card_updates', 'card_entries'];   /* البطاقات بعد الأعمال والمراحل والأفراد والمجالس والمقاعد */

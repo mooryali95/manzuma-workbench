@@ -13,6 +13,7 @@
  */
 
 import { sharingOn } from './task-core.js';
+import { latePhase } from './metrics.js';
 import { responsibleName, ownerOptions } from './responsible.js';
 import { trackLabel, fixCouncilName } from './terms.js';   /* T3 */
 
@@ -57,7 +58,7 @@ export function nextMilestone(phases = [], today = '') {
   if (!open.length) return null;
   const upcoming = open.filter(p => !today || day(p.end_date) >= today);
   const pick = upcoming.find(p => p.is_milestone) || upcoming[0] || open[open.length - 1];
-  return { id: S(pick.id), name: pick.name_ar || pick.name || '', date: day(pick.end_date), milestone: !!pick.is_milestone, late: !!today && day(pick.end_date) < today };
+  return { id: S(pick.id), name: pick.name_ar || pick.name || '', date: day(pick.end_date), milestone: !!pick.is_milestone, late: !!today && latePhase(pick, today) };
 }
 
 /* v6_115: المسؤول بمعرّفه، وما يعود إليه «تراجع» هو الأعمدة كلها كما كانت */

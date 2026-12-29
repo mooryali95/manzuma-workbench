@@ -7,6 +7,7 @@
  *  - Click an item → navigate to project detail or workbench
  */
 
+import { portfolioLine } from '../cards-model.js';
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { closedSectionHtml } from '../components/close-work.js';   /* C1 */
 import { fmtSAR, fmtPct, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER } from '../finance-model.js';   /* v6.70 */
@@ -679,11 +680,12 @@ export function renderPortfolioHome(root, store, router, params = {}) {
   const lines = uniq(i => [i.lineId, i.lineName]);
   const brands = uniq(i => [i.brandId, i.brandName]);
 
+  const updateLine = (id) => { const u = portfolioLine(store.full, id); return u ? `<p class="ph-upd" data-upd="${attr(id)}">${esc(u.text)}${u.blocker ? ` · <b>${esc(u.blocker)}</b>` : ''}</p>` : ''; };   /* v6_118 */
   const rowHtml = (i) => `<li><a class="ph-row h-${i.health}" href="#item?id=${attr(encodeURIComponent(i.id))}">
       <span class="ph-hdot" title="${attr(HEALTH_LABEL[i.health] || '')}" aria-label="${attr(HEALTH_LABEL[i.health] || '')}"></span>
       <span class="ph-row-name"><b>${esc(nm(i.name))}</b>
         <span class="ph-tags"><span class="ph-tag">${KIND_AR[i.kind] || 'عمل'}</span>${i.lineName ? `<span class="ph-tag">${esc(i.lineName)}</span>` : ''}${i.brandName ? `<span class="ph-tag">${esc(i.brandName)}</span>` : ''}${i.decision ? '<span class="ph-tag t-decision">ينتظر قراراً</span>' : ''}</span></span>
-      <span class="ph-row-meta"><span>${esc(shortDual(i.due))}</span><span>${esc(i.owner || '')}</span></span></a>${workBadgesFor(store.full, i.id, { skip: ['pf'] })}</li>`;
+      <span class="ph-row-meta"><span>${esc(shortDual(i.due))}</span><span>${esc(i.owner || '')}</span></span></a>${workBadgesFor(store.full, i.id, { skip: ['pf'] })}${updateLine(i.id)}</li>`;
 
   const drawList = () => {
     const shown = m.items.filter(i => match(i, phFilter));

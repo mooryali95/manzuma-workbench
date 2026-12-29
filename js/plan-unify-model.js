@@ -1,7 +1,7 @@
 /**
  * plan-unify-model.js (Q3 «الخطة صفحة واحدة»)
  * صفحة «الخطة» واحدة: ترويسة ثابتة (هدف العام والمستهدفات السبع والملف التنفيذي) ومبدّل عرض
- *   pv = year (السنة: المحافظ ومسار المنتجات والطاقة) | board (لوحة المجلس) | gantt (الجانت).
+ *   pv = year (السنة: المحافظ ومسار المنتجات والطاقة) | board (لوحة المجلس) | gantt (الجانت) | cards (البطاقات واجتماع الأسبوع).
  * داخل «السنة» شرائح العرض ys = '' (المحفظة) | formation (التأسيس والتنفيذ) | annual (الخطط والمستهدفات)،
  * وtx=1 يفتح شريط المستهدفات. دوال نقية بلا DOM (مختبرة).
  *
@@ -11,8 +11,8 @@
  *   view=executive و view=overview صفحتان وثيقتان تبقيان كما هما (الطباعة والعرض)، ويفتح الأول زر الترويسة.
  */
 
-export const PLAN_VIEWS = ['year', 'board', 'gantt'];
-export const PLAN_VIEW_LABEL = { year: 'السنة', board: 'اللوحة', gantt: 'الجانت' };
+export const PLAN_VIEWS = ['year', 'board', 'gantt', 'cards'];
+export const PLAN_VIEW_LABEL = { year: 'السنة', board: 'اللوحة', gantt: 'الجانت', cards: 'البطاقات' };
 export const YEAR_SECTIONS = ['', 'formation', 'annual'];
 export const YEAR_SECTION_LABEL = { '': 'المحفظة', formation: 'التأسيس والتنفيذ', annual: 'الخطط والمستهدفات' };
 /* معاملات تخص عرضاً واحداً (تسقط عند التبديل)؛ النطاق f_* والسنة يرافقان التبديل */

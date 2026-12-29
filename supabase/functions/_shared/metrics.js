@@ -37,9 +37,11 @@ export function itemHealth({ planned = null, actual = null, criticalLate = 0, la
 export const DONE = new Set(['completed', 'done', 'cancelled', 'canceled', 'closed']);
 export const isDone = (status) => DONE.has(String(status ?? '').toLowerCase());
 
-/* L1: مرحلة (أو معلم) متأخرة: غير محذوفة ولا منجزة، وانتهى موعدها end_date قبل اليوم (YYYY-MM-DD) */
+/* L1: مرحلة (أو معلم) متأخرة: غير محذوفة ولا منجزة، وانتهى موعدها end_date قبل اليوم (YYYY-MM-DD).
+   v6_118: وبوابة وصل بلاغ إغلاقها (reported_on: يوم الوصول) في موعدها ليست متأخرة وهي تنتظر المكتب؛ وما وصل بعده يبقى متأخراً حتى يُؤكد */
 export const latePhase = (p, today) =>
-  !!(p && !p.deleted_at && !isDone(p.status) && p.end_date && String(p.end_date).slice(0, 10) < today);
+  !!(p && !p.deleted_at && !isDone(p.status) && p.end_date && String(p.end_date).slice(0, 10) < today
+    && !(p.reported_on && String(p.reported_on).slice(0, 10) <= String(p.end_date).slice(0, 10)));
 /* مراحل يدوية متأخرة: غير منجزة وانتهى موعدها */
 export const latePhases = (phases, today) => (phases || []).filter(p => latePhase(p, today));
 /* L1: مهمة خطة المخطِّط متأخرة: لم تكتمل (percent < 100) وانتهى موعدها finish */

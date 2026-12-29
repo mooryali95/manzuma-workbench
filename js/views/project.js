@@ -297,7 +297,7 @@ export function editPhaseModal(store, project, phase, { onDone } = {}) {
         value: phase.depends_on_phase_id ? String(phase.depends_on_phase_id) : '',
         options: dependencyOptions(phases, phase),
         help:'المراحل التي تعتمد على هذه المرحلة مستبعدة من القائمة لمنع الحلقات.' },
-      { name:'description_ar', label:'وصف', type:'textarea', value: phase.description_ar || '' }
+      { name:'description_ar', label:'وصف', type:'textarea', value: phase.description_ar || '', ...(project.card_type ? { help: 'يظهر لصاحب البطاقة' } : {}) }
     ],
     confirm: (data) => {
       if (phase.is_milestone) data.end_date = data.start_date;   /* S2: المعلم تاريخ واحد */
