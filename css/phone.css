@@ -109,3 +109,5 @@
   /* أفعال صف المهمة: الهدف 44 يغني عن الفراغ بين السطرين */
   .tk-tags{ row-gap:0; margin-top:0; }
 }
+/* 360: أوضاع الخريطة الثلاثة في سطر واحد */
+@media screen and (max-width:380px){ .mp-mt{ flex-wrap:nowrap; } .mp-mt .tk-seg-btn{ padding-inline:7px; white-space:nowrap; } }
