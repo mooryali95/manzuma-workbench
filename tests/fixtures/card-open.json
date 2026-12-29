@@ -46,7 +46,8 @@
        "stage": "named",
        "state": "proposed"
       }
-     ]
+     ],
+     "closed": null
     },
     {
      "id": "r2",
@@ -63,7 +64,8 @@
        "mine": true,
        "state": "recorded"
       }
-     ]
+     ],
+     "closed": null
     },
     {
      "id": "r3",
@@ -79,6 +81,63 @@
        "mine": true,
        "text": "https://example.com/0512345678",
        "state": "recorded"
+      }
+     ],
+     "closed": null
+    },
+    {
+     "gate": "g2",
+     "fixed": null,
+     "filled": null,
+     "needed": null,
+     "closed": null,
+     "id": "r5",
+     "kind": "dates",
+     "title": "موعد التأسيسي",
+     "entries": [
+      {
+       "id": "10000000-0000-4000-8000-000000000021",
+       "mine": true,
+       "state": "proposed",
+       "on": "2030-02-10",
+       "text": "بعد العصر"
+      },
+      {
+       "id": "10000000-0000-4000-8000-000000000022",
+       "mine": true,
+       "state": "proposed",
+       "on": "2030-02-12"
+      },
+      {
+       "id": "10000000-0000-4000-8000-000000000023",
+       "mine": true,
+       "state": "proposed",
+       "on": "2030-04-05"
+      }
+     ]
+    },
+    {
+     "gate": null,
+     "fixed": null,
+     "filled": 2,
+     "needed": null,
+     "closed": false,
+     "id": "r6",
+     "kind": "list",
+     "title": "قائمة الجهات",
+     "entries": [
+      {
+       "id": "10000000-0000-4000-8000-000000000031",
+       "mine": true,
+       "state": "recorded",
+       "name": "جهة أولى",
+       "text": "خاصة"
+      },
+      {
+       "id": "10000000-0000-4000-8000-000000000032",
+       "mine": true,
+       "state": "recorded",
+       "name": "جهة ثانية"
       }
      ]
     }
@@ -177,7 +236,8 @@
      "title": "أعضاء بلا مجلس",
      "filled": 0,
      "needed": 6,
-     "entries": []
+     "entries": [],
+     "closed": null
     }
    ],
    "role": "main",

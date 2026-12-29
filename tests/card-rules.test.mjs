@@ -44,6 +44,38 @@ test('عدد الأعضاء: المنتظر لا يُحسب، والاكتمال
   assert.equal(R.reqOpen({ ...r, filled: 3, entries: [e('returned', false)] }), false);
 });
 
+test('سجل الأنواع: كامل لكل نوع في القاعدة، وغير المعروف نص', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/v6_118_plan_cards.sql', import.meta.url), 'utf8');
+  assert.deepEqual(Object.keys(R.KINDS).sort(), [...sql.match(/CHECK \(kind IN \(([^)]+)\)\)/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]).sort());
+  for (const [k, v] of Object.entries(R.KINDS)) { for (const f of ['label', 'fills', 'done', 'office', 'goes']) assert.ok(v[f], k + '.' + f); for (const f of ['open', 'complete', 'status', 'rec', 'check', 'all']) assert.equal(typeof v[f], 'function', k + '.' + f); }
+  for (const k of ['جديد', null, 'constructor']) { assert.equal(R.kindOf(k), R.KINDS.text); assert.equal(R.reqStatus({ kind: k }), 'لم يُسجَّل'); }
+});
+
+test('مواعيد مقترحة: يوم إلى ثلاثة، والاكتمال باختيار المكتب وحده', () => {
+  const g = { id: 'g', start: '2027-02-01', end: '2027-02-28' }, q = { id: 'd', kind: 'dates', title: 'موعد الانعقاد', gate: 'g', entries: [] }, st = (entries, gate = g) => R.reqStatus({ ...q, entries }, gate);
+  assert.equal(R.reqOpen(q), true); assert.equal(st([]), 'لم يُقترح يوم');
+  const wait = [{ id: 'a', state: 'proposed', on: '2027-02-10', mine: true }]; assert.equal(st(wait), 'بانتظار المكتب'); assert.equal(R.reqOpen({ ...q, entries: wait }), false); assert.equal(R.reqComplete({ ...q, entries: wait }), false);
+  const back = [{ ...wait[0], state: 'returned', reason: 'x' }]; assert.equal(st(back), 'أعادها المكتب'); assert.equal(R.reqOpen({ ...q, entries: back }), true);
+  const yes = [{ ...wait[0], state: 'confirmed' }, { id: 'b', state: 'unchosen', on: '2027-02-12' }]; assert.equal(st(yes), 'الموعد 10 فبراير'); assert.equal(R.reqComplete({ ...q, entries: yes }), true); assert.equal(R.reqOpen({ ...q, entries: yes }), false);
+  const out = [{ id: 'a', state: 'confirmed', value_on: '2027-03-20' }]; assert.equal(st(out), 'الموعد 20 مارس · خارج شهر الخطة'); assert.equal(R.datesInfo({ ...q, entries: out }, g).place, 'outside'); assert.equal(R.datesInfo({ ...q, entries: out }).place, 'none');
+  assert.equal(R.gateWhen({ ...g, end: '2027-02-10' }, [{ ...q, entries: yes }]), '10 فبراير');
+  assert.equal(R.gateWhen(g, [{ kind: 'dates', phase_id: 'g', entries: [{ state: 'confirmed', value_on: '2027-02-28' }] }]), '28 فبراير', 'آخر يوم في الشهر مثبّت');
+  const err = (entries, req = q) => R.draftError({ ...R.newDraft(), entries }, '2027-01-11', [req])?.text || '';
+  const d = (on, text) => ({ req: 'd', on, text });
+  assert.equal(err({ a: d('2027-02-10', 'بعد العصر'), b: d('2027-02-11'), c: d('2027-02-12') }), ''); assert.match(err({ a: d('2027-02-10'), b: d('2027-02-11'), c: d('2027-02-12'), e: d('2027-02-13') }), /3 أيام على الأكثر/);
+  assert.match(err({ x: d('2027-02-10') }, { ...q, entries: wait }), /مرتين/); assert.equal(err({ x: d('2027-02-10'), a: { req: 'd', remove: true } }, { ...q, entries: wait }), '');
+  assert.match(err({ a: d('2027-01-10') }), /مضى/); assert.equal(err({ a: d('2027-01-11') }), ''); assert.match(err({ a: d('') }), /اختر/); assert.match(err({ a: d('2027-02-10', '0501234567') }), /جوال/);
+});
+
+test('قائمة أسماء: بالعدد، أو بقول صاحبها', () => {
+  const q = { id: 'l', kind: 'list', title: 'قائمة الجهات' }, two = [{ id: '1', state: 'recorded', name: 'جهة أ' }, { id: '2', state: 'recorded', name: 'جهة ب' }], s = (x) => R.reqStatus({ ...q, ...x });
+  assert.equal(s({}), 'لم يُسجَّل'); assert.equal(s({ needed: 2, entries: two.slice(1) }), '1 من 2'); assert.equal(s({ needed: 2, entries: two }), 'اكتملت القائمة: 2');
+  assert.equal(s({ entries: two }), '2 حتى الآن'); assert.equal(R.reqOpen({ ...q, entries: two }), true); assert.equal(R.reqOpen({ ...q, entries: two, closed: true }), false); assert.equal(R.reqOpen({ ...q, entries: two, closed_at: 'x' }), false);
+  assert.equal(R.reqComplete({ ...q, closed: true, entries: [] }), false);
+  const err = (entries) => R.draftError({ ...R.newDraft(), entries }, '2027-01-11', [q])?.text || '';
+  assert.equal(err({ a: { req: 'l', name: 'جهة' }, c: { req: 'l', closed: true } }), ''); assert.match(err({ a: { req: 'l', name: ' ' } }), /اكتب الاسم/); assert.match(err({ a: { req: 'l', name: 'جهة', text: 'a@b.co' } }), /بريد/);
+});
+
 test('البوابة التي في اليد، وما عليه، وما بعدها', () => {
   const card = { gates: [{ ...G, id: 'a' }, { ...G, id: 'b', name: 'تأسيسي', start: '2027-02-01', end: '2027-02-28' }],
     reqs: [{ id: '1', title: 'قائمة', kind: 'members', gate: 'a', needed: 6, filled: 0, entries: [] }, { id: '2', title: 'الموعد', kind: 'date', gate: 'b', entries: [] }, { id: '3', title: 'وثيقة', kind: 'text', gate: null, entries: [{ state: 'recorded' }] }] };
@@ -63,6 +95,7 @@ test('آخر تحديث: السطر الفارغ يحدّث الوقت وحده�
   assert.equal(recs({ kind: 'members', title: 'قائمة الأعضاء', n: 3 }), 'سُجّل 3 أعضاء'); assert.equal(recs({ kind: 'members', title: 'ق', n: 1 }), 'سُجّل عضو واحد');
   assert.equal(recs({ kind: 'members', title: 'ق', stages: 1 }), 'حُدّثت حالة عضو');
   assert.equal(recs({ kind: 'date', title: 'انعقاد التأسيسي', on: '2027-02-10' }, { kind: 'text', title: 'وثيقة التأسيس' }), 'سُجّل انعقاد التأسيسي: 10 فبراير · سُجّل: وثيقة التأسيس');
+  assert.equal(recs({ kind: 'dates', title: 'موعد الانعقاد', n: 3 }), 'اقتُرح 3 أيام: موعد الانعقاد'); assert.equal(recs({ kind: 'list', title: 'قائمة الجهات', n: 2 }), 'قائمة الجهات: سُجّل اسمان'); assert.equal(recs({ kind: 'list', title: 'قائمة الجهات', n: 1, closed: true }), 'اكتملت قائمة الجهات');
   assert.equal(recs({ kind: 'tick', title: 'التواصل', n: 0 }), 'أُلغي ما سُجّل: التواصل');
   assert.equal(R.latestLine([{ at: at('05'), gate_name: 'تجهيز', recs: [] }]).text, 'أُبلغ بإغلاق «تجهيز»');
 });

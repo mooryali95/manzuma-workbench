@@ -47,17 +47,20 @@ CREATE TABLE IF NOT EXISTS public.wb_card_reqs (
   id         text PRIMARY KEY DEFAULT gen_random_uuid()::text,
   item_id    text NOT NULL REFERENCES public.wb_items(id) ON DELETE CASCADE,
   phase_id   text REFERENCES public.wb_project_phases(id) ON DELETE SET NULL,
-  kind       text NOT NULL CHECK (kind IN ('members', 'date', 'text', 'tick')),
+  kind       text NOT NULL CHECK (kind IN ('members', 'dates', 'date', 'list', 'text', 'decision', 'tick')),   -- لكل نوع طريقة رد (js/card-rules.js)
   title      text NOT NULL CHECK (length(btrim(title)) BETWEEN 2 AND 80),
-  needed     smallint CHECK (needed BETWEEN 1 AND 30),                        -- يُملأ لقائمة أقل من المجلس وحدها («الأسماء الثلاثة»)؛ وإلا عدد مقاعد المجلس
+  needed     smallint CHECK (needed BETWEEN 1 AND 30),                        -- الأعضاء: لقائمة أقل من المجلس وحدها («الأسماء الثلاثة»)، وإلا عدد مقاعده. القائمة: العدد المطلوب إن عُرف
   council_id text REFERENCES public.wb_councils(id) ON DELETE SET NULL,
+  closed_at  timestamptz,                                                    -- القائمة بلا عدد: متى قال صاحبها «اكتملت القائمة»
   sort_order int NOT NULL DEFAULT 0,
   import_batch text,
   created_by uuid DEFAULT auth.uid(),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
-  CHECK (council_id IS NULL OR kind = 'members')
+  CHECK (council_id IS NULL OR kind = 'members'),
+  CHECK (needed IS NULL OR kind IN ('members', 'list')),
+  CHECK (closed_at IS NULL OR kind = 'list')
 );
 CREATE INDEX IF NOT EXISTS wb_card_reqs_item ON public.wb_card_reqs (item_id) WHERE deleted_at IS NULL;
 
@@ -74,7 +77,7 @@ CREATE TABLE IF NOT EXISTS public.wb_card_updates (
   no_blocker   boolean NOT NULL DEFAULT false,                               -- قال صراحة «لا عائق»
   blocker      text CHECK (length(blocker) <= 300),
   blocker_with text CHECK (blocker_with IN ('manager', 'office', 'entity')),
-  recs         jsonb NOT NULL DEFAULT '[]',                                  -- ما سُجّل: العنوان والتاريخ، والأعضاء بعددهم؛ لا اسم ولا نص، لأن كل من يرى العمل يقرؤه
+  recs         jsonb NOT NULL DEFAULT '[]',                                  -- ما سُجّل: العنوان والتاريخ، والأعضاء والقوائم والأيام المقترحة بعددها؛ لا اسم ولا نص، لأن كل من يرى العمل يقرؤه
   gate_id      text REFERENCES public.wb_project_phases(id) ON DELETE SET NULL,
   gate_name    text,
   gate_on      date,                                                         -- اليوم الذي قاله؛ يصير done_on بعد التأكيد
@@ -99,12 +102,12 @@ CREATE TABLE IF NOT EXISTS public.wb_card_entries (
   item_id       text NOT NULL REFERENCES public.wb_items(id) ON DELETE CASCADE,
   person_id     text REFERENCES public.wb_individuals(id) ON DELETE SET NULL, -- من سجّله
   channel       text NOT NULL CHECK (channel IN ('link', 'office')),
-  state         text NOT NULL CHECK (state IN ('proposed', 'recorded', 'confirmed', 'returned', 'withdrawn')),
+  state         text NOT NULL CHECK (state IN ('proposed', 'recorded', 'confirmed', 'unchosen', 'returned', 'withdrawn')),   -- unchosen: يوم مقترح اختار المكتب غيره
   name          text CHECK (length(name) BETWEEN 2 AND 80),
   title         text CHECK (length(title) <= 60),
   stage         text CHECK (stage IN ('named', 'approached', 'agreed')),
-  value_on      date,
-  value_text    text CHECK (length(value_text) <= 500),
+  value_on      date,                                                        -- date: اليوم · dates: يوم مقترح
+  value_text    text CHECK (length(value_text) <= 500),                      -- النص، أو ملاحظة اليوم المقترح أو اسم القائمة
   reason        text CHECK (length(reason) <= 300),
   individual_id text REFERENCES public.wb_individuals(id) ON DELETE SET NULL,
   seat_id       text REFERENCES public.wb_council_seats(id) ON DELETE SET NULL,
@@ -274,6 +277,10 @@ BEGIN
     FOR e IN SELECT x FROM jsonb_array_elements(p_card -> 'entries') x LOOP
       SELECT * INTO q FROM wb_card_reqs WHERE id = e ->> 'req' AND item_id = p_item AND deleted_at IS NULL FOR UPDATE;
       IF q.id IS NULL THEN RAISE EXCEPTION 'أحد المطلوبات لم يعد في البطاقة. حدّث الصفحة' USING HINT = 'stale'; END IF;
+      IF q.kind = 'list' AND e ? 'closed' THEN   -- «اكتملت القائمة» أو رجوعه عنها
+        UPDATE wb_card_reqs SET closed_at = CASE WHEN coalesce((e ->> 'closed')::boolean, false) THEN now() END WHERE id = q.id;
+        touched := jsonb_set(touched, ARRAY[q.id], to_jsonb(coalesce((touched ->> q.id)::int, 0))); CONTINUE;
+      END IF;
       v_id := (e ->> 'id')::uuid::text;
       SELECT * INTO cur FROM wb_card_entries WHERE id = v_id FOR UPDATE;
       -- «أين وصلنا معه؟» وحدها (بلا name): تُقبل على سطره حتى بعد التأكيد. تقول للمكتب، ولا تغيّر الاسم ولا المقعد
@@ -284,9 +291,12 @@ BEGIN
         stages := jsonb_set(stages, ARRAY[q.id], to_jsonb(coalesce((stages ->> q.id)::int, 0) + 1)); CONTINUE;
       END IF;
       -- غير المعروف يُضاف. والمعروف: لصاحبه من هذا المطلوب ولم يؤكد؛ والمكتب يعدّل كل ما لم يؤكد
-      IF cur.id IS NOT NULL AND (cur.req_id <> q.id OR cur.state IN ('confirmed', 'withdrawn')
+      IF cur.id IS NOT NULL AND (cur.req_id <> q.id OR cur.state IN ('confirmed', 'unchosen', 'withdrawn')
            OR (p_channel = 'link' AND cur.person_id IS DISTINCT FROM p_person)) THEN
         IF cur.state = 'withdrawn' AND coalesce((e ->> 'remove')::boolean, false) THEN CONTINUE; END IF;
+        skipped := skipped || jsonb_build_object('entry', v_id); CONTINUE;
+      END IF;
+      IF q.kind = 'dates' AND EXISTS (SELECT 1 FROM wb_card_entries WHERE req_id = q.id AND state = 'confirmed') THEN   -- اختار المكتب، فلا يوم جديد من هنا
         skipped := skipped || jsonb_build_object('entry', v_id); CONTINUE;
       END IF;
       IF coalesce((e ->> 'remove')::boolean, false) THEN
@@ -305,10 +315,25 @@ BEGIN
         VALUES (v_id, q.id, p_item, p_person, p_channel, 'proposed', k, wb_card_text(e ->> 'title', 60, 'الصفة'), v_st)
         ON CONFLICT (id) DO UPDATE SET state = 'proposed', name = EXCLUDED.name, title = EXCLUDED.title, stage = EXCLUDED.stage, reason = NULL, updated_at = now();
         touched := jsonb_set(touched, ARRAY[q.id], to_jsonb(coalesce((touched ->> q.id)::int, 0) + 1));
+      ELSIF q.kind = 'dates' THEN
+        v_on := (e ->> 'on')::date;
+        IF v_on IS NULL OR v_on > '2035-12-31' THEN RAISE EXCEPTION 'اختر اليوم المقترح' USING HINT = 'invalid'; END IF;
+        IF v_on < today THEN RAISE EXCEPTION 'اليوم المقترح مضى. اختر يوماً قادماً' USING HINT = 'invalid'; END IF;
+        INSERT INTO wb_card_entries (id, req_id, item_id, person_id, channel, state, value_on, value_text)
+        VALUES (v_id, q.id, p_item, p_person, p_channel, 'proposed', v_on, wb_card_text(e ->> 'text', 60, 'الوقت'))
+        ON CONFLICT (id) DO UPDATE SET state = 'proposed', value_on = EXCLUDED.value_on, value_text = EXCLUDED.value_text, reason = NULL, updated_at = now();
+        touched := jsonb_set(touched, ARRAY[q.id], to_jsonb(coalesce((touched ->> q.id)::int, 0) + 1));
+      ELSIF q.kind = 'list' THEN                 -- أسماء تُكتب فقط: لا يُنشأ مورد ولا جهة
+        k := wb_card_text(e ->> 'name', 80, 'الاسم');
+        IF k IS NULL OR length(k) < 2 THEN RAISE EXCEPTION 'اكتب الاسم' USING HINT = 'invalid'; END IF;
+        INSERT INTO wb_card_entries (id, req_id, item_id, person_id, channel, state, name, value_text)
+        VALUES (v_id, q.id, p_item, p_person, p_channel, 'recorded', k, wb_card_text(e ->> 'text', 200, 'الملاحظة'))
+        ON CONFLICT (id) DO UPDATE SET state = 'recorded', name = EXCLUDED.name, value_text = EXCLUDED.value_text, reason = NULL, updated_at = now();
+        touched := jsonb_set(touched, ARRAY[q.id], to_jsonb(coalesce((touched ->> q.id)::int, 0) + 1));
       ELSE
-        k := CASE WHEN q.kind = 'text' THEN wb_card_text(e ->> 'text', 500, q.title) END;
+        k := CASE WHEN q.kind IN ('text', 'decision') THEN wb_card_text(e ->> 'text', 500, q.title) END;   -- «قرار» نص حتى تُبنى طريقته
         v_on := CASE WHEN q.kind = 'date' THEN (e ->> 'on')::date END;
-        IF q.kind = 'text' AND k IS NULL THEN RAISE EXCEPTION 'اكتب «%»', q.title USING HINT = 'invalid'; END IF;
+        IF q.kind IN ('text', 'decision') AND k IS NULL THEN RAISE EXCEPTION 'اكتب «%»', q.title USING HINT = 'invalid'; END IF;
         IF q.kind = 'date' AND (v_on IS NULL OR v_on NOT BETWEEN '2026-01-01' AND '2035-12-31') THEN RAISE EXCEPTION 'اختر تاريخاً صحيحاً في «%»', q.title USING HINT = 'invalid'; END IF;
         -- قيمة واحدة لكل مطلوب: الأحدث يحل محل ما قبله ويُمحى ما قبله
         UPDATE wb_card_entries SET state = 'withdrawn', value_text = NULL, value_on = NULL, updated_at = now() WHERE req_id = q.id AND id <> v_id AND state IN ('recorded', 'returned');
@@ -319,9 +344,18 @@ BEGIN
       END IF;
     END LOOP;
     FOR k, n IN SELECT key, value::int FROM jsonb_each_text(touched) LOOP
-      IF (SELECT count(*) FROM wb_card_entries WHERE req_id = k AND state IN ('proposed', 'returned', 'confirmed')) > 60 THEN
-        RAISE EXCEPTION 'القائمة طويلة جداً: 60 اسماً على الأكثر' USING HINT = 'long'; END IF;
-      recs := recs || (SELECT jsonb_build_object('req', r.id, 'title', r.title, 'kind', r.kind, 'n', n) FROM wb_card_reqs r WHERE r.id = k);
+      SELECT * INTO q FROM wb_card_reqs WHERE id = k;
+      IF q.kind = 'dates' THEN                   -- يوم إلى ثلاثة أيام مختلفة
+        IF (SELECT count(*) FROM wb_card_entries WHERE req_id = k AND state IN ('proposed', 'returned')) > 3 THEN RAISE EXCEPTION 'اقترح 3 أيام على الأكثر' USING HINT = 'long'; END IF;
+        IF EXISTS (SELECT 1 FROM wb_card_entries WHERE req_id = k AND state IN ('proposed', 'returned') GROUP BY value_on HAVING count(*) > 1) THEN RAISE EXCEPTION 'اليوم نفسه مكتوب مرتين. اختر أياماً مختلفة' USING HINT = 'invalid'; END IF;
+      ELSIF (SELECT count(*) FROM wb_card_entries WHERE req_id = k AND state IN ('proposed', 'recorded', 'returned', 'confirmed')) > 60 THEN
+        RAISE EXCEPTION 'القائمة طويلة جداً: 60 اسماً على الأكثر' USING HINT = 'long';
+      END IF;
+      IF q.closed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM wb_card_entries WHERE req_id = k AND state = 'recorded') THEN
+        IF q.closed_at = now() THEN RAISE EXCEPTION 'اكتب اسماً واحداً على الأقل قبل «اكتملت القائمة»' USING HINT = 'invalid'; END IF;
+        UPDATE wb_card_reqs SET closed_at = NULL WHERE id = k; q.closed_at := NULL;      -- حُذف آخر اسم، فلم تعد مكتملة
+      END IF;
+      recs := recs || jsonb_strip_nulls(jsonb_build_object('req', q.id, 'title', q.title, 'kind', q.kind, 'n', n, 'closed', CASE WHEN q.kind = 'list' AND q.closed_at IS NOT NULL THEN true END));
     END LOOP;
     recs := recs || (SELECT coalesce(jsonb_agg(jsonb_build_object('req', r.id, 'title', r.title, 'kind', r.kind, 'stages', x.value::int)), '[]') FROM jsonb_each_text(stages) x JOIN wb_card_reqs r ON r.id = x.key);
   END IF;
@@ -361,14 +395,15 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_
                 'when', CASE WHEN g.import_batch LIKE 'p27-%' THEN left(g.description_ar, 60) END, 'status', g.status, 'done_on', g.done_on, 'reported_on', g.reported_on) ORDER BY g.sort_order, g.start_date, g.id), '[]')
                 FROM wb_project_phases g WHERE g.item_id = i.id),
     'reqs', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'title', r.title, 'kind', r.kind, 'gate', r.phase_id,
-                'needed', CASE WHEN r.kind = 'members' THEN st.needed END, 'filled', CASE WHEN r.kind = 'members' THEN st.filled END, 'fixed', CASE WHEN r.kind = 'members' THEN st.fixed END,
+                'needed', CASE r.kind WHEN 'members' THEN st.needed WHEN 'list' THEN r.needed END, 'closed', CASE WHEN r.kind = 'list' THEN r.closed_at IS NOT NULL END,
+                'filled', CASE r.kind WHEN 'members' THEN st.filled WHEN 'list' THEN (SELECT count(*) FROM wb_card_entries l WHERE l.req_id = r.id AND l.state = 'recorded')::int END, 'fixed', CASE WHEN r.kind = 'members' THEN st.fixed END,
                 'entries', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', e.id, 'mine', e.person_id IS NOT DISTINCT FROM p_person, 'state', e.state,
-                      'name', CASE WHEN e.state = 'confirmed' THEN (SELECT x.name_ar FROM wb_individuals x WHERE x.id = s.individual_id) ELSE e.name END,
+                      'name', CASE WHEN r.kind = 'members' AND e.state = 'confirmed' THEN (SELECT x.name_ar FROM wb_individuals x WHERE x.id = s.individual_id) ELSE e.name END,
                       'title', CASE WHEN e.state = 'confirmed' THEN s.title ELSE e.title END, 'stage', e.stage,
-                      'seat', CASE WHEN e.state = 'confirmed' THEN s.status END, 'on', e.value_on, 'text', e.value_text, 'reason', e.reason)) ORDER BY e.created_at, e.id), '[]')
+                      'seat', CASE WHEN e.state = 'confirmed' THEN s.status END, 'on', e.value_on, 'text', e.value_text, 'reason', e.reason)) ORDER BY CASE WHEN r.kind = 'dates' THEN e.value_on END, e.created_at, e.id), '[]')
                     FROM wb_card_entries e LEFT JOIN wb_council_seats s ON s.id = e.seat_id AND s.deleted_at IS NULL AND s.status <> 'vacant'
                          AND (s.individual_id = e.individual_id OR EXISTS (SELECT 1 FROM wb_individuals o WHERE o.id = e.individual_id AND o.deleted_at IS NOT NULL))   -- دُمج مورده في غيره
-                   WHERE e.req_id = r.id AND e.state <> 'withdrawn' AND (e.state <> 'confirmed' OR s.id IS NOT NULL)
+                   WHERE e.req_id = r.id AND e.state <> 'withdrawn' AND (r.kind <> 'members' OR e.state <> 'confirmed' OR s.id IS NOT NULL)
                      AND NOT EXISTS (SELECT 1 FROM wb_card_entries d WHERE d.req_id = e.req_id AND e.state = 'confirmed' AND d.state = 'confirmed' AND d.seat_id = e.seat_id AND (d.created_at, d.id) < (e.created_at, e.id)))) ORDER BY r.sort_order, r.created_at, r.id), '[]')
                FROM wb_card_reqs r CROSS JOIN LATERAL wb_card_count(r) st WHERE r.item_id = i.id AND r.deleted_at IS NULL),
     'carries', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', c.name, 'type', c.card_type) ORDER BY c.sort_order, c.id), '[]') FROM wb_items c
@@ -532,6 +567,7 @@ BEGIN
   IF e.id IS NULL THEN RAISE EXCEPTION 'السطر غير موجود'; END IF;
   PERFORM wb_card_gate(e.item_id);
   IF r IS NULL THEN RAISE EXCEPTION 'اكتب سبب الإعادة'; END IF;
+  IF EXISTS (SELECT 1 FROM wb_card_reqs WHERE id = e.req_id AND kind = 'dates') THEN RAISE EXCEPTION 'الأيام المقترحة تُعاد كلها معاً'; END IF;
   IF e.state NOT IN ('proposed', 'recorded') OR coalesce(p_seen, '') <> coalesce(e.name, e.value_text, e.value_on::text, '') THEN RAISE EXCEPTION 'تغيّر هذا السطر. حدّث الصفحة'; END IF;
   UPDATE wb_card_entries SET state = 'returned', reason = r, decided_by = auth.uid(), decided_at = now() WHERE id = e.id;
   RETURN jsonb_build_object('kind', 'entry_return', 'entry', e.id, 'state', e.state);
@@ -603,6 +639,43 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'rows', res, 'undo', jsonb_build_object('kind', 'members', 'rows', undo));
 END $$;
 
+/* الأيام المقترحة: المكتب يختار يوماً واحداً (p_pick) أو يعيدها كلها بسبب (p_reason).
+   p_seen: [{ id, on, text }] كل الخيارات كما ظهرت على شاشة المكتب؛ إن تغيّر أحدها بعدها فالجواب gone، وإن اختار زميل قبله فالجواب chosen.
+   اليوم داخل أشهر البوابة يُثبَّت عليها: end_date هو اليوم، والبداية كما هي (فالتأخر من اليوم التالي، والتثبيت داخل الشهر ليس تحركاً). وخارجها لا يتحرك شيء في الخطة.
+   why: fixed · outside · no_gate · no_dates · done */
+CREATE OR REPLACE FUNCTION public.wb_card_dates(p_req text, p_seen jsonb, p_pick text DEFAULT NULL, p_reason text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE q wb_card_reqs; g wb_project_phases; d date; why text; back jsonb; r text := wb_card_text(p_reason, 300, 'السبب');
+BEGIN
+  SELECT * INTO q FROM wb_card_reqs WHERE id = p_req AND kind = 'dates' AND deleted_at IS NULL;
+  IF q.id IS NULL THEN RAISE EXCEPTION 'المطلوب غير موجود'; END IF;
+  PERFORM wb_card_gate(q.item_id);
+  SELECT * INTO g FROM wb_project_phases WHERE id = q.phase_id AND item_id = q.item_id FOR UPDATE;       -- البوابة أولاً كما في الكتابة، ثم المطلوب
+  PERFORM 1 FROM wb_card_reqs WHERE id = q.id FOR UPDATE;                                               -- مكتبان معاً يتتابعان، والإرسال من الرابط ينتظر
+  IF EXISTS (SELECT 1 FROM wb_card_entries WHERE req_id = q.id AND state = 'confirmed') THEN RETURN jsonb_build_object('ok', false, 'code', 'chosen', 'error', 'اختير يوم من قبل. حدّث الصفحة'); END IF;
+  IF jsonb_typeof(p_seen) IS DISTINCT FROM 'array' OR p_seen = '[]'
+     OR (SELECT jsonb_object_agg(e.id, jsonb_build_array(e.value_on::text, coalesce(e.value_text, ''))) FROM wb_card_entries e WHERE e.req_id = q.id AND e.state = 'proposed')
+        IS DISTINCT FROM (SELECT jsonb_object_agg(coalesce(x ->> 'id', ''), jsonb_build_array(x ->> 'on', coalesce(x ->> 'text', ''))) FROM jsonb_array_elements(p_seen) x) THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'gone', 'error', 'تغيّرت الأيام المقترحة. راجعها ثم اختر'); END IF;
+  IF p_pick IS NULL THEN
+    IF r IS NULL THEN RAISE EXCEPTION 'اكتب سبب الإعادة'; END IF;
+    UPDATE wb_card_entries SET state = 'returned', reason = r, decided_by = auth.uid(), decided_at = now() WHERE req_id = q.id AND state = 'proposed';
+    RETURN jsonb_build_object('ok', true, 'undo', jsonb_build_object('kind', 'dates_return', 'req', q.id));
+  END IF;
+  SELECT value_on INTO d FROM wb_card_entries WHERE id = p_pick AND req_id = q.id AND state = 'proposed';
+  IF d IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'gone', 'error', 'تغيّرت الأيام المقترحة. راجعها ثم اختر'); END IF;
+  IF d < (now() AT TIME ZONE 'Asia/Riyadh')::date THEN RETURN jsonb_build_object('ok', false, 'code', 'past', 'error', 'مضى هذا اليوم. اختر غيره أو أعد الأيام بسبب'); END IF;
+  why := CASE WHEN g.id IS NULL THEN 'no_gate' WHEN g.status = 'completed' THEN 'done' WHEN g.end_date IS NULL THEN 'no_dates'
+              WHEN d >= date_trunc('month', coalesce(g.start_date, g.end_date))::date AND d < (date_trunc('month', g.end_date) + interval '1 month')::date THEN 'fixed' ELSE 'outside' END;
+  back := jsonb_build_object('kind', 'dates', 'req', q.id, 'entry', p_pick);
+  IF why = 'fixed' THEN
+    back := back || jsonb_build_object('gate', g.id, 'start', g.start_date, 'end', g.end_date);
+    UPDATE wb_project_phases SET start_date = least(start_date, d), end_date = d, updated_at = now() WHERE id = g.id;
+  END IF;
+  UPDATE wb_card_entries SET state = CASE WHEN id = p_pick THEN 'confirmed' ELSE 'unchosen' END, decided_by = auth.uid(), decided_at = now() WHERE req_id = q.id AND state = 'proposed';
+  RETURN jsonb_build_object('ok', true, 'on', d, 'why', why, 'gate', g.id, 'undo', back);
+END $$;
+
 /* هل استُعمل الفرد في أي جدول يشير إليه؟ من فهرس العلاقات نفسه، فيدخل كل جدول لاحق. المقعد والانتماء إلى كيان المجلس لا يُحسبان */
 CREATE OR REPLACE FUNCTION public.wb_card_person_used(p_id text, p_org text)
 RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -634,7 +707,7 @@ END $$;
 /* «تراجع» لصاحب الفعل خلال ساعة. ما تغيّر بعده يُوقف التراجع كله */
 CREATE OR REPLACE FUNCTION public.wb_card_undo(p jsonb)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE u wb_card_updates; e wb_card_entries; s wb_council_seats; r jsonb; who text; g_st text;
+DECLARE u wb_card_updates; e wb_card_entries; s wb_council_seats; q wb_card_reqs; g wb_project_phases; r jsonb; who text; g_st text; v_at timestamptz;
 BEGIN
   IF p ->> 'kind' IN ('gate', 'gate_return', 'reply') THEN
     SELECT * INTO u FROM wb_card_updates WHERE id = p ->> 'update';
@@ -661,7 +734,25 @@ BEGIN
     SELECT * INTO e FROM wb_card_entries WHERE id = p ->> 'entry' FOR UPDATE;
     IF e.id IS NULL OR e.state <> 'returned' OR e.decided_by IS DISTINCT FROM auth.uid() THEN RAISE EXCEPTION 'تغيّر السطر بعد فعلك'; END IF;
     PERFORM wb_card_gate(e.item_id);
-    UPDATE wb_card_entries SET state = CASE WHEN name IS NOT NULL THEN 'proposed' ELSE 'recorded' END, reason = NULL, decided_by = NULL, decided_at = NULL WHERE id = e.id;
+    UPDATE wb_card_entries SET state = CASE WHEN EXISTS (SELECT 1 FROM wb_card_reqs WHERE id = e.req_id AND kind = 'members') THEN 'proposed' ELSE 'recorded' END, reason = NULL, decided_by = NULL, decided_at = NULL WHERE id = e.id;
+  ELSIF p ->> 'kind' IN ('dates', 'dates_return') THEN
+    SELECT * INTO q FROM wb_card_reqs WHERE id = p ->> 'req' AND kind = 'dates' AND deleted_at IS NULL;
+    IF q.id IS NULL THEN RAISE EXCEPTION 'المطلوب غير موجود'; END IF;
+    PERFORM wb_card_gate(q.item_id);
+    IF p ->> 'gate' IS NOT NULL THEN SELECT * INTO g FROM wb_project_phases WHERE id = p ->> 'gate' AND item_id = q.item_id FOR UPDATE; END IF;
+    PERFORM 1 FROM wb_card_reqs WHERE id = q.id FOR UPDATE;
+    IF p ->> 'kind' = 'dates_return' THEN
+      SELECT max(decided_at) INTO v_at FROM wb_card_entries WHERE req_id = q.id AND state = 'returned' AND decided_by = auth.uid() AND decided_at > now() - interval '1 hour';
+      IF v_at IS NULL OR EXISTS (SELECT 1 FROM wb_card_entries WHERE req_id = q.id AND state IN ('proposed', 'confirmed')) THEN RAISE EXCEPTION 'تغيّرت الأيام المقترحة بعد فعلك'; END IF;
+      UPDATE wb_card_entries SET state = 'proposed', reason = NULL, decided_by = NULL, decided_at = NULL WHERE req_id = q.id AND state = 'returned' AND decided_at = v_at; RETURN;
+    END IF;
+    SELECT * INTO e FROM wb_card_entries WHERE id = p ->> 'entry' AND req_id = q.id FOR UPDATE;
+    IF e.id IS NULL OR e.state <> 'confirmed' OR e.decided_by IS DISTINCT FROM auth.uid() OR e.decided_at < now() - interval '1 hour' THEN RAISE EXCEPTION 'تغيّر اختيار اليوم بعد فعلك'; END IF;
+    IF p ->> 'gate' IS NOT NULL THEN
+      IF g.id IS NULL OR g.status = 'completed' OR g.end_date IS DISTINCT FROM e.value_on OR (p ->> 'end') IS NULL OR (p ->> 'start')::date > (p ->> 'end')::date THEN RAISE EXCEPTION 'تغيّرت البوابة بعد فعلك، فلا يمكن التراجع من هنا'; END IF;
+      UPDATE wb_project_phases SET start_date = (p ->> 'start')::date, end_date = (p ->> 'end')::date, updated_at = now() WHERE id = g.id;
+    END IF;
+    UPDATE wb_card_entries SET state = 'proposed', decided_by = NULL, decided_at = NULL WHERE req_id = q.id AND (id = e.id OR (state = 'unchosen' AND decided_at = e.decided_at));
   ELSIF p ->> 'kind' = 'members' THEN
     FOR r IN SELECT x FROM jsonb_array_elements(p -> 'rows') WITH ORDINALITY z(x, n) ORDER BY n DESC LOOP   -- الأحدث أولاً
       SELECT * INTO e FROM wb_card_entries WHERE id = r ->> 'entry' FOR UPDATE;
@@ -691,10 +782,10 @@ END $$;
 REVOKE ALL ON FUNCTION public.wb_card_text(text, int, text), public.wb_card_write(text, text, text, jsonb, uuid), public.wb_card_seats(text), public.wb_card_view(text),
   public.wb_card_hit(text, public.wb_card_links), public.wb_card_page(public.wb_card_links), public.wb_card_gate(text), public.wb_card_open(text), public.wb_card_send(text, jsonb),
   public.wb_card_links_state(), public.wb_card_link(text, text, date), public.wb_card_office_send(text, text, uuid, jsonb), public.wb_card_review(text, text, text),
-  public.wb_card_return(text, text, text), public.wb_card_members(text, jsonb), public.wb_card_undo(jsonb), public.wb_card_count(public.wb_card_reqs), public.wb_card_person_used(text, text), public.wb_card_heal() FROM public, anon, authenticated, service_role;
+  public.wb_card_return(text, text, text), public.wb_card_dates(text, jsonb, text, text), public.wb_card_members(text, jsonb), public.wb_card_undo(jsonb), public.wb_card_count(public.wb_card_reqs), public.wb_card_person_used(text, text), public.wb_card_heal() FROM public, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.wb_card_open(text), public.wb_card_send(text, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.wb_card_links_state(), public.wb_card_link(text, text, date), public.wb_card_office_send(text, text, uuid, jsonb), public.wb_card_review(text, text, text),
-  public.wb_card_return(text, text, text), public.wb_card_members(text, jsonb), public.wb_card_undo(jsonb), public.wb_card_heal() TO authenticated;
+  public.wb_card_return(text, text, text), public.wb_card_dates(text, jsonb, text, text), public.wb_card_members(text, jsonb), public.wb_card_undo(jsonb), public.wb_card_heal() TO authenticated;
 
 -- ─── 9) السجل: من يحدّث، والمطلوبات. التحديثات سجل نفسها، والأسماء المقترحة والروابط مستثناة ───
 DROP TRIGGER IF EXISTS wb_audit_trg ON public.wb_card_people;

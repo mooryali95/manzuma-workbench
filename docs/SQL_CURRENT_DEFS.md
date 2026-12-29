@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 87 (غير المطبّق: 1). الكائنات: 366.
+الترحيلات: 87 (غير المطبّق: 1). الكائنات: 367.
 
 ## الدوال (FUNCTION)
 
@@ -63,6 +63,7 @@
 | `public.wb_capture_revoke_on_role()` | `v6_62d_capture_revoke.sql` | — |
 | `public.wb_card_can(text,boolean)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
 | `public.wb_card_count(wb_card_reqs)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
+| `public.wb_card_dates(text,jsonb,text,text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
 | `public.wb_card_gate(text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
 | `public.wb_card_heal()` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
 | `public.wb_card_hit(text,wb_card_links,jsonb)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |

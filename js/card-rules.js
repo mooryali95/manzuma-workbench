@@ -5,7 +5,7 @@
  */
 import { MONTHS, addDays, dayDiff, gregorian, riyadhDay } from './dates.js';
 
-export const LIMITS = { text: 300, name: 80, title: 60, value: 500, entries: 40, cards: 30, members: 60 };
+export const LIMITS = { text: 300, name: 80, title: 60, value: 500, entries: 40, cards: 30, members: 60, days: 3, dayNote: 60, note: 200 };
 export const FIRST_MEETING = '2027-01-12';
 const FIRST_START = '2026-12-01';
 export const STAGES = { named: 'مرشح', approached: 'تواصلنا معه', agreed: 'وافق' };
@@ -36,9 +36,10 @@ export function gateState(g, today) {
   return { key, ar: GATE_STATES[key], note: key === 'pending' && end && rep > end ? 'أُغلقت بعد موعدها' : '' };
 }
 /* الشهر ما دامت البوابة على أشهر كاملة (وبعبارة الخطة إن وُجدت)؛ وإن حُرّك موعدها فاليوم نفسه */
-export function gateWhen(g) {
+export function gateWhen(g, reqs = []) {
   const s = gs(g), e = ge(g);
   if (!e) return '';
+  if (reqs.some(r => r.kind === 'dates' && (r.gate ?? r.phase_id) === g.id && chosenDay(r) === e)) return dayText(e);   /* اليوم الذي ثبّته المكتب، ولو كان آخر الشهر */
   if (s.slice(8) !== '01' || addDays(e, 1).slice(8) !== '01') return dayText(e);
   if (g.when) return g.when;
   const a = MONTHS[+s.slice(5, 7) - 1], b = MONTHS[+e.slice(5, 7) - 1];
@@ -52,13 +53,68 @@ export function membersInfo(req) {
   const needed = Number(req.needed ?? 6), filled = Number(req.filled || 0);
   return { needed, filled, fixed: Number(req.fixed || 0), pending: has('proposed'), returned: has('returned'), complete: filled >= needed };
 }
-/* القيمة الحالية لغير الأعضاء: آخر سطر مسجّل أو مُعاد */
-export const reqValue = (req) => (req.entries || []).filter(e => e.state === 'recorded' || e.state === 'returned').at(-1) || null;
+const rowsOf = (req, ...st) => (req.entries || []).filter(e => st.includes(e.state));
+const onOf = (e) => String(e?.on ?? e?.value_on ?? '').slice(0, 10);
+/* آخر سطر مسجّل أو مُعاد، لما له قيمة واحدة (يوم حدث، نص، علامة) */
+export const reqValue = (req) => rowsOf(req, 'recorded', 'returned').at(-1) || null;
+const chosenDay = (req) => onOf(rowsOf(req, 'confirmed')[0]);
+/* الأيام المقترحة. place: fixed ثُبّت على البوابة · outside خارج شهر الخطة · none بلا بوابة */
+export function datesInfo(req, gate = null) {
+  const options = rowsOf(req, 'proposed'), returned = rowsOf(req, 'returned'), on = chosenDay(req);
+  const place = !on ? null : !gate || !ge(gate) ? 'none' : on === ge(gate) || (on >= gs(gate).slice(0, 8) + '01' && on.slice(0, 7) <= ge(gate).slice(0, 7)) ? 'fixed' : 'outside';
+  return { options, returned, on, place, state: on ? 'chosen' : options.length ? 'waiting' : returned.length ? 'returned' : 'todo' };
+}
+export function listInfo(req) {
+  const filled = rowsOf(req, 'recorded').length, needed = Number(req.needed) || null, closed = !!(req.closed ?? req.closed_at);
+  return { filled, needed, closed, returned: rowsOf(req, 'returned').length, complete: filled > 0 && (needed ? filled >= needed : closed) };
+}
+
+/* ─── سجل أنواع المطلوب: مصدر واحد لصفحة الجوال ولصفحة المكتب ───
+   label الاسم · fills ما يكتبه صاحبها · done متى يكتمل · office ما يفعله المكتب · goes أين يذهب
+   open(req): بقي عليه شيء؟ · complete(req): اكتمل؟ · status(req, gate): الحالة بكلمة · rec(سطر السجل): جملة «آخر تحديث»
+   check(سطر المسودة, today): خطأ السطر أو '' · all(السطور كلها بعد المسودة): خطأ المجموع أو ''
+   لا يتفرع أحد على النوع خارج هذا السجل إلا الرسم: رسّام صغير لكل نوع، وغير المعروف يُعرض نصاً */
+const single = (over) => ({ one: true, open: (r) => !rowsOf(r, 'recorded').length, complete: (r) => rowsOf(r, 'recorded').length > 0,
+  status: (r) => rowsOf(r, 'recorded').length ? 'سُجّل' : 'لم يُسجَّل', rec: (x) => `سُجّل: ${x.title}`, check: () => '', all: () => '', ...over });
+const TEXT = single({ label: 'نص أو رابط', fills: 'نصاً قصيراً أو رابطاً', done: 'حين يُكتب', office: 'يقرأه، أو يعيده بسبب', goes: 'سطر المطلوب في البطاقة',
+  check: (e) => cleanText(e.text) ? textError(e.text, 'النص', LIMITS.value) : 'اكتب النص أو الرابط' });
+export const KINDS = {
+  members: { label: 'أعضاء مجلس', fills: 'اسم كل عضو وصفته وأين وصلنا معه', done: 'حين تمتلئ مقاعد المجلس', office: 'يؤكد الأسماء، أو يعيدها بسبب', goes: 'مقاعد المجلس',
+    open: (r) => { const m = membersInfo(r); return m.filled + m.pending < m.needed; }, complete: (r) => membersInfo(r).complete,
+    status: (r) => { const m = membersInfo(r); return m.complete ? 'اكتملت الأسماء' : `${m.filled} من ${m.needed}${m.pending ? ` · ${m.pending} بانتظار المكتب` : ''}`; },
+    rec: (x) => x.stages ? `حُدّثت حالة ${count(x.stages, 'عضو', 'عضوين', 'أعضاء', 'عضواً')}` : x.n ? `سُجّل ${count(x.n, 'عضو واحد', 'عضوان', 'أعضاء', 'عضواً')}` : `عُدّلت ${x.title}`,
+    check: (e) => !('name' in e) ? '' : cleanText(e.name).length < 2 ? 'اكتب اسم العضو' : textError(e.name, 'الاسم', LIMITS.name) || textError(e.title, 'الصفة', LIMITS.title),
+    all: (rows) => rows.length > LIMITS.members ? `القائمة طويلة جداً: ${LIMITS.members} اسماً على الأكثر` : '' },
+  dates: { label: 'مواعيد مقترحة', fills: 'يوماً إلى ثلاثة أيام، ومع كل يوم وقته إن عُرف', done: 'حين يختار المكتب يوماً', office: 'يختار يوماً واحداً، أو يعيد الأيام بسبب', goes: 'تاريخ البوابة إن كان في شهرها',
+    open: (r) => ['todo', 'returned'].includes(datesInfo(r).state), complete: (r) => !!datesInfo(r).on,
+    status: (r, g) => { const d = datesInfo(r, g); return { todo: 'لم يُقترح يوم', waiting: 'بانتظار المكتب', returned: 'أعادها المكتب', chosen: `الموعد ${dayText(d.on || '2027-01-01')}${d.place === 'outside' ? ' · خارج شهر الخطة' : ''}` }[d.state]; },
+    rec: (x) => x.n ? `اقتُرح ${count(x.n, 'يوم', 'يومان', 'أيام', 'يوماً')}: ${x.title}` : `عُدّلت الأيام المقترحة: ${x.title}`,
+    check: (e, today) => !e.on ? 'اختر اليوم المقترح' : e.on < today ? 'اليوم المقترح مضى. اختر يوماً قادماً' : e.on > '2035-12-31' ? 'راجع سنة اليوم المقترح' : textError(e.text, 'الوقت', LIMITS.dayNote),
+    all: (rows) => { const d = rows.map(onOf).filter(Boolean); return rows.length > LIMITS.days ? `اقترح ${LIMITS.days} أيام على الأكثر` : new Set(d).size < d.length ? 'اليوم نفسه مكتوب مرتين. اختر أياماً مختلفة' : ''; } },
+  date: single({ label: 'يوم حدث', fills: 'اليوم الذي تم فيه', done: 'حين يُسجَّل اليوم', office: 'يقرأه، أو يعيده بسبب', goes: 'سطر المطلوب في البطاقة',
+    status: (r) => { const v = rowsOf(r, 'recorded').at(-1); return v ? dayText(onOf(v)) : 'لم يُسجَّل'; },
+    rec: (x) => x.on ? `سُجّل ${x.title}: ${dayText(x.on)}` : `سُجّل: ${x.title}`, check: (e) => e.on ? '' : 'اختر اليوم' }),
+  list: { label: 'قائمة أسماء', fills: 'اسماً في كل سطر، وملاحظة إن لزمت', done: 'حين يكتمل العدد، أو يقول صاحبها «اكتملت القائمة»', office: 'يقرأها، أو يعيد اسماً بسبب', goes: 'سطور المطلوب في البطاقة، ولا يُنشأ منها مورد ولا جهة',
+    open: (r) => !listInfo(r).complete, complete: (r) => listInfo(r).complete,
+    status: (r) => { const l = listInfo(r); return l.complete ? `اكتملت القائمة: ${l.filled}` : l.needed ? `${l.filled} من ${l.needed}` : l.filled ? `${l.filled} حتى الآن` : 'لم يُسجَّل'; },
+    rec: (x) => x.closed ? `اكتملت ${x.title}` : x.n ? `${x.title}: سُجّل ${count(x.n, 'اسم واحد', 'اسمان', 'أسماء', 'اسماً')}` : `عُدّلت ${x.title}`,
+    check: (e) => 'closed' in e ? '' : cleanText(e.name).length < 2 ? 'اكتب الاسم' : textError(e.name, 'الاسم', LIMITS.name) || textError(e.text, 'الملاحظة', LIMITS.note),
+    all: (rows) => rows.length > LIMITS.members ? `القائمة طويلة جداً: ${LIMITS.members} اسماً على الأكثر` : '' },
+  text: TEXT,
+  decision: { ...TEXT, label: 'قرار' },   /* طريقته في المرحلة الثانية، وحتى ذلك الحين نص */
+  tick: single({ label: 'علامة تم', fills: 'علامة واحدة', done: 'حين يضعها', office: 'يقرأها، أو يعيدها بسبب', goes: 'سطر المطلوب في البطاقة', status: (r) => rowsOf(r, 'recorded').length ? 'تم' : 'لم يتم' }),
+};
+export const kindOf = (k) => Object.hasOwn(KINDS, k ?? '') ? KINDS[k] : TEXT;
+export const reqStatus = (req, gate = null) => kindOf(req.kind).status(req, gate);
+export const reqComplete = (req) => kindOf(req.kind).complete(req);
 /* هل بقي على صاحب البطاقة شيء فيه؟ ما أرسله وينتظر المكتب ليس عليه */
-export function reqOpen(req) {
-  if ((req.entries || []).some(e => e.state === 'returned' && e.mine !== false)) return true;
-  if (req.kind === 'members') { const m = membersInfo(req); return m.filled + m.pending < m.needed; }
-  return !(req.entries || []).some(e => e.state === 'recorded');
+export const reqOpen = (req) => rowsOf(req, 'returned').some(e => e.mine !== false) || kindOf(req.kind).open(req);
+/* سطور المطلوب كما ستكون بعد المسودة: ما وصل، وعليه ما كُتب ولم يُرسل (local) */
+export function reqRows(req, draft) {
+  const mine = Object.entries(draft?.entries || {}).filter(([, e]) => e.req === req.id && !('closed' in e)), by = new Map(mine);
+  const old = (req.entries || []).filter(e => e.state !== 'withdrawn').map(e => by.has(e.id) ? { ...e, ...by.get(e.id), local: true } : e);
+  const ids = new Set(old.map(e => e.id));
+  return [...old, ...mine.filter(([id]) => !ids.has(id)).map(([id, e]) => ({ id, state: 'draft', mine: true, ...e, local: true }))].filter(e => !e.remove);
 }
 /* البوابة التي في اليد، وما عليه الآن، وما بعدها */
 export function cardNow(card, today) {
@@ -67,8 +123,8 @@ export function cardNow(card, today) {
   const gate = left.find(g => !g.reported_on) || left[0] || null, at = gates.indexOf(gate);
   const now = (r) => { const i = gates.findIndex(g => g.id === r.gate); return i < 0 || !gate || i <= at; };
   const open = reqs.filter(reqOpen), due = open.filter(now), laterReq = open.find(r => !now(r)), laterGate = gate ? gates[at + 1] : null;
-  const next = laterReq ? { kind: 'req', text: laterReq.title, when: gateWhen(gates.find(g => g.id === laterReq.gate) || {}) }
-    : laterGate ? { kind: 'gate', text: laterGate.name ?? laterGate.name_ar, when: gateWhen(laterGate) } : null;
+  const next = laterReq ? { kind: 'req', text: laterReq.title, when: gateWhen(gates.find(g => g.id === laterReq.gate) || {}, reqs) }
+    : laterGate ? { kind: 'gate', text: laterGate.name ?? laterGate.name_ar, when: gateWhen(laterGate, reqs) } : null;
   return { gate, state: gate ? gateState(gate, today) : null, due, next };
 }
 /* «القادم» مأخوذ من الخطة: أول مطلوب لم يُسجَّل، وإلا البوابة التالية */
@@ -79,12 +135,7 @@ export function planNext(card, today) {
 
 /* ─── آخر تحديث والعائق ─── */
 export const count = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n % 100 >= 3 && n % 100 <= 10 ? `${n} ${few}` : `${n} ${many}`;
-export function recText(r) {
-  if (r.stages) return `حُدّثت حالة ${count(r.stages, 'عضو', 'عضوين', 'أعضاء', 'عضواً')}`;
-  if (r.kind === 'members') return r.n ? `سُجّل ${count(r.n, 'عضو واحد', 'عضوان', 'أعضاء', 'عضواً')}` : `عُدّلت ${r.title}`;
-  if (r.n === 0) return `أُلغي ما سُجّل: ${r.title}`;
-  return r.on ? `سُجّل ${r.title}: ${dayText(r.on)}` : `سُجّل: ${r.title}`;
-}
+export const recText = (x) => x.n === 0 && kindOf(x.kind).one ? `أُلغي ما سُجّل: ${x.title}` : kindOf(x.kind).rec(x);
 const newest = (ups) => [...(ups || [])].sort((a, b) => String(b.at).localeCompare(String(a.at)));
 const empty = (u) => u.nothing === true;
 /* { text, at } أو null إن لم يصل شيء. «لا جديد» يحدّث الوقت وحده */
@@ -126,7 +177,7 @@ export const sameName = (a, b) => !!norm(a) && norm(a) === norm(b);
 
 /* ─── المسودة والإرسال (الجوال، و«حدّث نيابة عنه») ───
    المسودة: { done, next, plan, block: 'no'|'yes'|null, blocker, with, gate: {id,on,evidence}|null, entries: { [uuid]: سطر } }
-   next = null: لم يُلمس، وplan ما أُخذ من الخطة. السطر: { req, name, title, stage } · { req, stage } · { req, on } · { req, text } · { req } · { req, remove } */
+   next = null: لم يُلمس، وplan ما أُخذ من الخطة. السطر: { req, name, title, stage } · { req, stage } · { req, on } · { req, text } · { req, on, text } يوم مقترح · { req, name, text } اسم في قائمة · { req, closed } · { req } · { req, remove } */
 export const newDraft = (plan = '') => ({ done: '', next: null, plan, block: null, blocker: '', with: '', gate: null, entries: {} });
 export function cardBody(id, draft) {
   const c = { id }; if (!draft) return c;
@@ -143,8 +194,8 @@ export function cardBody(id, draft) {
 }
 /* لم يُكتب فيها شيء: ما جاء من الخطة ولم يُلمس لا يُحسب */
 export const isEmptyCard = (draft) => Object.keys(cardBody('x', draft)).length === 1 && !(draft?.block === 'yes');
-/* أول خطأ في المسودة: { field, text } أو null */
-export function draftError(draft, today) {
+/* أول خطأ في المسودة: { field, text } أو null. مع reqs تُفحص السطور بقواعد نوعها، وfield = req:<المعرّف> */
+export function draftError(draft, today, reqs = []) {
   if (!draft) return null;
   const bad = (field, v, label) => { const t = textError(v, label); return t && { field, text: t }; };
   return bad('done', draft.done, 'تم') || bad('next', draft.next, 'القادم')
@@ -152,7 +203,13 @@ export function draftError(draft, today) {
     || (draft.gate ? (!draft.gate.on ? { field: 'gate_on', text: 'اكتب تاريخ إغلاق البوابة' }
       : draft.gate.on > today ? { field: 'gate_on', text: 'تاريخ إغلاق البوابة لا يكون بعد اليوم' }
         : dayDiff(draft.gate.on, today) > 366 ? { field: 'gate_on', text: 'تاريخ إغلاق البوابة أقدم من سنة. راجعه' } : bad('evidence', draft.gate.evidence, 'الدليل')) : null)
-    || (Object.keys(draft.entries || {}).length > LIMITS.entries ? { field: 'entries', text: `أرسل ${LIMITS.entries} سطراً على الأكثر في المرة` } : null);
+    || (Object.keys(draft.entries || {}).length > LIMITS.entries ? { field: 'entries', text: `أرسل ${LIMITS.entries} سطراً على الأكثر في المرة` } : null)
+    || reqs.reduce((bad, q) => {
+      const mine = Object.values(draft.entries || {}).filter(e => e.req === q.id);
+      if (bad || !mine.length) return bad;
+      const k = kindOf(q.kind), t = mine.filter(e => !e.remove).map(e => k.check(e, today)).find(Boolean) || k.all(reqRows(q, draft).filter(e => e.state !== 'unchosen'));
+      return t ? { field: 'req:' + q.id, text: t } : null;
+    }, null);
 }
 /* drafts: [{ id, draft }] بترتيب البطاقات (draft فارغة = «لا جديد»). last: آخر محاولة { key, body }.
    المفتاح نفسه للجسم نفسه وحده؛ وأي تغيير بعد المحاولة، نجحت أو لا، يأخذ مفتاحاً جديداً */
