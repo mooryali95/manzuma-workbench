@@ -6,6 +6,8 @@
 .plc-side .plc-meet{ margin:0; font-weight:700; font-size:var(--fs-lg); }
 .plc-side h3{ margin:14px 0 2px; font-size:13px; color:var(--id-gold-on-dark); }
 .plc-side p{ margin:0; }
+.plc-side:focus{ outline:none; }
+.plc .plc-sum{ display:none; }
 .plc-side ul{ list-style:none; margin:0; padding:0; }
 .plc-side li > button, .plc-side li > a{ display:flex; align-items:center; width:100%; min-height:44px; padding:4px 0; border:0; background:none; color:inherit; font:inherit; text-align:start; text-decoration:none; cursor:pointer; overflow-wrap:anywhere; }
 .plc-side li > button:hover, .plc-side li > a:hover{ text-decoration:underline; }
@@ -119,6 +121,9 @@
 .pcd-top a{ display:inline-flex; align-items:center; min-height:44px; font-weight:700; color:var(--ink-1); }
 .pcd-link{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2) var(--s-3); padding:var(--s-2) 0; }
 
+/* صفحة العمل: بلاغ البوابة */
+.status-pill.plc-wait-pill{ display:inline-flex; align-items:center; min-height:44px; font-size:13px; background:var(--gold-bg); color:var(--gold-ink); text-decoration:underline; }
+
 /* «آخر تحديث» في صفحة المحفظة */
 .ph-upd{ margin:0; padding:0 var(--s-3) var(--s-2); font-size:var(--fs-sm); color:var(--ink-3); overflow-wrap:anywhere; }
 .ph-upd b{ color:var(--danger); }
@@ -126,7 +131,9 @@
 @media (max-width: 900px){
   .plc{ grid-template-columns:minmax(0, 1fr); }
   .plc-main, .plc-side{ grid-column:1; grid-row:auto; }
-  .plc-side{ position:static; max-height:none; }
+  .plc-side{ position:static; max-height:none; scroll-margin-top:80px; }
+  .plc .plc-sum{ display:flex; flex-wrap:wrap; justify-content:flex-start; gap:2px 14px; width:100%; text-align:start; }
+  .plc-sum span{ white-space:nowrap; }
   .plc-top{ grid-template-columns:minmax(0, 1fr); gap:4px; }
   .plc-block > header, .plc-card{ padding-inline:var(--s-3); }
   .plc-block > header .plc-acts{ margin-inline-start:0; }

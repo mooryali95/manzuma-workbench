@@ -4,6 +4,7 @@
  * المهام ما يحق للناظر رؤيته منها (task-core: visibleTasksOn): يعدّلها كاتبها وحده، وينجزها من تصل إليه. والمراحل مشتركة بصلاحية مجلس العمل. «القيادة» قراءة: لا سطر إضافة ولا خانات ولا أزرار.
  */
 import { nameText as nm } from '../terms.js';
+import { reportedOpen, waitPill } from '../cards-model.js';   /* v6_118 */
 import { workSlots, generalPhases, emptyText, plannerText, plannerStateOf, shownRows, phaseRow, taskRow, planRow, KIND_WORD } from '../work-page-model.js';
 import { planSplit } from '../plan-phases.js';
 import { visibleTasksOn, worksUnder, isOpenTask, myTasks, mayEdit, mayFinish, sharingOn } from '../task-core.js';
@@ -342,7 +343,7 @@ function stagesHtml(p) {
     const state = done ? (x.is_milestone ? 'تحقّق' : 'اكتملت') : r.slot === 'late' ? '' : x.is_milestone ? 'لم يتحقق' : { in_progress: 'جارية', blocked: 'متعثرة' }[x.status] || 'لم تبدأ';
     return `<li class="wp-row" data-wp-row="${attr(r.key)}">${mayTick(p, r) ? tickHtml(r, tickLabel(r)) : ''}
       <span class="wp-main"><span class="wp-name">${x.is_milestone ? '<span aria-hidden="true">◆</span> معلم: ' : 'مرحلة: '}${esc(name)}</span><small>${esc(dates)}${dep ? ` · بعد «${esc(nm(dep.name_ar))}»` : ''}</small></span>
-      <span class="wp-state">${r.slot === 'late' ? `<b data-phase-late>${esc(r.small)}</b>` : esc([state, !done && !x.is_milestone && Number(x.progress) > 0 && `${x.progress}%`, x.plan_state === 'proposed' && 'مقترح'].filter(Boolean).join(' · '))}</span>
+      <span class="wp-state">${r.slot === 'late' ? `<b data-phase-late>${esc(r.small)}</b>${reportedOpen(x) ? ` ${waitPill}` : ''}` : reportedOpen(x) ? waitPill : esc([state, !done && !x.is_milestone && Number(x.progress) > 0 && `${x.progress}%`, x.plan_state === 'proposed' && 'مقترح'].filter(Boolean).join(' · '))}</span>
       ${p.mayStage ? `<span class="wp-acts"><button type="button" class="wp-ico" data-wp-edit="${attr(x.id)}" aria-label="${attr(`عدّل ${KIND_WORD[r.kind]} «${name}»`)}">✎</button>${p.mayPlan ? `<button type="button" class="wp-ico" data-wp-del="${attr(x.id)}" aria-label="${attr(`احذف ${KIND_WORD[r.kind]} «${name}»`)}">×</button>` : ''}</span>` : ''}</li>`;
   }).join('');
   return `<div class="wp-head"><h3 class="it-h3" data-wp-head="stages" tabindex="-1">المراحل والمعالم</h3>${p.mayStage && !p.finished ? '<span class="wp-acts"><button type="button" class="btn sm" data-wp-stage="phase">＋ مرحلة</button><button type="button" class="btn sm" data-wp-stage="milestone"><span aria-hidden="true">◆</span> معلم</button></span>' : ''}</div>

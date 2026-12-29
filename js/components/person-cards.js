@@ -7,11 +7,11 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { count, gateWhen } from '../card-rules.js';
 import { personCards } from '../cards-model.js';
 import { canWriteCard, isCardOwner } from '../cards-actions.js';
-import { chip, linkActs, linkBarHtml, linkOf, links, loadLinks } from './card-links.js';
+import { chip, linkActs, linkBarHtml, linkOf, loadLinks } from './card-links.js';
 
 const TONE = { done: 'good', pending: 'gold', late: 'bad', active: 'info', todo: 'mute' };
 export function personCardsHtml(store, person, { lead, ids = [] }) {
-  const today = riyadhToday(), m = personCards(store.full, String(person.id), { today, ids, canWrite: (item) => canWriteCard(store, item) }), owner = isCardOwner(store);
+  const today = riyadhToday(), m = personCards(store.full, String(person.id), { today, ids, canWrite: (item) => canWriteCard(store, item), owner: isCardOwner(store) }), owner = isCardOwner(store);
   if (!m.cards.length && !m.outside) return '';
   const row = (c) => { const g = c.now.gate;
     return `<li class="pcd" data-pcard="${attr(c.id)}"><p class="pcd-top"><a href="#item?id=${attr(encodeURIComponent(c.id))}">${esc(c.name)}</a> ${chip(c.role === 'main' ? 'gold' : 'mute', c.role === 'main' ? 'أساس' : 'مساهم')}</p>
@@ -20,7 +20,7 @@ export function personCardsHtml(store, person, { lead, ids = [] }) {
       <p>${c.his ? `آخر تحديث منه: ${esc(stampTime(c.his.at))} · ${esc(c.his.text)}` : 'لم يحدّثها بعد'}</p>
       ${c.waiting.length ? `<p data-waiting>بانتظار المكتب: ${esc(c.waiting.join(' · '))}</p>` : ''}</li>`; };
   return `<section class="wp-card psn-card plc-in" data-card="cards"><div class="wp-head"><h2 class="it-h3">بطاقاته</h2><a class="psn-all" href="#roadmap?pv=cards">افتح «البطاقات»</a></div>
-    ${owner && !links.off ? `<div class="pcd-link" data-pcard-link>${links.rows ? linkBarHtml(linkOf(person.id), person, { act: !lead, today }) : ''}</div>` : ''}
+    ${owner ? `<div class="pcd-link" data-pcard-link>${linkBarHtml(linkOf(person.id), person, { act: !lead, today, retry: true })}</div>` : ''}
     <ul class="wp-list">${m.cards.map(row).join('')}</ul>${m.outside ? `<p class="wp-foot">${count(m.outside, 'بطاقة واحدة', 'بطاقتان', 'بطاقات', 'بطاقة')} خارج هذا النطاق.</p>` : ''}</section>`;
 }
 /* read: هل قُرئت الروابط لهذا الفرد من قبل. redraw: ملف الفرد كله */

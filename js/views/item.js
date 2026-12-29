@@ -12,6 +12,7 @@
  */
 
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { CARDS_HREF, updaterOf } from '../cards-model.js';   /* v6_118 */
 import { crumbsEl } from '../components/crumbs.js';   /* S3 */
 import { scopedState } from '../scope-sync.js';
 import { parseFrom, resolveList, stepInList, itemHrefFrom, drillAttrs } from '../drill-model.js';   /* C2 */
@@ -142,6 +143,7 @@ export function renderItem(root, store, router, params = {}) {
         ${kind === 'product' ? (() => { const n = resolveList(store.full || store.state, `product:${item.id}:works`)?.count ?? 0;   /* C2: الرقم من قائمته */
           return !n ? '' : `<button type="button" class="it-chip is-drill" ${drillAttrs('product', item.id, 'works', n)}><b class="tnum">${n}</b> ${beside(n, 'work')} تحته</button>`; })() : ''}
         ${sharingOn(store.full) ? peopleChips(store, page.item, kind, { canEdit, finished, lead }) : owner ? `<span class="it-chip">👤 المسؤول: ${esc(nm(owner))}</span>` : finished ? '' : '<span class="it-chip is-none">👤 بلا مسؤول</span>'}
+        ${(() => { const u = updaterOf(store.full, page.item); return u ? `<span class="it-chip" data-updater>يحدّثها: <a href="${CARDS_HREF}">${esc(nm(u.name_ar))}</a></span>` : ''; })()}
         ${kind !== 'product' ? (ent
           ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(nm(ent.name_ar))}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
           : finished ? '' : '<span class="it-chip is-warn">بلا عميل بعد</span>') : ''}

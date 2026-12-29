@@ -152,6 +152,8 @@ steps.b = async () => {
   v = await verdict(c.page); check(late(v, false) && !v.board && v.status === 'not_started' && v.reported_on === '2027-01-09' && v.done_on === null, '«تراجع» عن التأكيد يعيد الحالة والبلاغ', J(v));
   await c.ctx.close();
 };
+/* حقل الشخص: يبحث ويختار. id فارغ: يزيل المختار */
+const choose = async (page, name, q, id) => { const b = page.locator(`.modal [data-picker="${name}"]`), again = b.locator('[data-k="again"]'); if (await again.count()) await again.click(); if (!id) return; await b.locator('input[type="text"]').fill(q); await b.locator(`[data-k="pick"][data-id="${id}"]`).click(); };
 steps.c = async () => {
   const { page, ctx } = await open(), r = req(page, 'r1'), row = (id) => page.locator(`[data-entry="${id}"]`);
   check((await text(r)).includes('1 من 6 مقاعد · بانتظار تأكيدك 3 · مثبت 0'), 'العدد من مقاعد المجلس');
@@ -184,7 +186,7 @@ steps.c = async () => {
   for (const [code, more, say] of [['full', { seats: 6 }, 'المقاعد الستة ممتلئة'], ['choose_seat', { free: [{ no: 4, title: 'مستشار' }] }, 'اختر المقعد'], ['taken', { free: [{ no: 4 }] }, 'هذا المقعد مشغول الآن'], ['gone', {}, 'تغيّر هذا الاسم'], ['same_name', {}, 'هل هو نفسه؟']]) {
     await stub(code, more); await row('e2').locator('[data-a="mem"]').first().click(); await page.waitForTimeout(500);
     check((await text(row('e2'))).includes(say), `${code}: ${say}`, await text(row('e2')));
-    if (code === 'choose_seat') check((await row('e2').locator('select').textContent()).includes('4 · مستشار'), 'المقاعد التي أعادها الخادم للاختيار');
+    if (code === 'choose_seat') check((await row('e2').locator('select').textContent()).includes('4'), 'المقاعد الشاغرة الآن للاختيار');
   }
   await stub('no_council'); await row('e2').locator('[data-a="mem"]').first().click(); await page.waitForTimeout(500);
   check((await page.locator('body').innerText()).includes('اختر المجلس أولاً'), 'no_council: اختر المجلس أولاً');
@@ -248,17 +250,18 @@ steps.e = async () => {
   check((await text(f1)).includes('اليوم نفسه مكتوب مرتين'), 'يومان متطابقان: يُنبَّه قبل الحفظ'); await f1.locator('[data-e="d2"][data-f="on"]').fill('2027-02-20');
   await f1.locator('[data-a="f-add"][data-r="r1"]').click(); await page.keyboard.type('عضو رابع'); await f1.locator('[type=submit]').click(); await page.waitForTimeout(900);
   check((await text(req(page, 'r2'))).includes('20 فبراير') && !(await text(req(page, 'r2'))).includes('3 مارس') && (await text(req(page, 'r1'))).includes('عضو رابع'), 'تعديل الأيام وإضافة عضو');
-  await card(page, 'w4').locator('[data-a="main"]').click(); await page.locator('.modal [data-name="person"]').selectOption('p4'); await page.locator('#modal-confirm').click(); await page.waitForTimeout(800);
+  await card(page, 'w4').locator('[data-a="main"]').click(); await choose(page, 'person', 'نورة', 'p4'); await page.locator('#modal-confirm').click(); await page.waitForTimeout(800);
   check(await page.locator('[data-person="p4"] [data-card="w4"]').count() === 1, '«اختر من يحدّث» ينقلها إلى كتلته'); await undo(page); check(await page.locator('[data-orphans] [data-card="w4"]').count() === 1, 'و«تراجع» عن الاختيار', J((await LS(page)).card_people.slice(-2)) + (await text(page.locator('.plc-side'))).slice(0,150) + (await page.locator('[class*=toast]').allInnerTexts()).join(' | ').slice(0, 300));
   await ctx.close();
 };
 steps.f = async () => {
   const a = await open(), p = a.page, b = p.locator('[data-person="p1"] > header');
-  await b.locator('[data-a="link-new"]').click(); check(await p.locator('.modal [data-name="until"]').inputValue() === '2027-03-31' && (await text(p.locator('.modal'))).includes('الرابط القديم سيتوقف'), 'رابط جديد: ينتهي آخر الربع، وينبّه للقديم');
+  await b.locator('[data-a="link-new"]').click(); check(await p.locator('.modal [data-name="until"]').inputValue() === '2027-03-31' && !(await text(p.locator('.modal'))).includes('الرابط القديم سيتوقف'), 'أول رابط: ينتهي آخر الربع، ولا قديم يتوقف');
   await p.locator('#modal-confirm').click(); await p.waitForTimeout(700); check((await text(b)).includes('يعمل حتى 31 مارس · لم يُفتح بعد'), 'حال الرابط', await text(b));
   await b.locator('[data-a="copy"]').click(); await p.waitForTimeout(500); const clip = await p.evaluate(() => navigator.clipboard.readText()), token = (await LS(p)).card_links[0].token;
   check(clip.startsWith('السلام عليكم د. سالم، اجتماع الأسبوع الثلاثاء 12 يناير') && clip.includes('/card#' + token) && clip.includes('الرابط لك وحدك'), 'الرسالة كما اتُّفق', clip.replace(token, '…'));
   check(!(await p.content()).includes(token) && !await p.evaluate(t => JSON.stringify(window.__manzuma.store.full).includes(t) || JSON.stringify(window.__manzuma.store.exportSnapshot()).includes(t), token), 'الرمز ليس في الصفحة ولا في المخزن ولا في النسخة الاحتياطية');
+  check((await text(b.locator('[data-a="link-new"]'))) === 'رابط جديد', 'وله رابط: «رابط جديد»'); await b.locator('[data-a="link-new"]').click(); check((await text(p.locator('.modal'))).includes('الرابط القديم سيتوقف'), 'وينبّه للقديم'); await p.locator('#modal-cancel').click(); await p.waitForTimeout(300);
   await b.locator('[data-a="link-stop"]').click(); await p.locator('#modal-confirm').click(); await p.waitForTimeout(600); check((await text(b)).includes('موقوف'), 'أوقف الرابط');
   await p.evaluate(() => { Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }); window.dispatchEvent(new Event('offline')); });
   await card(p, 'w1').locator('[data-a="gate"]').click(); await p.waitForTimeout(500);
@@ -318,9 +321,8 @@ steps.h = async () => {
   check((await clip(page)).includes(`/card#${live()[0].token}`) && (await clip(page)).startsWith('السلام عليكم ضيف') && !(await page.content()).includes(live()[0].token), 'الرسالة في الحافظة، والرمز ليس في الصفحة');
   check(s.resource_orgs.some(r => r.individual_id === who.id && r.org_id === 'o1') && s.individuals.filter(p => p.name_ar.includes('ضيف')).length === 1, 'أُضيف مرة واحدة، داخل كيان بطاقته');
   check((await text(page.locator(`[data-person="${who.id}"] > header`))).includes('يعمل حتى 31 مارس'), 'كتلته في «البطاقات» برابطها');
-  await undo(page); check(await peopleOf(page, 'w4') === '' && !(await peopleOf(page, 'w1')).includes(who.id) && await modalOpen(page) === 1 && (await text(page.locator('.modal[data-open="true"]'))).includes('سيُفتح فارغاً'), '«تراجع» يرفع بطاقاته، ثم يعرض إيقاف رابطه');
-  await page.locator('#modal-cancel').click(); await page.waitForTimeout(300); check((await text(page.locator(`[data-helpers] [data-person="${who.id}"]`))).includes('ليس له بطاقة'), 'تركه يعمل: يبقى ظاهراً ليُوقف');
-  await page.locator(`[data-helpers] [data-person="${who.id}"] [data-a="link-stop"]`).click(); await pressOk(page, 600); s = await LS(page); check(!live().length && await page.locator(`[data-helpers] [data-person="${who.id}"]`).count() === 0, 'أوقف الرابط');
+  check((await page.locator('.toast-undo').last().innerText()).includes('يوقف هذا الرابط، ويزيل ضيف'), 'الرسالة تقول ما يفعله «تراجع»');
+  await undo(page); s = await LS(page); check(await peopleOf(page, 'w4') === '' && !(await peopleOf(page, 'w1')).includes(who.id) && !live().length && !s.individuals.some(p => p.id === who.id && !p.deleted_at) && await modalOpen(page) === 0, '«تراجع» واحد: بطاقاته ورابطه والشخص الذي أُضيف');
   /* له رابط يعمل: يبقى كما هو إلا باختيار */
   await page.locator('[data-person="p2"] [data-a="link-new"]').click(); await pressOk(page, 700); s = await LS(page); const old = s.card_links.at(-1).token;
   const pick = async (name) => { await any.click(); await q.waitFor(); await q.fill(name); await page.locator('[data-plk-found] [data-k="pick"]').first().click(); };
@@ -333,17 +335,17 @@ steps.h = async () => {
   s = await LS(page); const t3 = s.card_links.at(-1).token; check((await text(page.locator('.modal[data-open="true"]'))).includes('المتصفح لم يسمح بالنسخ') && !(await page.content()).includes(t3), 'الحافظة مرفوضة: زر نسخ، بلا رمز في الصفحة');
   await page.evaluate(() => { [navigator.clipboard.write, navigator.clipboard.writeText] = window.__clip; }); await pressOk(page, 700); check((await clip(page)).includes(t3), 'والزر ينسخ الرسالة');
   check(await peopleOf(page, 'w3') === 'p3:main', '«أساس بدل» يرفع القديم'); await undo(page); check(await peopleOf(page, 'w3') === 'p2:main', 'و«تراجع» يعيده', await peopleOf(page, 'w3'));
-  if (await modalOpen(page)) { await page.locator('#modal-cancel').click(); await page.waitForTimeout(300); }
+  check(!(await LS(page)).card_links.some(l => l.person_id === 'p3' && !l.stopped_at) && await modalOpen(page) === 0, 'ورابطه توقف معه، بلا سؤال');
   /* من البطاقة */
-  await card(page, 'w1').locator('[data-a="people"]').click(); await page.locator('.modal [data-name="main"]').selectOption('p4'); await page.locator('.modal [data-checks="keep"] input[value="p2"]').uncheck(); await page.locator('.modal [data-name="add"]').selectOption('p3'); await pressOk(page);
+  await card(page, 'w1').locator('[data-a="people"]').click(); await choose(page, 'main', 'نورة', 'p4'); await page.locator('.modal [data-checks="keep"] input[value="p2"]').uncheck(); await choose(page, 'add', 'ماجد', 'p3'); await pressOk(page);
   check(await peopleOf(page, 'w1') === 'p3:contributor p4:main', 'من البطاقة: غيّر الأساس، وارفع مساهماً وأضف آخر', await peopleOf(page, 'w1')); await undo(page); check(await peopleOf(page, 'w1') === 'p1:main p2:contributor', 'و«تراجع» يعيدهم كما كانوا', await peopleOf(page, 'w1'));
-  check((await text(page.locator('.modal[data-open="true"]'))).includes('ماجد التجربة'), 'و«تراجع» الذي يترك رابطاً بلا بطاقة يسأل عنه'); await page.locator('#modal-cancel').click(); await page.waitForTimeout(300);
   for (const id of ['w1', 'w2']) { await card(page, id).locator('[data-a="people"]').click(); await page.locator('.modal [data-checks="keep"] input[value="p2"]').uncheck(); await pressOk(page); }
-  check(await modalOpen(page) === 0, 'رفعه من بطاقة وله غيرها: لا سؤال'); await card(page, 'w3').locator('[data-a="people"]').click(); await page.locator('.modal [data-name="main"]').selectOption('p4'); await pressOk(page);
-  check((await text(page.locator('.modal[data-open="true"]'))).includes('لم تبق بطاقة لـهند النموذج'), 'آخر بطاقة له: يُقال ويُعرض الإيقاف'); await pressOk(page, 700); check(!(await LS(page)).card_links.some(l => l.person_id === 'p2' && !l.stopped_at), 'وأُوقف');
+  check(await modalOpen(page) === 0, 'رفعه من بطاقة وله غيرها: لا سؤال'); await card(page, 'w3').locator('[data-a="people"]').click(); await choose(page, 'main', 'نورة', 'p4'); await pressOk(page);
+  check((await text(page.locator('.modal[data-open="true"]'))).includes('لم تبق بطاقة لـهند النموذج'), 'آخر بطاقة له: يُقال ويُعرض الإيقاف'); await page.locator('#modal-cancel').click(); await page.waitForTimeout(300);
+  check((await text(page.locator('[data-helpers] [data-person="p2"]'))).includes('ليس له بطاقة'), 'تركه يعمل: يبقى ظاهراً ليُوقف'); await page.locator('[data-helpers] [data-person="p2"] [data-a="link-stop"]').click(); await pressOk(page, 700); check(!(await LS(page)).card_links.some(l => l.person_id === 'p2' && !l.stopped_at), 'وأُوقف');
   await ctx.close();
   const ed = await open({ data: ORG, access: { role: 'editor', rows: [{ council_id: 'co1', role: 'editor' }], all_councils: false } });
-  check(await ed.page.locator('[data-a="link-any"]').count() === 0, 'المحرر لا ينشئ روابط'); await card(ed.page, 'w2').locator('[data-a="people"]').click(); await ed.page.locator('.modal [data-name="add"]').selectOption('p4'); await pressOk(ed.page);
+  check(await ed.page.locator('[data-a="link-any"]').count() === 0, 'المحرر لا ينشئ روابط'); await card(ed.page, 'w2').locator('[data-a="people"]').click(); await choose(ed.page, 'add', 'نورة', 'p4'); await pressOk(ed.page);
   check(await peopleOf(ed.page, 'w2') === 'p1:main p4:contributor', 'لكنه يسند الأشخاص'); await ed.ctx.close();
 };
 steps.i = async () => {
@@ -375,6 +377,75 @@ steps.i = async () => {
     await pressOk(p); check((await LS(p)).card_links.length === 1, 'الرابط يُنشأ بهذا العرض'); await card(p, 'w1').locator('[data-a="people"]').click(); await p.waitForTimeout(300); await run('من يحدّث البطاقة', '#modal-body'); await page1('people'); await p.locator('#modal-cancel').click(); await p.waitForTimeout(300);
     await shot(p, `office-helpers-${w}`); await run('البطاقات', '[data-plc]'); await go(p, PERSON + 'p1'); await run('ملف الفرد', '[data-card="cards"]'); await shot(p, `person-cards-${w}`); await o.ctx.close();
   }
+};
+/* مراجعة الواجهة: ما لا نعرفه لا يُقال إنه غير موجود، وضغطة واحدة لكل فعل، والمؤشر يبقى */
+const cards = (page, fn, how, ms = 0) => page.evaluate(([f, h, t]) => { const a = window.__manzuma.store.adapter; window.__raw ||= a.cardCall; const n = window.__calls = []; a.cardCall = async function (x, y) { if (f.includes(x)) { n.push(x); if (t) await new Promise(r => setTimeout(r, t)); if (h === 'fail') throw new Error('انقطع'); if (h === 'empty') return []; } return window.__raw.call(a, x, y); }; }, [[fn].flat(), how, ms]);
+const toastsOf = async (page) => (await page.locator('[class*=toast]').allInnerTexts()).join(' | ');
+const at = async (page) => page.evaluate(() => { const a = document.activeElement; return a?.id || [a?.dataset?.a, a?.dataset?.p || a?.dataset?.c].join(':'); });
+steps.j = async () => {
+  const { page, ctx } = await open(), b = page.locator('[data-person="p1"] > header');
+  check((await text(b)).includes('الرابط: بلا رابط') && await text(b.locator('[data-a="link-new"]')) === 'أنشئ رابطاً', 'بلا رابط: «أنشئ رابطاً»'); await b.locator('[data-a="link-new"]').click();
+  check(!(await text(page.locator('.modal'))).includes('الرابط القديم'), 'ولا قديم يتوقف'); await pressOk(page, 700); check((await at(page)) === 'link-new:p1', 'المؤشر يعود إلى زره', await at(page));
+  await cards(page, 'links_state', 'fail'); await go(page, '#councils'); await go(page, PV); await page.waitForTimeout(400);
+  check(await page.locator('[data-links-off]').count() === 1 && !(await page.locator('[data-plc]').innerText()).includes('بلا رابط') && await page.locator('[data-person] [data-a="link-new"]').count() === 0, 'تعذّرت قراءة الروابط: يُقال، ولا «بلا رابط» ولا زر استبدال');
+  await page.locator('[data-a="link-any"]').click(); await page.waitForTimeout(400); check(await modalOpen(page) === 0 && (await toastsOf(page)).includes('تعذّرت قراءة حال الروابط'), 'و«رابط لشخص» يقف');
+  await cards(page, 'links_state', 'ok'); await page.locator('[data-a="links-retry"]').click(); await page.waitForTimeout(500); check((await text(b)).includes('يعمل حتى') && await page.locator('[data-links-off]').count() === 0, 'و«أعد المحاولة» تعيدها'); await ctx.close();
+};
+steps.k = async () => {
+  const { page, ctx } = await open();   /* فعل يُحفظ: الأزرار تنتظر */
+  await cards(page, 'members', 'ok', 700); const all = req(page, 'r1').locator('[data-a="mem-all"]'); await all.click(); await page.waitForTimeout(150);
+  check((await text(all)) === 'جارٍ الحفظ…' && await page.locator('[data-plc] button[data-a]:enabled').count() === 0 && await page.locator('[data-plc][aria-busy]').count() === 1, 'أثناء الحفظ: كل الأزرار تنتظر، ويُقال');
+  await page.waitForTimeout(1300); check((await page.evaluate(() => window.__calls.length)) === 1 && await page.locator('[data-plc] button[data-a="gate"]:enabled').count() === 1 && (await at(page)) === 'plc-w1', 'ثم تعود، والمؤشر على البطاقة إن زال زره', await at(page)); await ctx.close();
+};
+steps.l = async () => {
+  const { page, ctx } = await open();   /* لا شيء مكتوب */
+  await card(page, 'w3').locator('[data-a="form"]').click(); const f = page.locator('[data-form="w3"]'); await f.locator('[type=submit]').click(); await page.waitForTimeout(300);
+  check((await text(page.locator('.modal[data-open="true"]'))).includes('نسجّل «لا جديد»') && (await text(page.locator('.modal'))).includes('يبقى في الخطة كما هو') && !(await LS(page)).card_updates.some(u => u.item_id === 'w3'), 'نموذج فارغ: سؤال قبل «لا جديد»');
+  await page.locator('#modal-cancel').click(); await page.waitForTimeout(300); check(await f.count() === 1, '«ارجع» يبقي النموذج');
+  await f.locator('[data-d="done"]').fill('كتابة'); await cards(page, 'office_send', 'fail', 600); await f.locator('[type=submit]').click(); await page.waitForTimeout(200); check(await f.evaluate(e => e.inert) && (await text(f.locator('[type=submit]'))) === 'جارٍ الحفظ…', 'النموذج مقفل حتى يصل الرد');
+  await page.waitForTimeout(900); check(!(await f.evaluate(e => e.inert)) && await f.locator('[data-d="done"]').inputValue() === 'كتابة', 'وإن فشل بقي ما كُتب وفُتح'); await ctx.close();
+};
+steps.m = async () => {
+  const { page, ctx } = await open();   /* النافذة لا تُغلق برفض */
+  await page.locator('[data-a="gate-back"]').first().click(); await page.locator('#modal-reason').fill('اتصل بي 0551234567'); await pressOk(page, 400);
+  check(await modalOpen(page) === 1 && await page.locator('#modal-reason').inputValue() === 'اتصل بي 0551234567', 'سبب فيه جوال: تبقى النافذة بما كُتب');
+  await cards(page, 'review', 'fail'); await page.locator('#modal-reason').fill('ينقص محضر'); await pressOk(page, 500); check(await modalOpen(page) === 1 && await page.locator('#modal-reason').inputValue() === 'ينقص محضر', 'وإن تعذّر الحفظ كذلك'); await ctx.close();
+};
+steps.n = async () => {
+  const { page, ctx } = await open();   /* بوابة وُضعت علامتها ثم أُبلغ بها */
+  await card(page, 'w3').locator('[data-a="form"]').click(); await page.locator('[data-form="w3"] [data-d="gate"]').check();
+  await page.evaluate(() => window.__manzuma.store.actUpdate('project_phases', 'k1', { reported_on: '2027-01-10' })); await page.waitForTimeout(600);
+  check((await text(page.locator('[data-form="w3"] [data-gate-note]'))).includes('فأُزيلت علامتك'), 'لا تنتقل العلامة إلى بوابة أخرى، ويُقال');
+  await go(page, '#item?id=w3&tab=plan'); check((await page.locator('[data-reported]').getAttribute('href')) === PV && (await text(page.locator('[data-reported]'))) === 'بانتظار التأكيد', 'صفحة العمل: البوابة المُبلغ بها بانتظار التأكيد'); check((await text(page.locator('[data-updater]'))) === 'يحدّثها: هند النموذج', 'ومن يحدّث بطاقته', await text(page.locator('[data-updater]'))); await shot(page, 'work-1280'); await ctx.close();
+};
+steps.o = async () => {
+  /* مجلس مؤرشف، ومجلس لا أراه */
+  const arch = { ...FIXTURE, councils: FIXTURE.councils.map(c => (c.id === 'co1' ? { ...c, status: 'archived' } : c)) }; const { page, ctx } = await open({ data: arch }), r1 = req(page, 'r1');
+  check((await text(r1)).includes('المجلس مؤرشف. استعده لتأكيد الأعضاء') && await r1.locator('[data-a="mem"], [data-a="mem-all"], [data-seat]').count() === 0, 'مجلس مؤرشف: يُقال قبل الضغط، بلا أزرار تأكيد', await text(r1)); await shot(page, 'archived-1280'); await ctx.close();
+  const far = await open({ data: { ...FIXTURE, card_reqs: FIXTURE.card_reqs.map(r => (r.id === 'r1' ? { ...r, council_id: 'coX' } : r)) }, access: { role: 'editor', rows: [{ council_id: 'co1', role: 'editor' }], all_councils: false } }), fr = req(far.page, 'r1');
+  check((await text(fr)).includes('المجلس خارج صلاحيتك') && await fr.locator('select[data-council], [data-a]').count() === 0, 'مجلس لا يراه المحرر: لا يُعرض «اختر المجلس»', await text(fr)); await far.ctx.close();
+};
+steps.p = async () => {
+  const { page, ctx } = await open();   /* رد قديم من الخادم، و«من هو؟»، والحذف والدمج إن تعذّر السؤال */
+  await page.evaluate(() => { const a = window.__manzuma.store.adapter; window.__cc = a.cardCall; a.cardCall = async (fn, x) => (fn === 'members' ? { ok: true, rows: x.p_rows.map(r => ({ entry: r.entry, ok: false, code: 'full', seats: 6 })), undo: null } : window.__cc.call(a, fn, x)); });
+  const e3 = page.locator('[data-entry="e3"]'); await e3.locator('[data-a="mem"]').click(); await page.waitForTimeout(600); const was = (await text(e3)).includes('المقاعد الستة ممتلئة');
+  await page.evaluate(async () => { const st = window.__manzuma.store, x = st.full.council_seats.find(y => y.individual_id === 'p3'); window.__manzuma.store.adapter.cardCall = window.__cc; await st.actUpdate('council_seats', x.id, { status: 'vacant', individual_id: null }); }); await page.waitForTimeout(600);
+  check(was && !(await text(e3)).includes('ممتلئة') && await e3.locator('[data-a="mem"]').count() === 1, 'شغر مقعد بعد الرد: لا تبقى «ممتلئة»', `${was} ${await text(e3)}`);
+  await page.locator('[data-entry="e2"] [data-a="mem-find"]').click(); await page.waitForTimeout(200); check(await page.locator('.modal [data-picker="person"] input[type="text"]').inputValue() === 'نوره الاختبار' && await page.locator('.modal [data-k="pick"][data-id="p4"]').count() === 1 && await page.locator('.modal select').count() === 0, '«من هو؟» يبحث بالاسم، لا قائمة طويلة'); await shot(page, 'find-1280'); await page.locator('#modal-cancel').click(); await page.waitForTimeout(300);
+  await cards(page, 'ties', 'fail'); const merged = await page.evaluate(async () => { const st = window.__manzuma.store, p = (id) => st.full.individuals.find(x => x.id === id), R = await import('/js/resources-actions.js'); return R.mergeResource(st, 'ind', p('p1'), p('p4')); });
+  check(merged === false && (await toastsOf(page)).includes('لم يُدمج') && (await LS(page)).individuals.some(p => p.id === 'p1' && !p.deleted_at), 'تعذّر التحقق: لا دمج');
+  await go(page, '#workbench'); const pool = page.locator('.card-ind', { hasText: 'سالم' }).first(); await pool.locator('.gear-btn').click(); await page.locator('.gear-item[data-ga="del"]:visible').click(); await page.waitForTimeout(400);
+  check(await modalOpen(page) === 0 && (await toastsOf(page)).includes('لم يُحذف'), 'ولا حذف'); await ctx.close();
+  /* المحرر: من لا يعرف الروابط لا يُقال له «بلا رابط» إلا عمّا يكتبه */
+  const vw = await open({ access: { role: 'viewer', rows: [{ council_id: 'co1', role: 'viewer' }], all_councils: false } }); check(!/الرابط:|تعذّر تحميل/.test(await vw.page.locator('[data-plc]').innerText()), 'القارئ: لا كلمة عن الروابط'); await vw.ctx.close();
+};
+steps.q = async () => {
+  for (const w of [390, 360]) {
+    const m = await open({ w, touch: true }), p = m.page, sum = p.locator('.plc-sum'), box = await sum.boundingBox(); TAG = `(q ${w})`;
+    check(box.y < 700 && box.height >= 44 && /حدّث \d.*لم يُحدِّث \d.*بانتظار تأكيدك \d.*عوائق \d/.test(await text(sum)) && await sum.evaluate(e => parseFloat(getComputedStyle(e).fontSize)) >= 13, 'سطر الأعداد في أول الشاشة', J(box) + await text(sum));
+    await sum.click(); await p.waitForTimeout(900); const y = await p.locator('#plc-side').evaluate(e => e.getBoundingClientRect().top); check(y >= 0 && y < 300 && (await at(p)) === 'plc-side', 'ويقفز إلى الملخص', String(y)); await shot(p, `summary-${w}`); await m.ctx.close();
+  }
+  TAG = '(q)'; const wide = await open(); check(!(await wide.page.locator('.plc-sum').isVisible()), 'وعلى الشاشة الواسعة الملخص بجانبها'); await wide.ctx.close();
 };
 for (const [k, fn] of Object.entries(steps)) { if (only && !only.includes(k)) continue; TAG = `(${k})`; console.log(TAG); try { await fn(); } catch (e) { check(false, 'توقف الفحص', e.message.split('\n').slice(0, 3).join(' ')); } }
 check(!errors.length, 'لا أخطاء JavaScript', errors.slice(0, 4).join(' | '));

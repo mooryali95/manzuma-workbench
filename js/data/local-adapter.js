@@ -24,7 +24,7 @@ import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { canTaskOrg } from '../task-pf-model.js';   /* N1 */
 import { nameText } from '../person-names-model.js';   /* v6_116 */
-import { localCardsOn, phaseDoneOn, runCard, visibleCards } from '../cards-local.js';   /* v6_118 */
+import { localCardsOn, phaseDoneOn, reqLock, runCard, visibleCards } from '../cards-local.js';   /* v6_118 */
 import * as LS from './local-sharing.js';   /* v6_115: مرآة المشاركة والانتماء */
 import { sourcesOf } from '../tasks-model.js';
 import { councilOf } from '../trash-model.js';
@@ -850,7 +850,7 @@ export class LocalAdapter extends DataAdapter {
   /* v6_118: المرحلة تُكتب بطريقها المعتاد فتُلتقط لقطتها ويُختم بلاغها (phaseDoneOn) */
   async cardCall(fn, args = {}) {
     if (!localCardsOn()) throw Object.assign(new Error('شغّل ملف v6_118 لتفعيل البطاقات'), { code: 'PGRST202' });
-    const r = this._share((s, c) => runCard(s, fn, args, c), fn !== 'links_state');
+    const r = this._share((s, c) => runCard(s, fn, args, c), !['links_state', 'ties'].includes(fn));
     if (r.phase) await this.update('project_phases', r.phase.id, r.phase.patch);
     return r.result;
   }
@@ -917,6 +917,7 @@ export class LocalAdapter extends DataAdapter {
     if (idx === -1) return null;
     /* v6.89 (م5): مرآة مشغّلات الأحداث — الأرشفة لقطة «قبل فعل حساس» قبل الكتابة، والاستعادة وبوابة المرحلة بعدها */
     const before = rows[idx];
+    if (table === 'card_reqs') reqLock(s, before, patch, LS.localCtx(s, localAccess()));   /* v6_118 */
     const isItem = ['products', 'initiatives', 'projects'].includes(table);
     const archiving = !_snapped && isItem && 'status' in patch && before.status !== 'archived' && patch.status === 'archived';
     const restoring = isItem && 'status' in patch && before.status === 'archived' && patch.status !== 'archived';

@@ -7,7 +7,7 @@ import { addDays, riyadhToday } from './dates.js';
 import { resolveHome } from './hierarchy-model.js';
 import { reflectSeatCompletion, seatCount } from './seats-model.js';
 import { cleanText, sameName, textError } from './card-rules.js';
-import { dayWhere } from './cards-model.js';
+import { cardItem, dayWhere } from './cards-model.js';
 import { addPersonIn } from './data/local-sharing.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -30,6 +30,21 @@ export function visibleCards(s, c) {
   return Object.fromEntries(TABLES.map(t => [t, (s[t] || []).filter(r => !r.deleted_at && can(s, r.item_id, t === 'card_entries', c))]));
 }
 const text = (v, max, label) => { const e = textError(v, label, max); if (e) deny(e); return cleanText(v) || null; };
+
+/* مرآة wb_card_req_lock: مجلس القائمة يثبت ما دام فيه مقعد أكده هذا المطلوب، ومن لا يراه لا يستبدله */
+export function reqLock(s, before, patch, c) {
+  if (!('council_id' in patch) || same(patch.council_id, before.council_id) || !(s.councils || []).some(x => same(x.id, before.council_id) && !x.deleted_at)) return;
+  if (!c.owner && !c.see(before.council_id)) deny('المجلس الحالي لهذه القائمة خارج صلاحيتك، فلا تغيّره', '42501');
+  if ((s.card_entries || []).some(e => same(e.req_id, before.id) && e.state === 'confirmed' && (s.council_seats || []).some(x => same(x.id, e.seat_id) && same(x.council_id, before.council_id)))) deny('أُكد أعضاء في هذا المجلس، فلا يتغير من هنا');
+}
+/* مرآة wb_card_ties: جوابان بلا أسماء، ولو كانت البطاقة أو الرابط خارج ما يراه السائل */
+const ties = (s, id) => ({ cards: (s.card_people || []).some(p => same(p.individual_id, id) && !p.deleted_at && cardItem(s, p.item_id)),
+  link: s.card_links.some(l => same(l.person_id, id) && !l.stopped_at && l.until >= riyadhToday()) });
+/* مرآة wb_card_person_used لما يعرفه الوضع المحلي */
+const personUsed = (s, id, org) => (s.council_seats || []).some(x => same(x.individual_id, id) && !x.deleted_at) || works(s).some(w => same(w.responsible_id, id) || (w.team_ids || []).some(t => same(t, id)))
+  || (s.formation_members || []).some(m => same(m.individual_id, id)) || (s.resource_orgs || []).some(r => same(r.individual_id, id) && !r.deleted_at && !same(r.org_id, org))
+  || s.card_people.some(p => same(p.individual_id, id) && !p.deleted_at) || s.card_links.some(l => same(l.person_id, id) && !l.stopped_at) || s.card_updates.some(u => same(u.person_id, id))
+  || s.card_entries.some(e => same(e.person_id, id) || same(e.individual_id, id)) || (s.brands || []).some(b => same(b.owner_individual_id, id)) || (s.tasks || []).some(t => same(t.assignee_individual_id, id));
 
 /* مرآة wb_phase_done_on: يوم الإغلاق من أي شاشة أُغلقت البوابة */
 export function phaseDoneOn(s, before, row, me) {
@@ -126,7 +141,7 @@ function dates(s, a, c) {
 function members(s, reqId, rows, c) {
   const q = s.card_reqs.find(r => same(r.id, reqId) && r.kind === 'members' && !r.deleted_at) || deny('قائمة الأعضاء غير موجودة');
   gate(s, q.item_id, c);
-  const council = (s.councils || []).find(x => same(x.id, q.council_id) && !x.deleted_at);
+  const council = (s.councils || []).find(x => same(x.id, q.council_id) && !x.deleted_at && x.status !== 'archived');
   if (!council) return { ok: false, code: 'no_council', error: 'اختر المجلس أولاً، ثم أكّد الأعضاء.' };
   if (!c.write(council.id)) deny('لا تملك صلاحية الكتابة في هذا المجلس', '42501');
   const res = [], undo = [], seats = (s.council_seats ??= []), at = now();
@@ -169,6 +184,7 @@ export function runCard(s, fn, a, c) {
     for (const l of s.card_links) if (c.owner || s.card_people.some(p => same(p.individual_id, l.person_id) && !p.deleted_at && can(s, p.item_id, true, c))) last.set(l.person_id, l);
     return { result: [...last.values()].map(l => ({ person_id: l.person_id, state: l.stopped_at ? 'stopped' : l.until < today ? 'expired' : 'live', until: l.until, last_opened_at: l.last_opened_at || null, last_sent_at: l.last_sent_at || null, wrong_at: l.wrong_at || null })) };
   }
+  if (fn === 'ties') { if (!c.owner && !(s.councils || []).some(x => c.write(x.id))) deny('لا تملك صلاحية الكتابة', '42501'); return { result: ties(s, a.p_person) }; }
   if (fn === 'link') {
     if (!c.owner) deny('الروابط للمالك وحده', '42501');
     const live = s.card_links.find(l => same(l.person_id, a.p_person) && !l.stopped_at);
@@ -177,8 +193,8 @@ export function runCard(s, fn, a, c) {
     if (live) live.stopped_at = now();
     if (a.p_action === 'stop') return { result: { state: 'stopped' } };
     const token = (rid() + rid()).replace(/-/g, '');
-    s.card_links.push({ id: rid(), person_id: S(a.p_person), token, until: a.p_until, created_at: now() });
-    return { result: { state: 'live', token, until: a.p_until } };
+    const id = rid(); s.card_links.push({ id, person_id: S(a.p_person), token, until: a.p_until, created_at: now() });
+    return { result: { state: 'live', id, token, until: a.p_until } };
   }
   if (fn === 'office_send') {
     gate(s, a.p_item, c);
@@ -242,6 +258,12 @@ function undo(s, p, c) {
     if (p.gate != null && (!g || g.status === 'completed' || g.end_date !== e.value_on || g.start_date !== (g.is_milestone || e.value_on < p.start ? e.value_on : p.start))) deny('تغيّرت البوابة بعد فعلك، فلا يمكن التراجع من هنا');
     for (const x of rows) if (x === e || x.state === 'unchosen' && x.decided_at === e.decided_at) x.state = 'proposed';
     return { result: null, ...(g ? { phase: { id: g.id, patch: { start_date: p.start, end_date: p.end } } } : {}) };
+  }
+  if (p.kind === 'person_link') {
+    if (!c.owner) deny('الروابط للمالك وحده', '42501');
+    for (const l of s.card_links) if (l.id === p.link && same(l.person_id, p.person) && !l.stopped_at) l.stopped_at = now();
+    if (p.made && !personUsed(s, p.person, p.org)) { s.individuals = s.individuals.filter(x => !same(x.id, p.person)); s.resource_orgs = (s.resource_orgs || []).filter(x => !same(x.individual_id, p.person)); }
+    return { result: null };
   }
   for (const r of [...p.rows].reverse()) {
     const e = s.card_entries.find(x => same(x.id, r.entry)); if (e?.state !== 'confirmed') deny('تغيّر السطر بعد فعلك');

@@ -40,7 +40,7 @@ test('المكتب: الكتل واللوحة الجانبية، والنطاق�
   assert.equal(m.meeting, '2027-01-12'); assert.equal(m.blocks[0].updated, true); assert.equal(m.orphans.length, 0);
   assert.deepEqual(m.side.pending.map(p => p.text), ['إغلاق «تجهيز» في براند أ', 'اسمان في براند أ', 'يومان مقترحان في براند أ']);
   assert.equal(officeModel(s, { today, f: { pf: ['غيرها'] } }).outside, 1);
-  assert.deepEqual(officeModel(s, { today, canWrite: () => false }).side.pending.length, 1, 'من لا يكتب لا يُعدّ له ما لا يراه');
+  assert.deepEqual(officeModel(s, { today, canWrite: () => false }).side.pending.length, 0, 'من لا يكتب لا يُعدّ له ما لا يراه');
   s.individuals[0].deleted_at = AT; assert.equal(officeModel(s, { today }).orphans.length, 1);
 });
 test('التحديث نيابة عنه يُحسب، وتحديث المساهم لا يُحسب', () => {
@@ -130,7 +130,7 @@ test('النسخة الاحتياطية: جداول البطاقات بعد ما
 test('«القيادة» قراءة، والأفعال تحتاج اتصالاً، ومن يحدّث بطاقات لا يُدمج صامتاً', async () => {
   assert.equal(leadReadOnly('roadmap?pv=cards'), true); assert.equal(leadReadOnly('roadmap?pv=board'), false);
   assert.equal(SENSITIVE_METHODS.cardCall, 'cards'); assert.ok(SENSITIVE_REASON.cards);
-  const st = { full: base(), adapter: { cardCall: async () => [{ person_id: 'p1', state: 'live' }, { person_id: 'p2', state: 'stopped' }] } };
+  const st = { full: base(), adapter: { cardCall: async (fn, a) => ({ cards: a.p_person === 'p1', link: a.p_person === 'p1' }) } };
   assert.deepEqual(await cardTies(st, 'p1'), ['يحدّث بطاقات', 'رابط يعمل']); assert.deepEqual(await cardTies(st, 'p2'), []);
   st.full.features.cards = false; assert.deepEqual(await cardTies(st, 'p1'), []);
 });

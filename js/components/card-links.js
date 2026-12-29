@@ -10,7 +10,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nameText as nm } from '../terms.js';
 import { dayText } from '../card-rules.js';
 import { LINK_DAYS, cardPicks, findPeople, linkEnd, linkLine } from '../cards-model.js';
-import { copyLink, isCardOwner, linksState, newLink, sendLink, setPeople, stopLink } from '../cards-actions.js';
+import { copyLink, isCardOwner, linksState, newFlow, newLink, peopleDiff, sendLink, setPeople, stopLink } from '../cards-actions.js';
 import { confirm as confirmDialog, openForm } from './modal.js';
 import { toastError, toastInfo } from './toast.js';
 
@@ -18,69 +18,104 @@ const S = (v) => (v == null ? '' : String(v));
 export const btn = (a, label, { cls = '', data = {} } = {}) => `<button type="button" class="btn ${cls}" data-mut data-a="${a}"${Object.entries(data).map(([k, v]) => ` data-${k}="${attr(S(v))}"`).join('')}>${esc(label)}</button>`;
 export const chip = (tone, text) => `<span class="plc-chip" data-tone="${tone}">${esc(text)}</span>`;
 
-/* حال الروابط كما قُرئت آخر مرة، بلا رمز. off: تعذّرت قراءتها */
+/* حال الروابط كما قُرئت آخر مرة، بلا رمز. rows = null: لم تُقرأ بعد، وoff: تعذّرت قراءتها. وفي الحالين لا نقول «بلا رابط» */
 export const links = { rows: null, off: false };
 export async function loadLinks(store) {
-  const l = await linksState(store), changed = JSON.stringify(l) !== JSON.stringify(links.rows);
+  const l = await linksState(store), changed = links.off !== (l == null) || JSON.stringify(l) !== JSON.stringify(links.rows);
   links.off = l == null; links.rows = l;
   return changed;
 }
 export const linkOf = (id) => (links.rows || []).find(l => S(l.person_id) === S(id)) || null;
 
-export function linkBarHtml(link, person, { act, today, primary = false }) {
+/* act: يملك أزراره. retry: زر «أعد المحاولة» هنا، أو في أعلى الصفحة إن كثرت الأسطر */
+export function linkBarHtml(link, person, { act, today, primary = false, retry = false }) {
+  if (links.off) return `<span class="plc-soft" data-link-off>${LINKS_OFF}</span>${retry ? `<div class="plc-acts">${btn('links-retry', 'أعد المحاولة')}</div>` : ''}`;
+  if (!links.rows) return '<span class="plc-soft" data-link-wait>الرابط: جارٍ التحميل…</span>';
   const l = linkLine(link, today), d = { data: { p: person.id } }, live = l.key === 'live';
-  return `<span class="plc-soft">الرابط: ${esc(l.text)}</span>${l.wrong ? chip('warn', 'قال: لست هذا الشخص') : ''}${act ? `<div class="plc-acts">${live ? btn('copy', 'انسخ الرسالة', { cls: primary ? 'primary' : '', ...d }) + btn('copy-link', 'انسخ الرابط', d) : ''}${btn('link-new', 'رابط جديد', d)}${live ? btn('link-stop', 'أوقف الرابط', { cls: 'danger', ...d }) : ''}</div>` : ''}`;
+  return `<span class="plc-soft">الرابط: ${esc(l.text)}</span>${l.wrong ? chip('warn', 'قال: لست هذا الشخص') : ''}${act ? `<div class="plc-acts">${live ? btn('copy', 'انسخ الرسالة', { cls: primary ? 'primary' : '', ...d }) + btn('copy-link', 'انسخ الرابط', d) : ''}${btn('link-new', live ? 'رابط جديد' : 'أنشئ رابطاً', d)}${live ? btn('link-stop', 'أوقف الرابط', { cls: 'danger', ...d }) : ''}</div>` : ''}`;
 }
+export const LINKS_OFF = 'تعذّر تحميل الروابط';
+/* بعد «أعد المحاولة»: إن بقي التعذّر قيل */
+export const retryLinks = async (load) => { await load(); if (links.off) toastError(`${LINKS_OFF}. أعد المحاولة بعد قليل`); };
 const badEnd = (v, today) => (!v || v < today || v > addDays(today, LINK_DAYS) ? `اختر يوماً خلال ${LINK_DAYS} يوم` : '');
 /* after: بعد أي تغيّر في الرابط */
 export const linkActs = (store, person, after) => {
   const today = riyadhToday();
   return {
     copy: () => copyLink(store, person, today), 'copy-link': () => copyLink(store, person, today, { message: false }),
-    'link-new': () => openForm({ title: `رابط جديد: ${nm(person.name_ar)}`, intro: 'الرابط القديم سيتوقف.', fields: [{ name: 'until', label: 'يعمل حتى', type: 'date', value: linkEnd(today), required: true }], confirmLabel: 'أنشئ الرابط',
-      confirm: (v) => { const e = badEnd(v.until, today); if (e) { toastError(e); return false; } newLink(store, person, v.until, after); } }),
-    'link-stop': () => confirmDialog({ title: 'إيقاف الرابط', message: `يتوقف رابط ${nm(person.name_ar)} الآن. لا يرجع، ويمكنك إنشاء رابط جديد.`, confirmLabel: 'أوقف الرابط', danger: true, onConfirm: () => { stopLink(store, person, after); } })
+    'link-new': () => openForm({ title: `رابط جديد: ${nm(person.name_ar)}`, intro: linkOf(person.id)?.state === 'live' ? 'الرابط القديم سيتوقف.' : '', fields: [{ name: 'until', label: 'يعمل حتى', type: 'date', value: linkEnd(today), required: true }], confirmLabel: 'أنشئ الرابط',
+      confirm: (v) => { const e = badEnd(v.until, today); if (e) { toastError(e); return false; } return newLink(store, person, v.until, after); } }),
+    'link-stop': () => confirmDialog({ title: 'إيقاف الرابط', message: `يتوقف رابط ${nm(person.name_ar)} الآن. لا يرجع، ويمكنك إنشاء رابط جديد.`, confirmLabel: 'أوقف الرابط', danger: true, onConfirm: () => stopLink(store, person, after) }),
+    'links-retry': () => retryLinks(after)
   };
 };
-/* لم تبق له بطاقة ورابطه يعمل. بعد إغلاق النافذة الحالية */
+/* لم تبق لهم بطاقة وروابطهم تعمل: سؤال واحد بأسمائهم. بعد إغلاق النافذة الحالية.
+   وغير المالك لا يرى بطاقاتهم كلها، فلا يُقال إن الرابط سيُفتح فارغاً */
 export const offerStop = (store, after) => (people) => {
-  const p = people[0], name = nm(p.name_ar), text = `لم تبق بطاقة لـ${name}، فرابطه سيُفتح فارغاً.`;
-  if (!isCardOwner(store)) { toastInfo(`${text} إيقافه للمالك.`); return; }
-  setTimeout(() => confirmDialog({ title: 'رابط بلا بطاقات', message: `${text} توقفه؟`, confirmLabel: 'أوقف الرابط', cancelLabel: 'اتركه', danger: true, onConfirm: () => { stopLink(store, p, after); } }), 50);
+  const one = people.length === 1, names = people.map(p => nm(p.name_ar)).join('، ');
+  if (!isCardOwner(store)) { toastInfo(one ? `لم تبق لـ${names} بطاقة عندك، ورابطه يعمل. إيقافه للمالك.` : `لم تبق عندك بطاقة لهؤلاء، وروابطهم تعمل: ${names}. إيقافها للمالك.`); return; }
+  setTimeout(() => confirmDialog({ title: one ? 'رابط بلا بطاقات' : 'روابط بلا بطاقات', confirmLabel: one ? 'أوقف الرابط' : 'أوقف الروابط', cancelLabel: one ? 'اتركه' : 'اتركها', danger: true,
+    message: one ? `لم تبق بطاقة لـ${names}، فرابطه سيُفتح فارغاً. توقفه؟` : `لم تبق بطاقة لهؤلاء، فروابطهم ستُفتح فارغة: ${names}. توقفها؟`, onConfirm: () => stopLink(store, people, after) }), 50);
 };
 
+/* ═══ البحث عن شخص في الموارد ═══ */
+const option = (p, note) => `<li><button type="button" class="btn" data-k="pick" data-id="${attr(p.id)}"><b>${esc(nm(p.label))}</b>${note ? ` <small>${esc(note)}</small>` : ''}</button></li>`;
+/* add: يعرض «أضف إلى الموارد» أيضاً */
+function foundHtml(store, q, add = false) {
+  const r = findPeople(store.full, q), t = q.trim();
+  if (t.length < 2) return '';
+  const none = !r.similar.length && !r.others.length;
+  return `${r.similar.length ? `<p class="plc-soft">في الموارد اسم مشابه. هل هو نفسه؟</p><ul>${r.similar.map(p => option(p, p.job || p.why)).join('')}</ul>` : ''}${r.others.length ? `<ul>${r.others.map(p => option(p, p.job)).join('')}</ul>` : ''}
+      ${add ? `<button type="button" class="btn plc-link" data-k="new">${r.similar.length ? `ليس أحدهم. أضف «${esc(t)}» شخصاً جديداً` : `＋ أضف «${esc(t)}» إلى الموارد`}</button>` : none ? '<p class="plc-soft">لا أحد بهذا الاسم في الموارد</p>' : ''}`;
+}
+/* حقل شخص في نموذج: يبحث ويختار. قيمته في حقل مخفي يقرؤه النموذج باسمه */
+export const pickerHtml = (name, value = '') => `<div class="plk" data-picker="${attr(name)}"><input type="hidden" data-name="${attr(name)}" value="${attr(S(value))}"><div data-pk></div></div>`;
+export function wirePicker(store, name, { label, q = '', none = '', focus = false }) {
+  const root = document.querySelector(`#modal-body [data-picker="${name}"]`), hidden = root.querySelector('input[type="hidden"]'), box = root.querySelector('[data-pk]'), id = `plk-q-${name}`;
+  const draw = () => {
+    const p = hidden.value && (store.full.individuals || []).find(x => S(x.id) === hidden.value);
+    box.innerHTML = p ? `<p class="plk-who">${esc(label)}: <b>${esc(nm(p.name_ar))}</b> <button type="button" class="btn plc-link" data-k="again">${none ? 'غيّره أو أزله' : 'غيّره'}</button></p>`
+      : `<label for="${id}">${esc(label)}</label>${none ? `<p class="plc-soft">${esc(none)}</p>` : ''}<input type="text" id="${id}" maxlength="80" autocomplete="off" placeholder="ابحث في الموارد" value="${attr(q)}"><div data-plk-found aria-live="polite">${foundHtml(store, q)}</div>`;
+  };
+  const set = (v) => { hidden.value = v; hidden.dispatchEvent(new Event('change', { bubbles: true })); draw(); box.querySelector(v ? '[data-k="again"]' : 'input')?.focus(); };
+  root.addEventListener('click', (e) => { const b = e.target.closest('button[data-k]'); if (b?.dataset.k === 'pick') set(b.dataset.id); if (b?.dataset.k === 'again') { q = ''; set(''); } });
+  root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === id) { e.preventDefault(); e.stopPropagation(); } });
+  root.addEventListener('input', (e) => { if (e.target.id === id) { q = e.target.value; box.querySelector('[data-plk-found]').innerHTML = foundHtml(store, q); } });
+  draw();
+  if (focus) setTimeout(() => box.querySelector('input')?.focus(), 100);
+}
+/* نافذة تختار شخصاً واحداً من الموارد. confirm(المعرّف) */
+export function personDialog(store, { title, q = '', confirmLabel, confirm }) {
+  openForm({ title, intro: pickerHtml('person'), confirmLabel, confirm: (v) => { if (!v.person) { toastError('اختر شخصاً من نتائج البحث'); return false; } return confirm(v.person); } });
+  wirePicker(store, 'person', { label: 'الشخص', q, focus: true });
+}
+
 /* ═══ من يحدّث البطاقة ═══ */
-export const peopleOptions = (full, first = 'اختر…') => [{ value: '', label: first }, ...(full.individuals || []).filter(p => !p.deleted_at).map(p => ({ value: S(p.id), label: nm(p.name_ar) + (p.job_title ? ` · ${p.job_title}` : '') })).sort((a, b) => a.label.localeCompare(b.label, 'ar'))];
 export function peopleDialog(store, card, after) {
-  const main = S(card.main?.id), helpers = card.contributors.map(p => S(p.id));
-  openForm({ title: `من يحدّث ${card.name}؟`, edit: true, intro: '<p class="plc-dlg">من ترفعه لا تظهر هذه البطاقة في رابطه.</p>',
-    fields: [{ name: 'main', label: 'الأساس', type: 'select', value: main, options: peopleOptions(store.full, 'بلا مسؤول') },
-      ...(helpers.length ? [{ name: 'keep', label: 'المساهمون (أزل العلامة لرفعه)', type: 'checks', rows: true, value: helpers, options: card.contributors.map(p => ({ value: S(p.id), label: nm(p.name_ar) })) }] : []),
-      { name: 'add', label: 'أضف مساهماً (اختياري)', type: 'select', value: '', options: peopleOptions(store.full) }],
+  const was = { main: S(card.main?.id), helpers: card.contributors.map(p => S(p.id)) };
+  openForm({ title: `من يحدّث ${card.name}؟`, edit: true, intro: `<p class="plc-dlg">من ترفعه لا تظهر هذه البطاقة في رابطه.</p>${pickerHtml('main', was.main)}${pickerHtml('add')}`,
+    fields: was.helpers.length ? [{ name: 'keep', label: 'المساهمون (أزل العلامة لرفعه)', type: 'checks', rows: true, value: was.helpers, options: card.contributors.map(p => ({ value: S(p.id), label: nm(p.name_ar) })) }] : [],
     confirm: (v) => {
-      const want = new Map([...(v.keep || []), v.add].filter(Boolean).map(id => [S(id), 'contributor']));
-      if (v.main) want.set(S(v.main), 'main');
+      const want = peopleDiff(store.full, card.id, was, { main: v.main, helpers: [...new Set([...(v.keep || []), v.add].filter(Boolean).map(S))] });
+      if (!want) { toastError('تغيّر من يحدّث البطاقة وأنت هنا. أغلق النافذة وراجعها'); return false; }
       return setPeople(store, [{ card, want }], `حُفظ من يحدّث ${card.name}`, { after, onEmpty: offerStop(store, after) });
     } });
+  wirePicker(store, 'main', { label: 'الأساس', none: 'بلا أساس الآن' });
+  wirePicker(store, 'add', { label: 'أضف مساهماً (اختياري)' });
 }
 
 /* ═══ «رابط لشخص» ═══ */
 export async function linkFlow(store, after) {
   try { store.assertOnline('cards'); } catch (e) { toastError(e.message); return; }
   await loadLinks(store);
-  const today = riyadhToday(), st = { q: '', person: null, name: '', renew: false, picks: new Map() };
+  if (links.off) { toastError('تعذّرت قراءة حال الروابط. أعد المحاولة'); return; }   /* وإلا ظُن رابطه العامل «بلا رابط» فأُوقف بلا قول */
+  const flow = newFlow(), today = riyadhToday(), st = { q: '', person: null, name: '', renew: false, picks: new Map() };
   const who = () => st.person || st.name, link = () => (st.person ? linkOf(st.person.id) : null), live = () => link()?.state === 'live';
   openForm({ title: 'رابط لشخص', intro: `<div class="plk" data-plk><div data-plk-who></div><div data-plk-cards></div><p class="plc-err" role="alert" data-plk-err hidden></p></div>`, confirmLabel: 'أنشئ الرابط وانسخ الرسالة',
     fields: [{ name: 'until', label: 'يعمل حتى', type: 'date', value: linkEnd(today), required: true }], confirm: save });
   const root = document.querySelector('[data-plk]'), at = (k) => root.querySelector(`[data-plk-${k}]`), until = document.querySelector('#modal-body [data-name="until"]').closest('.field');
   const say = (t) => { const e = at('err'); e.textContent = t; e.hidden = !t; if (t) e.scrollIntoView({ block: 'nearest' }); };
-  const option = (p, note) => `<li><button type="button" class="btn" data-k="pick" data-id="${attr(p.id)}"><b>${esc(nm(p.label))}</b>${note ? ` <small>${esc(note)}</small>` : ''}</button></li>`;
-  const found = () => {
-    const r = findPeople(store.full, st.q), t = st.q.trim();
-    if (t.length < 2) return '';
-    return `${r.similar.length ? `<p class="plc-soft">في الموارد اسم مشابه. هل هو نفسه؟</p><ul>${r.similar.map(p => option(p, p.job || p.why)).join('')}</ul>` : ''}${r.others.length ? `<ul>${r.others.map(p => option(p, p.job)).join('')}</ul>` : ''}
-      <button type="button" class="btn plc-link" data-k="new">${r.similar.length ? `ليس أحدهم. أضف «${esc(t)}» شخصاً جديداً` : `＋ أضف «${esc(t)}» إلى الموارد`}</button>`;
-  };
+  const found = () => foundHtml(store, st.q, true);
   const drawWho = () => {
     const l = link();
     at('who').innerHTML = who() ? `<p class="plk-who"><b>${esc(st.person ? nm(st.person.name_ar) : st.name)}</b>${st.person ? '' : ' <small>جديد، يُضاف إلى الموارد</small>'} <button type="button" class="btn plc-link" data-k="again">غيّره</button></p>
@@ -121,7 +156,7 @@ export async function linkFlow(store, after) {
     say(bad); if (bad) return false;
     /* النافذة مفتوحة الآن: سؤال «أوقف رابطه؟» عمّن رُفع ينتظر إغلاقها. وبعد «تراجع» يظهر فوراً */
     let open = true, left = null; const stop = offerStop(store, after);
-    const r = await sendLink(store, { person: st.person, name: st.name, picks, until: fresh ? v.until : null, today }, { onEmpty: (p) => { if (open) left = p; else stop(p); } });
+    const r = await sendLink(store, { person: st.person, name: st.name, picks, until: fresh ? v.until : null, renew: live(), today, flow }, { undone: after, onEmpty: (p) => { if (open) left = p; else stop(p); } });
     open = false;
     if (!r.ok) { if (r.person && !st.person) { st.person = r.person; st.name = ''; drawWho(); drawCards(); } await after?.(); return false; }
     await after?.();

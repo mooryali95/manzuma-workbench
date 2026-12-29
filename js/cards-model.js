@@ -41,9 +41,17 @@ const seatOfEntry = (full, e) => {
   if (same(s.individual_id, e.individual_id)) return s;
   return livePerson(full, e.individual_id) ? null : s;
 };
+/* مجلس القائمة: council القائم أو null · archived مؤرشف فلا يُؤكد فيه أحد · hidden محدَّد ولا نراه، فلا يُقال «لم يُحدَّد» ولا يُستبدل.
+   المالك يرى كل المجالس، فما غاب عنه حُذف؛ وغيره يعرف أنه حُذف إن كان في المحذوفات */
+export function reqCouncil(full, req, owner = true) {
+  const id = req?.council_id, row = id == null ? null : (full.councils || []).find(c => same(c.id, id)) || null, council = row && !row.deleted_at ? row : null;
+  const deleted = !!row?.deleted_at || (full.trash || []).some(t => t._tb === 'councils' && same(t.id, id));
+  return { council, archived: council?.status === 'archived', hidden: id != null && !council && !deleted && !owner };
+}
 /* مرآة wb_card_count: المجلس كله، أو من سُمّي في هذه القائمة وحدها إن كان لها عدد خاص */
-export function reqCount(full, req, { canRead = true } = {}) {
-  const c = (full.councils || []).find(x => same(x.id, req.council_id) && !x.deleted_at);
+export function reqCount(full, req, { canRead = true, owner = true } = {}) {
+  const { council: c, hidden } = reqCouncil(full, req, owner);
+  if (hidden) return { needed: req.needed != null ? Number(req.needed) : 6, filled: 0, fixed: 0, known: false, hidden };   /* المقاعد لا تصله: لا نقول «0 من 6» */
   const seats = c ? seatsOf(full, c).filter(s => !s.over) : null;
   if (req.needed != null) {
     const mine = new Set((full.card_entries || []).filter(e => same(e.req_id, req.id) && e.state === 'confirmed').map(e => seatOfEntry(full, e)).filter(Boolean));
@@ -57,7 +65,7 @@ export function cardName(full, item) {
   const brand = item.card_type === 'brand' ? (full.brands || []).find(b => same(b.id, item.brand_id)) : null;
   return S(brand?.name || item.name || item.name_ar);
 }
-export function cardView(full, item, { canWrite = true } = {}) {
+export function cardView(full, item, { canWrite = true, owner = true } = {}) {
   const main = mainOf(full, item.id);
   const gates = (full.project_phases || []).filter(g => same(g.item_id, item.id) && !g.deleted_at)
     .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || S(a.start_date).localeCompare(S(b.start_date)) || S(a.id).localeCompare(S(b.id)))
@@ -75,7 +83,7 @@ export function cardView(full, item, { canWrite = true } = {}) {
             seat: seat?.status || null, seatRow: seat, on: e.value_on || null, text: e.value_text || null, reason: e.reason || null, updated_at: e.updated_at };
         }).filter(Boolean);
       return { id: S(r.id), title: S(r.title), kind: r.kind, gate: r.phase_id == null ? null : S(r.phase_id), row: r, entries, known: canWrite,   /* من لا يكتب لا تصله السطور، فلا يُقال له «لم يُسجَّل» */
-        ...(members ? reqCount(full, r, { canRead: canWrite }) : r.kind === 'list' ? { needed: r.needed ?? null, closed: !!r.closed_at, filled: entries.filter(e => e.state === 'recorded').length } : {}) };
+        ...(members ? reqCount(full, r, { canRead: canWrite, owner }) : r.kind === 'list' ? { needed: r.needed ?? null, closed: !!r.closed_at, filled: entries.filter(e => e.state === 'recorded').length } : {}) };
     });
   return { id: S(item.id), name: cardName(full, item), type: item.card_type, item, main, contributors: contributorsOf(full, item.id), gates, reqs, updates: updatesOf(full, item.id) };
 }
@@ -90,7 +98,7 @@ export function councilChoices(full, item, canWriteIn = () => true) {
 /* ─── قائمة الأعضاء: ما ينتظر التأكيد وما في المجلس ───
    ask: ready (لا أحد بهذا الاسم) · similar (قد يكون هو) · seated (له مقعد هنا). لا يُربط اسم وحده أبداً */
 export function membersPanel(full, req) {
-  const council = (full.councils || []).find(c => same(c.id, req.row.council_id) && !c.deleted_at) || null;
+  const { council, archived } = reqCouncil(full, req.row);
   const all = (full.individuals || []).filter(p => !p.deleted_at), seats = council ? seatsOf(full, council).filter(s => !s.over) : [];
   const waiting = req.entries.filter(e => e.state === 'proposed').map(e => {
     const found = candidates(e.name, all).people.map(p => ({ id: S(p.id), label: labelOf(p, all), why: whyOf(e.name, p), seat: council ? personSeatIn(full, council.id, p.id)?.seat_no ?? null : null }));
@@ -98,7 +106,8 @@ export function membersPanel(full, req) {
   });
   const inside = req.entries.filter(e => e.state === 'confirmed').map(e => ({ ...e, word: SEAT_STATES[e.seat]?.ar || '', no: Number(e.seatRow.seat_no),
     ahead: e.stage === 'agreed' && e.seat !== 'confirmed' ? { say: 'وافق', to: 'confirmed', label: 'ثبّت' } : e.stage === 'approached' && e.seat === 'proposed' ? { say: 'تواصلنا معه', to: 'invited', label: 'مدعو' } : null }));
-  return { council, councilName: council ? fixCouncilName(council.name_ar) : '', seats, vacant: seats.filter(s => !s.person).map(s => ({ no: s.no, title: s.title })), waiting, inside,
+  const vacant = seats.filter(s => !s.person).map(s => ({ no: s.no, title: s.title }));
+  return { council, archived, canConfirm: !!council && !archived, seatsKey: JSON.stringify([seats.length, vacant]), councilName: council ? fixCouncilName(council.name_ar) : '', seats, vacant, waiting, inside,
     returned: req.entries.filter(e => e.state === 'returned'), ready: waiting.filter(e => e.ask === 'ready'), choose: waiting.filter(e => e.ask !== 'ready').length, info: membersInfo(req) };
 }
 /* ─── الأيام المقترحة: المكتب يختار يوماً ───
@@ -133,25 +142,25 @@ const inScope = (full, item, f) => {
   return true;
 };
 export const pendingGate = (card) => { const u = card.updates.find(x => x.gate_state === 'pending' && x.gate_id != null); return u && card.gates.some(g => g.id === S(u.gate_id) && g.status !== 'completed') ? u : null; };
-function officeCard(full, t, row, today, write) {
-  const c = { ...cardView(full, row, { canWrite: write }), table: t, write };
+function officeCard(full, t, row, today, write, owner = true) {
+  const c = { ...cardView(full, row, { canWrite: write, owner }), table: t, write };
   const fresh = c.updates.filter(u => updatedThisWeek(u.at, today) && (c.main ? same(u.person_id, c.main.id) : u.channel === 'office'));
-  const waits = write ? c.reqs.filter(waitingOf).map(r => ({ req: r, n: waitingOf(r) })) : [];
+  const waits = write ? c.reqs.filter(r => !r.hidden && waitingOf(r)).map(r => ({ req: r, n: waitingOf(r) })) : [];
   return { ...c, now: cardNow(c, today), last: latestLine(c.updates), lastRow: c.updates[0] || null, blocker: openBlocker(c.updates), blockerRow: c.updates.find(u => u.blocker || u.no_blocker) || null, fresh: fresh.length > 0, pending: pendingGate(c), waits };
 }
 const waitText = (w) => (w.req.kind === 'dates' ? count(w.n, 'يوم مقترح', 'يومان مقترحان', 'أيام مقترحة', 'يوماً مقترحاً') : count(w.n, 'اسم واحد', 'اسمان', 'أسماء', 'اسماً'));
 /* f: نطاق الكيان والمجلس والمحفظة وحده. links: من links_state أو null. canWrite(item) لكل بطاقة */
-export function officeModel(full, { f = null, links = null, today, canWrite = () => true } = {}) {
+export function officeModel(full, { f = null, links = null, today, canWrite = () => true, owner = true } = {}) {
   const all = cardItems(full), shown = all.filter(({ row }) => inScope(full, row, f));
   const linkOf = new Map((links || []).map(l => [S(l.person_id), l]));
-  const cards = shown.map(({ t, row }) => officeCard(full, t, row, today, !!canWrite(row)));
+  const cards = shown.map(({ t, row }) => officeCard(full, t, row, today, !!canWrite(row), owner));
   const by = new Map();
   for (const c of cards) if (c.main) { const k = S(c.main.id); if (!by.has(k)) by.set(k, { person: c.main, cards: [] }); by.get(k).cards.push(c); }
   const blocks = [...by.values()].map(b => { const done = b.cards.filter(c => c.fresh).length;
     return { ...b, link: linkOf.get(S(b.person.id)) || null, done, updated: done === b.cards.length, at: b.cards.flatMap(c => c.updates).filter(u => same(u.person_id, b.person.id)).map(u => S(u.at)).sort().at(-1) || null }; });
   return { today, meeting: nextMeeting(today), since: weekStart(today), total: all.length, outside: all.length - shown.length, cards, blocks, orphans: cards.filter(c => !c.main), helpers: helpersOf(full, all, cards, by, links),
     side: { updated: blocks.filter(b => b.updated), missing: blocks.filter(b => !b.updated),
-      pending: cards.flatMap(c => [...(c.pending ? [{ card: c, text: `إغلاق «${c.pending.gate_name || 'البوابة'}» في ${c.name}` }] : []), ...c.waits.map(w => ({ card: c, text: `${waitText(w)} في ${c.name}` }))]),
+      pending: cards.flatMap(c => [...(c.pending && c.write ? [{ card: c, text: `إغلاق «${c.pending.gate_name || 'البوابة'}» في ${c.name}` }] : []), ...c.waits.map(w => ({ card: c, text: `${waitText(w)} في ${c.name}` }))]),
       blockers: cards.filter(c => c.blocker).map(c => ({ card: c, text: `${c.blocker.text} · ${c.name}` })),
       decisions: cards.filter(c => S(c.item.orbit_decision).trim()).map(c => ({ card: c, text: S(c.item.orbit_decision).trim() })) } };
 }
@@ -183,12 +192,12 @@ export const withoutCards = (full, ids) => ids.filter(id => !cardItems(full).som
 
 /* ─── «بطاقاته» في ملف الفرد ───
    المطلوب وما ينتظر المكتب لمن يكتب وحده: غيره لا تصله السطور، فلا نقول ما قد يكون خطأ */
-export function personCards(full, personId, { today, ids = [], canWrite = () => true } = {}) {
+export function personCards(full, personId, { today, ids = [], canWrite = () => true, owner = true } = {}) {
   if (!full?.features?.cards) return { cards: [], outside: 0 };
   const mine = cardItems(full).map(x => ({ ...x, role: people(full, x.row.id).find(r => same(r.individual_id, personId))?.role })).filter(x => x.role);
   const shown = mine.filter(x => !ids.length || ids.includes(S(resolveHome(x.row, full).councilId)));
   return { outside: mine.length - shown.length, cards: shown.map(({ t, row, role }) => {
-    const write = !!canWrite(row), c = officeCard(full, t, row, today, write), his = c.updates.filter(u => same(u.person_id, personId));
+    const write = !!canWrite(row), c = officeCard(full, t, row, today, write, owner), his = c.updates.filter(u => same(u.person_id, personId));
     return { ...c, role: role === 'main' ? 'main' : 'contributor', asked: write ? c.now.due.map(r => r.title) : [], his: latestLine(his),
       waiting: [...(c.pending ? [`إغلاق «${c.pending.gate_name || 'البوابة'}»`] : []), ...c.waits.map(waitText)] };
   }) };
@@ -220,6 +229,12 @@ export function firstName(name) {
 export const meetingText = (iso) => dayText(iso, { weekday: true });
 export const linkUrl = (origin, token) => `${origin}/card#${token}`;
 export const linkMessage = (name, today, url) => `السلام عليكم ${firstName(name)}، اجتماع الأسبوع ${meetingText(nextMeeting(today))}. حدّث بطاقاتك من هنا: ${url}. الرابط لك وحدك.`;
+
+/* ─── في صفحة العمل: من يحدّث بطاقته، وبوابة أُبلغ بإغلاقها ولم يؤكدها المكتب ─── */
+export const CARDS_HREF = '#roadmap?pv=cards';
+export const updaterOf = (full, item) => (full?.features?.cards && item?.card_type && cardItem(full, item.id) ? mainOf(full, item.id) : null);
+export const reportedOpen = (phase) => !!phase?.reported_on && phase.status !== 'completed';
+export const waitPill = `<a class="status-pill plc-wait-pill" data-reported href="${CARDS_HREF}">بانتظار التأكيد</a>`;
 
 /* ─── سطر «آخر تحديث» في صفحة المحفظة ─── */
 export function portfolioLine(full, itemId, now = Date.now()) {

@@ -200,6 +200,8 @@ export const isSensitive = (kind) => Object.prototype.hasOwnProperty.call(SENSIT
 export function offlineError(kind = 'other') {
   return Object.assign(new Error(SENSITIVE_REASON[kind] || SENSITIVE_REASON.other), { code: 'OFFLINE_SENSITIVE', kind });
 }
+/* جداول تُكتب مباشرة ولا تدخل الطابور: من يحدّث البطاقة ومجلس قائمتها. الإعادة لاحقاً قد تسقط صامتة على فهرس «أساس واحد» */
+export const DIRECT_TABLES = { card_people: 'cards', card_reqs: 'cards' };
 /* دوال المحوّل التي لا تُطابَر (تُرفض دون اتصال) ونوع سببها */
 export const SENSITIVE_METHODS = {
   startTerm: 'other', cardCall: 'cards',
