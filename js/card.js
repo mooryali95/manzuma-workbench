@@ -39,7 +39,9 @@ async function post(body) {
 /* ─── المسودات ─── */
 const day = () => page?.today || riyadhToday();
 const cardOf = (id) => page.cards.find(c => c.id === id);
-const draftOf = (id) => (st.drafts[id] ??= newDraft(planNext(cardOf(id), day())));
+const draftOf = (id) => (st.drafts[id] ??= newDraft());
+/* «القادم» من الخطة لمن فتح نموذج التحديث وحده، وبلا ما كتبه الآن؛ ويثبت بعد أول محاولة إرسال */
+function planIn(card, d) { if (d.next == null && !d.from && !st.last?.ids?.includes(card.id)) d.plan = planNext({ ...card, reqs: card.reqs.filter(r => !touched(r, d)) }, day()); }
 const known = (card, id) => card.reqs.some(r => r.entries.some(e => e.id === id)) || JSON.stringify(st.last?.body || '').includes(id);   /* وصل، أو ربما وصل ولم يعد الرد */
 /* سطر فارغ لم يصل من قبل لا يُرسل */
 function pruned(card) {
@@ -66,7 +68,7 @@ const bad = (card, name) => err?.card === card.id && err.field === name ? err.te
 const pill = (cls, text) => `<span class="pill ${cls}">${t(text)}</span>`;
 const alertBox = () => note ? `<div class="alert" role="alert">${t(note)}</div>` : '';
 const gateBy = (card, id) => card.gates.find(g => g.id === id) || null;
-const failBar = () => st.fail && page ? `<div class="alert fail" role="alert"><b>${LOST}</b>${st.fail.text ? `<span>${t(st.fail.text)}</span>` : ''}${btn('retry', busy ? 'نرسل…' : 'أعد الإرسال')}</div>` : '';
+const failBar = (button = true) => st.fail && page ? `<div class="alert fail" role="alert"><b>${LOST}</b>${st.fail.text ? `<span>${t(st.fail.text)}</span>` : ''}${button ? btn('retry', busy ? 'نرسل…' : 'أعد الإرسال') : ''}</div>` : '';
 
 function strip(card) {
   if (!card.gates.length) return '';
@@ -185,7 +187,7 @@ const VIEWS = {
         <p class="quiet">${dirty(c) ? 'فيها ما لم يُرسل، وهو محفوظ في جوالك.' : doneThisWeek(c) ? `وصل تحديثك ${t(dayText(riyadhDay(c.mine_at), { weekday: true }))}.` : ''}</p></article>`;
     }).join('');
     const n = targets().length;
-    const bar = !page.cards.length ? '' : `<div class="bar">${failBar()}${n ? btn('all', some ? `أرسل الكل (<bdi>${n}</bdi>)` : 'أرسل: لا جديد في كل بطاقاتي', { cls: 'main' }) : '<p class="done">حدّثت كل بطاقاتك</p>'}</div>`;
+    const bar = !page.cards.length ? '' : `<div class="bar">${failBar()}${st.fail ? '' : n ? btn('all', some ? `أرسل الكل (<bdi>${n}</bdi>)` : 'أرسل: لا جديد في كل بطاقاتي', { cls: 'main' }) : '<p class="done">حدّثت كل بطاقاتك</p>'}</div>`;
     return top(page.person, { sub }) + `<main>${alertBox()}${cards || '<section class="box"><p>لا بطاقات باسمك الآن. كلّم المكتب.</p></section>'}
       <footer><p>هذا الرابط لك وحدك، فلا ترسله لغيرك.</p><p>يعمل حتى ${t(dayText(riyadhDay(page.until)))}.</p>${link('go', `لست ${t(page.person)}؟ أبلغ المكتب`, { v: 'wrong' })}</footer></main>${bar}`;
   },
@@ -202,7 +204,8 @@ const VIEWS = {
   },
 
   update(c) {
-    const d = draftOf(c.id), n = cardNow(c, day()), g = d.gate ? gateBy(c, d.gate.id) : c.gates.find(x => x.status !== 'completed' && !x.reported_on), B = (f) => bad(c, f);
+    const d = draftOf(c.id); planIn(c, d); save();
+    const n = cardNow(c, day()), g = d.gate ? gateBy(c, d.gate.id) : c.gates.find(x => x.status !== 'completed' && !x.reported_on), B = (f) => bad(c, f);
     const area = (id, label, val, extra = {}) => field(id, label, `<textarea id="${id}" rows="2" dir="auto" maxlength="${LIMITS.text}" data-f="${id}"${desc(id, extra.hint, B(id))}>${t(val)}</textarea>`, { ...extra, bad: B(id) });
     return top('تحديث الأسبوع', { back: view.b || 'بطاقاتي', sub: c.name }) + `<main>${alertBox()}<section class="box">
       ${area('done', '<i class="dt d1"></i>ما الذي تم؟', d.done)}
@@ -214,7 +217,7 @@ const VIEWS = {
         ${field('gate_on', 'تاريخ الإغلاق', `<input id="gate_on" type="date" max="${day()}" value="${a(d.gate.on)}" data-f="gate_on"${desc('gate_on', d.gate.on, B('gate_on'))}>`, { hint: d.gate.on ? t(dualDate(d.gate.on, { weekday: true })) : '', bad: B('gate_on') })}
         ${field('evidence', 'الدليل (اختياري)', `<input id="evidence" type="text" dir="auto" maxlength="${LIMITS.text}" value="${a(d.gate.evidence)}" data-f="evidence"${desc('evidence', '', B('evidence'))}>`, { bad: B('evidence') })}
         <p class="hint">تظهر «بانتظار التأكيد» حتى يؤكدها المكتب.</p></section>` : `<p class="center">${link('gate', `أُغلقت بوابة «${t(g.name)}»؟`, { id: g.id })}</p>`}
-      ${B('entries') ? `<p class="bad" role="alert">${t(B('entries'))}</p>` : ''}${failBar()}${btn('send', busy ? 'نرسل…' : 'أرسل التحديث', { cls: 'main', data: { card: c.id } })}<p class="center quiet">محفوظ في جوالك حتى ترسله</p></main>`;
+      ${B('entries') ? `<p class="bad" role="alert">${t(B('entries'))}</p>` : ''}${failBar(false)}${btn('send', busy ? 'نرسل…' : st.fail ? 'أعد الإرسال' : 'أرسل التحديث', { cls: 'main', data: { card: c.id } })}<p class="center quiet">محفوظ في جوالك حتى ترسله</p></main>`;
   },
 
   req(c, r) {
@@ -223,13 +226,13 @@ const VIEWS = {
     const list = r.kind === 'members' || r.kind === 'list';
     const chosen = r.kind === 'dates' && datesInfo(r).on;
     return top(r.title, { back: view.b || 'بطاقاتي', sub: R === RENDER.members ? 'سجّل الاسم والصفة، والمكتب يؤكد' : '', more: R.head ? R.head(c, r, d) : '' })
-      + `<main>${alertBox()}${R.body(c, r, d)}${failBar()}${chosen ? '' : `${btn('send', busy ? 'نرسل…' : (list ? 'أرسل القائمة' : 'أرسل') + (more ? ' والتحديث' : ''), { cls: 'main', data: { card: c.id } })}<p class="center quiet">محفوظ في جوالك حتى ترسله</p>`}</main>`;
+      + `<main>${alertBox()}${R.body(c, r, d)}${failBar(false)}${chosen ? '' : `${btn('send', busy ? 'نرسل…' : st.fail ? 'أعد الإرسال' : list ? (more ? 'أرسل القائمة والتحديث' : 'أرسل القائمة') : more ? 'أرسله مع التحديث' : 'أرسل', { cls: 'main', data: { card: c.id } })}<p class="center quiet">محفوظ في جوالك حتى ترسله</p>`}</main>`;
   },
 
   confirm() {
     const go = targets(), write = go.filter(dirty), none = go.filter(c => !dirty(c)), keep = page.cards.filter(c => !go.includes(c)), names = (x) => `<ul class="plain">${x.map(c => `<li>${t(c.name)}</li>`).join('')}</ul>`;
     return top('قبل الإرسال', { back: 'بطاقاتي' }) + `<main>${alertBox()}${write.length ? `<section class="box"><h2>يُرسل ما كتبته</h2>${names(write)}</section>` : ''}${none.length ? `<section class="box"><h2>تُسجَّل «لا جديد»</h2>${names(none)}</section>` : ''}${keep.length ? `<section class="box"><h2>حدّثتها هذا الأسبوع، فلا تتغير</h2>${names(keep)}</section>` : ''}
-      ${failBar()}${go.length ? btn('sendall', busy ? 'نرسل…' : 'أرسل', { cls: 'main' }) : ''}</main>`;
+      ${failBar()}${go.length && !st.fail ? btn('sendall', busy ? 'نرسل…' : 'أرسل', { cls: 'main' }) : ''}</main>`;
   },
 
   receipt() {
@@ -339,8 +342,9 @@ const ACT = {
   req: (b) => go({ v: 'req', card: b.card, req: b.req }),
   all: () => go({ v: 'confirm' }),
   sendall: () => submit(targets().map(c => c.id)),
-  send(b) { if (!flushForm()) return; const c = cardOf(b.card); if (!dirty(c)) { note = 'لم تكتب شيئاً بعد.'; render(); scrollTo(0, 0); return; } submit([b.card]); },
-  retry: () => submit(st.fail.ids),
+  send(b) { if (!flushForm()) return; const c = cardOf(b.card); if (!dirty(c)) { st.fail = null; save(); note = 'لم تكتب شيئاً بعد.'; render(); scrollTo(0, 0); return; } submit([b.card]); },
+  /* حُذف ما كُتب بعد الفشل: لا يُرسل «لا جديد» مكانه بلا علمه */
+  retry() { const was = st.last?.body?.cards || []; if (st.fail.ids.some(id => cardOf(id) && !dirty(cardOf(id)) && Object.keys(was.find(x => x.id === id) || {}).length > 1)) { st.fail = null; save(); go({ v: 'confirm' }); } else submit(st.fail.ids); },
   seg(b) {
     const c = cardOf(view.card);
     if (b.name === 'stage') { const f = formOf(c.reqs.find(r => r.id === view.req)); f.stage = f.stage === b.val ? '' : b.val; }
@@ -385,6 +389,7 @@ root.addEventListener('click', (ev) => { const b = ev.target.closest('[data-do]'
 /* كل حرف يُحفظ، ولا يُعاد الرسم أثناء الكتابة */
 root.addEventListener('input', (ev) => {
   const el = ev.target, x = el.dataset, v = el.value; if (!view.card) return;
+  note = '';
   const c = cardOf(view.card);
   if (x.form) { const f = formOf({ id: view.req }); f[x.form] = v; f.bad = ''; save(); return; }
   if (!x.f && !x.one && !x.day) return;

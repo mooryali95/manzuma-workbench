@@ -73,6 +73,7 @@ export function listInfo(req) {
    label الاسم · fills ما يكتبه صاحبها · done متى يكتمل · office ما يفعله المكتب · goes أين يذهب
    open(req): بقي عليه شيء؟ · complete(req): اكتمل؟ · status(req, gate): الحالة بكلمة · rec(سطر السجل): جملة «آخر تحديث»
    check(سطر المسودة, today): خطأ السطر أو '' · all(السطور كلها بعد المسودة): خطأ المجموع أو ''
+   lead: كم بوابة قبل بوابته يصير عليه (الموعد يُقترح والبوابة التي قبله في اليد)
    لا يتفرع أحد على النوع خارج هذا السجل إلا الرسم: رسّام صغير لكل نوع، وغير المعروف يُعرض نصاً */
 const single = (over) => ({ one: true, open: (r) => !rowsOf(r, 'recorded').length, complete: (r) => rowsOf(r, 'recorded').length > 0,
   status: (r) => rowsOf(r, 'recorded').length ? 'سُجّل' : 'لم يُسجَّل', rec: (x) => `سُجّل: ${x.title}`, check: () => '', all: () => '', ...over });
@@ -85,7 +86,7 @@ export const KINDS = {
     rec: (x) => x.stages ? `حُدّثت حالة ${count(x.stages, 'عضو', 'عضوين', 'أعضاء', 'عضواً')}` : x.n ? `سُجّل ${count(x.n, 'عضو واحد', 'عضوان', 'أعضاء', 'عضواً')}` : `عُدّلت ${x.title}`,
     check: (e) => !('name' in e) ? '' : cleanText(e.name).length < 2 ? 'اكتب اسم العضو' : textError(e.name, 'الاسم', LIMITS.name) || textError(e.title, 'الصفة', LIMITS.title),
     all: (rows) => rows.length > LIMITS.members ? `القائمة طويلة جداً: ${LIMITS.members} اسماً على الأكثر` : '' },
-  dates: { label: 'مواعيد مقترحة', fills: 'يوماً إلى ثلاثة أيام، ومع كل يوم وقته إن عُرف', done: 'حين يختار المكتب يوماً', office: 'يختار يوماً واحداً، أو يعيد الأيام بسبب', goes: 'تاريخ البوابة إن كان في شهرها',
+  dates: { lead: 1, label: 'مواعيد مقترحة', fills: 'يوماً إلى ثلاثة أيام، ومع كل يوم وقته إن عُرف', done: 'حين يختار المكتب يوماً', office: 'يختار يوماً واحداً، أو يعيد الأيام بسبب', goes: 'تاريخ البوابة إن كان في شهرها',
     open: (r) => ['todo', 'returned'].includes(datesInfo(r).state), complete: (r) => !!datesInfo(r).on,
     status: (r, g) => { const d = datesInfo(r, g); return { todo: 'لم يُقترح يوم', waiting: 'بانتظار المكتب', returned: 'أعادها المكتب', chosen: `الموعد ${dayText(d.on || '2027-01-01')}${d.place === 'outside' ? ' · خارج شهر الخطة' : ''}` }[d.state]; },
     rec: (x) => x.n ? `اقتُرح ${count(x.n, 'يوم', 'يومان', 'أيام', 'يوماً')}: ${x.title}` : `عُدّلت الأيام المقترحة: ${x.title}`,
@@ -122,7 +123,7 @@ export function cardNow(card, today) {
   const gates = card.gates || [], reqs = card.reqs || [];
   const left = gates.filter(g => g.status !== 'completed');
   const gate = left.find(g => !g.reported_on) || left[0] || null, at = gates.indexOf(gate);
-  const now = (r) => { if (backed(r)) return true; const i = gates.findIndex(g => g.id === r.gate); return i < 0 || !gate || i <= at; };
+  const now = (r) => { if (backed(r)) return true; const i = gates.findIndex(g => g.id === r.gate); return i < 0 || !gate || i - (kindOf(r.kind).lead || 0) <= at; };
   const open = reqs.filter(reqOpen), due = open.filter(now), laterReq = open.find(r => !now(r)), laterGate = gate ? gates[at + 1] : null;
   const next = laterReq ? { kind: 'req', text: laterReq.title, when: gateWhen(gates.find(g => g.id === laterReq.gate) || {}, reqs) }
     : laterGate ? { kind: 'gate', text: laterGate.name ?? laterGate.name_ar, when: gateWhen(laterGate, reqs) } : null;
