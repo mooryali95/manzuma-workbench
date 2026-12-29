@@ -990,7 +990,8 @@ body.mt-open #section-tabs, body.cb-printing #section-tabs{ display:none !import
 /* الجوال: أسماء قصيرة في سطر واحد بلا أيقونات ولا تمرير */
 @media (max-width:480px){
   .sec-tabs{ gap:0; }
-  .sec-tabs .hub-tab{ padding:8px 6px 6px; }
+  .sec-tabs .hub-tab{ padding:8px 3px 6px; }
+  .sec-tabs .hub-tx b{ font-size:14px; }   /* خمسة أسماء كاملة في 390 حتى بالخط الاحتياطي العريض */
   .sec-tabs .hub-ic, .hub-full{ display:none; }
   .hub-short{ display:inline; }
 }

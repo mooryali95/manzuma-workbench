@@ -138,6 +138,7 @@
 /* 360: الأشرطة القصيرة في سطر واحد */
 @media screen and (max-width:380px){
   .mp-mt{ flex-wrap:nowrap; } .mp-mt .tk-seg-btn{ padding-inline:7px; white-space:nowrap; }
-  .mode-opt{ padding-inline:6px !important; }              /* الترويسة سطران في «القيادة» */
+  .mode-opt{ padding-inline:3px !important; }              /* الترويسة سطران في «القيادة» */
+  .app-header .rhs{ column-gap:3px !important; }            /* وفراغ يكفي الخط الاحتياطي العريض */
   .sec-tabs .hub-tab{ padding-inline:3px !important; }     /* أقسام «الكيانات» الخمسة بلا تمرير */
 }
