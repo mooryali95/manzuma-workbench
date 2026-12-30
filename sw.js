@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.176.2';
+const VERSION = '6.177.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -83,6 +83,7 @@ const ASSETS = [
   '/js/card-rules.js',
   '/js/card.js',
   '/js/cards-actions.js',
+  '/js/cards-live.js',
   '/js/cards-local.js',
   '/js/cards-model.js',
   '/js/close-model.js',
@@ -99,6 +100,7 @@ const ASSETS = [
   '/js/components/brief.js',
   '/js/components/bulk-bar.js',
   '/js/components/card-links.js',
+  '/js/components/card-people.js',
   '/js/components/change-orders.js',
   '/js/components/clickup-link.js',
   '/js/components/close-work.js',
@@ -160,6 +162,7 @@ const ASSETS = [
   '/js/components/perm-center.js',
   '/js/components/person-cards.js',
   '/js/components/person-names.js',
+  '/js/components/person-picker.js',
   '/js/components/plan-bell.js',
   '/js/components/plan-editor.js',
   '/js/components/plan-head.js',
@@ -198,6 +201,7 @@ const ASSETS = [
   '/js/components/work-verdict.js',
   '/js/components/works-table.js',
   '/js/concept-model.js',
+  '/js/conn-state.js',
   '/js/context-model.js',
   '/js/council-board-model.js',
   '/js/council-card-actions.js',
@@ -282,6 +286,7 @@ const ASSETS = [
   '/js/org-model.js',
   '/js/outbox-model.js',
   '/js/outbox.js',
+  '/js/own-action.js',
   '/js/palette-admin-model.js',
   '/js/perf.js',
   '/js/person-actions.js',

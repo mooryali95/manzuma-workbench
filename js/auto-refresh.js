@@ -20,13 +20,15 @@ export function isBusy(doc = globalThis.document, { dragging = false } = {}) {
   for (const el of doc.querySelectorAll('[aria-modal="true"]')) if (visible(el)) return true;
   for (const el of doc.querySelectorAll('.tools-pop')) if (!el.hidden) return true;
   if (doc.querySelectorAll(DRAG_SEL).length) return true;   /* AR2: سحب جارٍ (reorder، drag-drop، الجانت) */
-  const a = doc.activeElement;
-  if (a && a !== doc.body) {
-    const tag = (a.tagName || '').toLowerCase();
-    if (tag === 'textarea' || tag === 'select' || a.isContentEditable) return true;
-    if (tag === 'input' && !['button', 'submit', 'checkbox', 'radio', 'reset', 'range', 'color', 'file'].includes(String(a.type || '').toLowerCase())) return true;
-  }
-  return false;
+  return inField(doc);
+}
+/* المؤشر في حقل يُكتب فيه: رسمه من جديد يسرق المؤشر */
+export function inField(doc = globalThis.document) {
+  const a = doc?.activeElement;
+  if (!a || a === doc.body) return false;
+  const tag = (a.tagName || '').toLowerCase();
+  if (tag === 'textarea' || tag === 'select' || a.isContentEditable) return true;
+  return tag === 'input' && !['button', 'submit', 'checkbox', 'radio', 'reset', 'range', 'color', 'file'].includes(String(a.type || '').toLowerCase());
 }
 
 /* مُحدِّد للعنصر يبقى بعد إعادة الرسم (المعرّف أو أول data-*). الفرادة تُفحص عند الاستعادة */
@@ -72,7 +74,7 @@ export function restoreScrollers(root, saved) {
  */
 export function installAutoRefresh({ store, refresh, root = null, doc = globalThis.document, win = globalThis.window,
   raf = (globalThis.requestAnimationFrame ? (f) => globalThis.requestAnimationFrame(f) : (f) => setTimeout(f, 16)),
-  now = () => Date.now(), busy = null } = {}) {
+  now = () => globalThis.performance.now(), busy = null } = {}) {
   let scheduled = false, pending = false, rendering = false, tripped = false, poll = null, dragging = false;
   let selfDrawn = false;   /* AR1: أعادت الصفحة رسم الجذر بعد الإشعار وقبل الإطار */
   const isBusyNow = busy || (() => isBusy(doc, { dragging }));

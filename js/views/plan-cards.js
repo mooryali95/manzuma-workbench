@@ -10,14 +10,17 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nameText as nm } from '../terms.js';
 import { BLOCKER_WITH, LIMITS, STAGES, count, dayText, draftError, gateWhen, isEmptyCard, kindOf, newDraft, planNext, reqComplete, reqRows, reqStatus, staleDay, textError } from '../card-rules.js';
 import { MIGRATION_NOTE, cardsOn, councilChoices, daysPanel, daysSeen, meetingText, memberRow, membersPanel, officeModel, waitingOf, whenText } from '../cards-model.js';
-import { CODE_TEXT, canWriteCard, chooseCouncil, chooseDay, chooseMain, confirmGate, confirmMembers, fullText, isCardOwner, officeSend, replyTo, returnDays, returnEntry, returnGate } from '../cards-actions.js';
+import { CODE_TEXT, canWriteCard, chooseCouncil, chooseDay, confirmGate, confirmMembers, endBlocker, fullText, isCardOwner, officeSend, replyTo, returnDays, returnEntry, returnGate } from '../cards-actions.js';
 import { canWriteCouncil } from '../council-gate.js';
 import { canEditSeats, setSeatStatus } from '../seats-actions.js';
 import { editInOpsHtml, isLeadView } from '../components/hub-tabs.js';
 import { reasonDialog, confirm as confirmDialog } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
 import { parseScoped } from '../filters.js';
-import { btn, chip, LINKS_OFF, linkActs, linkBarHtml, linkFlow, links, loadLinks as readLinks, peopleDialog, personDialog, retryLinks } from '../components/card-links.js';
+import { inField } from '../auto-refresh.js';
+import { page } from '../cards-live.js';
+import { btn, chip, LINKS_OFF, linkActs, linkBarHtml, linkFlow, links, loadLinks as readLinks, retryLinks } from '../components/card-links.js';
+import { cardsDialog, peopleDialog, personDialog } from '../components/card-people.js';
 
 const S = (v) => (v == null ? '' : String(v));
 /* الحقول المفتوحة وما فيها. forms: البطاقة ← { draft, last, err, note, sending } · seat: السطر ← المقعد المختار · codes: السطر ← ما ردّ به الخادم ومقاعد المجلس حينها
@@ -152,20 +155,19 @@ function cardHtml(c, ctx) {
   return `<article class="plc-card" id="plc-${attr(c.id)}" data-card="${attr(c.id)}" tabindex="-1">
     <div class="plc-top"><div class="plc-name"><h3><a href="#item?id=${attr(encodeURIComponent(c.id))}">${esc(c.name)}</a></h3>${c.contributors.length ? `<small>ومعه ${esc(c.contributors.map(p => nm(p.name_ar)).join('، '))}</small>` : ''}</div>
       <div class="plc-gate">${g ? `<b>${esc(g.name)}</b> <span data-gate-when>${esc(gateWhen(g, c.reqs))}</span> <span data-gate-state="${c.now.state.key}">${chip(GATE_TONE[c.now.state.key], c.now.state.ar)}</span>${c.now.state.note ? `<small>${esc(c.now.state.note)}</small>` : ''}` : c.gates.length ? `<span data-gate-state="done">${chip('good', 'أُغلقت البوابات كلها')}</span>` : '<span class="plc-soft">لا بوابات بعد</span>'}</div>
-      ${act && !open ? `<div class="plc-acts">${c.main ? btn('people', 'من يحدّثها', { cls: 'plc-link', data: { c: c.id } }) : ''}${btn('form', c.main ? 'حدّث نيابة عنه' : 'حدّث', { data: { c: c.id } })}</div>` : ''}</div>
+      ${act && !open ? `<div class="plc-acts">${btn('people', c.main ? 'من يحدّثها' : 'اختر من يحدّثها', { cls: c.main ? 'plc-link' : 'primary', data: { c: c.id } })}${btn('form', c.main ? 'حدّث نيابة عنه' : 'حدّث', { data: { c: c.id } })}</div>` : ''}</div>
     <p class="plc-last">${last}</p>
-    ${c.blocker ? `<p class="plc-blk"><b>عائق${c.blocker.withAr ? ` عند ${esc(c.blocker.withAr)}` : ''}:</b> ${esc(c.blocker.text)} ${act ? btn('reply', c.blockerRow.reply ? 'عدّل الرد' : 'رد', { cls: 'plc-link', data: { c: c.id } }) : ''}${c.blockerRow.reply ? `<small>رد المكتب: ${esc(c.blockerRow.reply)}</small>` : ''}</p>` : ''}
+    ${c.blocker ? `<p class="plc-blk"><b>عائق${c.blocker.withAr ? ` عند ${esc(c.blocker.withAr)}` : ''}:</b> ${esc(c.blocker.text)} ${act ? btn('reply', c.blockerRow.reply ? 'عدّل الرد' : 'رد', { cls: 'plc-link', data: { c: c.id } }) + btn('unblock', 'انتهى العائق', { cls: 'plc-link', data: { c: c.id } }) : ''}${c.blockerRow.reply ? `<small>رد المكتب: ${esc(c.blockerRow.reply)}</small>` : ''}</p>` : ''}
     ${u ? `<div class="plc-ok"><p>أُبلغ بإغلاق «<b>${esc(u.gate_name)}</b>» بتاريخ ${esc(dayText(u.gate_on))}${u.evidence ? ` · الدليل: ${linkify(u.evidence)}` : ''}</p>${act ? `<div class="plc-acts">${btn('gate', `أكّد «${u.gate_name}»`, { cls: 'primary', data: { c: c.id } })}${btn('gate-back', 'أعِدها', { data: { c: c.id } })}</div>` : ''}</div>` : ''}
     ${open ? formHtml(c, ctx) : now.map(x => x.html).join('')}
     ${!open && later.length ? `<p class="plc-soft">لاحقاً: ${esc(later.map(x => x.r.title).join(' · '))}</p>` : ''}
-    ${!c.main && act ? `<div class="plc-acts">${btn('main', 'اختر من يحدّث', { data: { c: c.id } })}</div>` : ''}
   </article>`;
 }
 /* الخادم يعيد لغير الكاتب صفر روابط لا خطأ: من لا يعرف لا يُقال له «بلا رابط» */
 function blockHtml(b, ctx) {
   const n = b.cards.length;
   const state = b.updated ? chip('good', `حدّث ${whenText(b.at || b.cards[0].last.at, ctx.today)}`) : b.done ? chip('gold', `حدّث ${b.done} من ${n}`) : chip('bad', 'لم يُحدِّث بعد');
-  return `<section class="plc-block" data-person="${attr(b.person.id)}"><header><h2>${esc(nm(b.person.name_ar))}</h2>${state}
+  return `<section class="plc-block" data-person="${attr(b.person.id)}"><header><h2>${esc(nm(b.person.name_ar))}</h2>${state}${b.cards.some(c => c.write) ? btn('his', 'بطاقاته…', { cls: 'plc-link', data: { p: b.person.id } }) : ''}
       ${ctx.owner || b.link || b.cards.some(c => canWriteCard(ctx.store, c.item)) ? linkBarHtml(b.link, b.person, { act: ctx.owner && ctx.act, today: ctx.today, primary: !b.updated }) : ''}</header>
     ${b.cards.map(c => cardHtml(c, ctx)).join('')}</section>`;
 }
@@ -190,6 +192,7 @@ function refocus(tries = 8) {
   const same = ui.at.data && [...live.body.querySelectorAll('button[data-a]')].find(b => !b.disabled && Object.entries(ui.at.data).every(([k, v]) => b.dataset[k] === v));
   (same || document.getElementById(ui.at.card))?.focus({ preventScroll: true });
 }
+let linksWait = null;   /* حال الروابط وصلت والمؤشر في حقل: تُرسم بعد أن يخرج منه */
 const SAVES = new Set(['gate', 'day', 'mem', 'mem-all', 'ahead']);
 let live = null;
 export function renderPlanCards(body, store, router, params = {}, opts = {}) {
@@ -209,7 +212,7 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
       ${m.outside ? `<p class="plc-soft" data-plc-outside>${count(m.outside, 'بطاقة واحدة', 'بطاقتان', 'بطاقات', 'بطاقة')} خارج هذا النطاق</p>` : ''}
       ${m.blocks.map(b => blockHtml(b, ctx)).join('')}
       ${m.orphans.length ? `<section class="plc-block plc-orph" data-orphans><header><h2>بلا مسؤول</h2><span class="plc-soft">حتى تختار من يحدّثها، يحدّثها المكتب.</span></header>${m.orphans.map(c => cardHtml(c, ctx)).join('')}</section>` : ''}
-      ${owner && m.helpers.length ? `<section class="plc-block" data-helpers><header><h2>مساهمون بلا بطاقة أساسية</h2></header>${m.helpers.map(h => `<div class="plc-help" data-person="${attr(h.person.id)}"><p><b>${esc(nm(h.person.name_ar))}</b> <span class="plc-soft">${h.empty ? 'رابطه يعمل وليس له بطاقة' : esc(h.cards.map(c => c.name).join('، '))}</span></p>${linkBarHtml(h.link, h.person, { act, today })}</div>`).join('')}</section>` : ''}
+      ${owner && m.helpers.length ? `<section class="plc-block" data-helpers><header><h2>يساعدون في بطاقات غيرهم</h2></header>${m.helpers.map(h => `<div class="plc-help" data-person="${attr(h.person.id)}"><p><b>${esc(nm(h.person.name_ar))}</b> <span class="plc-soft">${h.empty ? 'رابطه يعمل وليس له بطاقة' : esc(h.cards.map(c => c.name).join('، '))}</span></p>${act && !h.empty ? btn('his', 'بطاقاته…', { cls: 'plc-link', data: { p: h.person.id } }) : ''}${linkBarHtml(h.link, h.person, { act, today })}</div>`).join('')}</section>` : ''}
       ${m.cards.length ? '' : `<div class="plc-none"><p><b>${m.total ? 'لا بطاقات في هذا النطاق.' : 'لا بطاقات بعد.'}</b></p></div>`}
     </div>${m.cards.length ? sideHtml(m) : ''}</div>`;
 
@@ -228,12 +231,20 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
   const during = async (fn, b = null) => {
     if (ui.busy) return;
     const r = fn(); if (!r?.then) return r;
-    const say = b?.textContent; ui.busy = true; lock(); if (b && SAVES.has(b.dataset.a)) b.textContent = 'جارٍ الحفظ…';
+    const say = b?.textContent; ui.busy = true; lock(); if (b) b.textContent = SAVES.has(b.dataset.a) ? 'جارٍ الحفظ…' : 'لحظة…';
     try { return await r; } finally { ui.busy = false; if (ui.at) ui.at.until = performance.now() + 3000; if (b?.isConnected) b.textContent = say; unlock(); refocus(); }   /* وقد يُعاد بناء الصفحة كلها بعد الحفظ بلحظة */
   };
-  const loadLinks = async () => { if (await readLinks(store)) draw(); };
+  /* auto: قراءة في الخلفية أو بعد إعادة رسم، لا عند فتح الصفحة. إن تعذّرت بقي ما قُرئ من قبل بأزراره */
+  const loadLinks = async (auto = false) => {
+    const had = { ...links }, changed = await readLinks(store);
+    if (auto && links.off && had.rows) { Object.assign(links, had); return; }
+    if (!changed || linksWait) return;
+    if (!inField()) { draw(); return; }
+    linksWait = setInterval(() => { if (!inField()) { clearInterval(linksWait); linksWait = null; draw(); } }, 300);
+  };
+  page.links = () => loadLinks(true);
   const tell = (label, send) => async (t) => { const bad = textError(t, label, LIMITS.text); if (bad) { toastError(bad); return false; } return !!await send(t); };   /* رُفض: تبقى النافذة بما كُتب */
-  if (!body._pcLinks) { body._pcLinks = true; if (!ui.busy && !(ui.at?.until > performance.now())) ui.at = null; loadLinks(); setTimeout(refocus, 0); }
+  if (!body._pcLinks) { body._pcLinks = true; if (!ui.busy && !(ui.at?.until > performance.now())) ui.at = null; loadLinks(!page.enter?.()); setTimeout(refocus, 0); }
   const loadAll = async () => { await readLinks(store); draw(); };
   const cardOf = (id) => m.cards.find(c => c.id === id), personOf = (id) => (full.individuals || []).find(p => S(p.id) === id);
   const setForm = (id, patch) => Object.assign(ui.forms.get(id), patch);
@@ -253,6 +264,7 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     gate: (c) => confirmGate(store, c, c.pending, draw),
     'gate-back': (c) => reasonDialog({ title: `إعادة «${c.pending.gate_name}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِدها', danger: false, onConfirm: tell('السبب', (t) => returnGate(store, c, c.pending, t, draw)) }),
     reply: (c) => reasonDialog({ title: 'رد على العائق', message: 'يظهر لصاحب البطاقة.', label: 'الرد', confirmLabel: 'أرسل الرد', minLength: 2, danger: false, onConfirm: tell('الرد', (t) => replyTo(store, c.blockerRow, t, draw)) }),
+    unblock: (c) => confirmDialog({ title: 'انتهى العائق', message: `«${c.blocker.text}»\nيُسجَّل «لا عائق» باسم المكتب ويظهر لصاحب البطاقة. لا تراجع عنه.`, confirmLabel: 'سجّل «لا عائق»', onConfirm: () => endBlocker(store, c, draw) }),
     back: (c, d) => { const e = c.reqs.flatMap(r => r.entries).find(x => x.id === d.e); reasonDialog({ title: `إعادة «${e.name || e.text || (e.on ? dayText(e.on) : 'تم')}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِد', danger: false, onConfirm: tell('السبب', (t) => returnEntry(store, e, t, draw)) }); },
     day: (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); return chooseDay(store, r, daysSeen(p), p.options.find(e => e.id === d.e), draw); },
     'days-back': (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); reasonDialog({ title: `إعادة أيام «${r.title}»`, message: 'تُعاد الأيام كلها، والسبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِد الأيام', danger: false, onConfirm: tell('السبب', (t) => returnDays(store, r, daysSeen(p), t, draw)) }); },
@@ -262,13 +274,12 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
       personDialog(store, { title: `من هو «${e.name}»؟`, q: e.name, confirmLabel: 'أكّد', confirm: (person) => members(c, r, [memberRow(e, { person, ...seatOf(e.id) })]) }); },
     ahead: (c, d) => { const p = membersPanel(full, c.reqs.find(q => q.id === d.r)), e = p.inside.find(x => x.id === d.e); return setSeatStatus(store, p.council, p.seats.find(s => s.no === e.no), d.to, { after: draw }); },
     'council-new': async (c, d) => { const { councilForm } = await import('./councils.js'); councilForm(store, router, null, undefined, (made) => { if (made?.id) chooseCouncil(store, c, c.reqs.find(q => q.id === d.r), made.id, draw); }); },
-    main: (c) => personDialog(store, { title: `من يحدّث ${c.name}؟`, confirmLabel: 'حفظ', confirm: (person) => chooseMain(store, c, person, draw) }),
     form: (c) => { if (!ui.forms.has(c.id)) ui.forms.set(c.id, { draft: newDraft(planNext(c, today)), last: null, err: null, ids: {} }); draw(); body.querySelector(`[data-form="${CSS.escape(c.id)}"] textarea`)?.focus(); },
     'form-close': (c) => { const go = () => { ui.forms.delete(c.id); draw(); }; if (isEmptyCard(ui.forms.get(c.id).draft)) go(); else confirmDialog({ title: 'ترك التحديث', message: 'ما كتبته لم يُحفظ بعد. تركه؟', confirmLabel: 'اتركه', onConfirm: go }); },
     'f-add': (c, d) => { const f = ui.forms.get(c.id), id = crypto.randomUUID(); f.draft.entries[id] = { req: d.r, ...Object.fromEntries(formOf(c.reqs.find(q => q.id === d.r).kind).f.map(([k]) => [k, k === 'stage' ? 'named' : ''])) }; draw(); body.querySelector(`[data-e="${id}"][data-f]`)?.focus(); },
     'f-del': (c, d) => { const f = ui.forms.get(c.id), old = c.reqs.flatMap(r => r.entries).some(x => x.id === d.e); if (old) f.draft.entries[d.e] = { req: d.r, remove: true }; else delete f.draft.entries[d.e]; draw(); },
-    people: (c) => peopleDialog(store, c, draw), 'link-any': () => linkFlow(store, loadAll), 'links-retry': () => retryLinks(loadLinks),
-    ...Object.fromEntries(['copy', 'copy-link', 'link-new', 'link-stop'].map(k => [k, (_c, d) => linkActs(store, personOf(d.p), loadLinks)[k]()]))
+    people: (c) => peopleDialog(store, c, draw), his: (_c, d) => cardsDialog(store, personOf(d.p), draw), 'link-any': () => linkFlow(store, loadAll), 'links-retry': () => retryLinks(() => loadLinks()),
+    ...Object.fromEntries(['copy', 'copy-link', 'link-new', 'link-stop'].map(k => [k, (_c, d) => linkActs(store, personOf(d.p), () => loadLinks())[k]()]))
   };
   body.onclick = async (ev) => {
     const go = ev.target.closest('[data-go]');

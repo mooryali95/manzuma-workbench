@@ -33,32 +33,31 @@ export class AuthManager {
 
   async fetchRole() {
     if (!this.user) { this.role = null; this.allowedViews = null; return null; }
-    const { data, error } = await this.client
-      .from('wb_user_roles').select('role, allowed_views')
-      .eq('user_id', this.user.id).maybeSingle();
+    /* القراءات الأربع تبدأ معاً (held يرسل الطلب الآن)، ولا يُنشر من نتائجها شيء قبل قبول الدور */
+    const uid = this.user.id, go = (table, cols) => this.client.from(table).select(cols).eq('user_id', uid);
+    const held = (q) => q.then((r) => ({ r }), (e) => ({ e }));   /* رفض لم يُنتظر بعد لا يصير خطأ في الصفحة */
+    const roleP = held(go('wb_user_roles', 'role, allowed_views').maybeSingle()), finP = held(go('wb_user_roles', 'can_finance').maybeSingle()),
+      accP = held(go('wb_council_access', 'council_id, role')), orgP = held(go('wb_org_access', 'org_id, role'));
+    const take = async (p) => { const x = await p; if ('e' in x) throw x.e; return x.r; };
+    const { data, error } = await take(roleP);
     if (error) { console.warn('role fetch failed:', error.message); this.roleError = error.message; this.role = null; return null; }
     this.roleError = '';
     this.role = data?.role || 'pending';
     this.allowedViews = data?.allowed_views || null;   /* null = الكل */
     /* v6.70: صلاحية «المالية» — عمود اختياري حتى يُطبَّق ترحيله (لا يكسر قراءة الدور قبله) */
-    try {
-      const fin = await this.client.from('wb_user_roles').select('can_finance').eq('user_id', this.user.id).maybeSingle();
-      this.finance = !fin.error && !!fin.data?.can_finance;
-    } catch { this.finance = false; }
+    const fin = (await finP).r;
+    this.finance = !!fin && !fin.error && !!fin.data?.can_finance;
     /* v6.18: أدوار المجالس (صفوفه فقط؛ RLS يسمح له بقراءتها) */
-    const acc = await this.client.from('wb_council_access').select('council_id, role').eq('user_id', this.user.id);
+    const acc = await take(accP);
+    let rows = acc.data || [];
     if (acc.error) {
       /* قبل ترحيل v6.18 لا يوجد عمود role: نكتفي بالمجالس */
-      const old = await this.client.from('wb_council_access').select('council_id').eq('user_id', this.user.id);
-      this.councilRows = (old.data || []).map(r => ({ council_id: r.council_id, role: null }));
-    } else {
-      this.councilRows = acc.data || [];
+      const old = await go('wb_council_access', 'council_id');
+      rows = (old.data || []).map(r => ({ council_id: r.council_id, role: null }));
     }
     /* v6.71: منح الكيانات (اختيارية حتى يُطبَّق ترحيلها) */
-    try {
-      const oa = await this.client.from('wb_org_access').select('org_id, role').eq('user_id', this.user.id);
-      if (!oa.error) this.councilRows = [...this.councilRows, ...(oa.data || [])];
-    } catch {}
+    const oa = (await orgP).r;
+    this.councilRows = [...rows, ...(oa && !oa.error ? oa.data || [] : [])];
     return this.role;
   }
 

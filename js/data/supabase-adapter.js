@@ -125,7 +125,7 @@ export class SupabaseAdapter extends DataAdapter {
   constructor() {
     super();
     this.client = null;
-    this.rtChannel = null;
+    this.rtChannels = [];
   }
   /* «سجل المنصة»: المحوّل نفسه لعملية واحدة، طلباته تحمل معرّفها (one-op.js) */
   scoped(getOp) {
@@ -163,39 +163,65 @@ export class SupabaseAdapter extends DataAdapter {
     return { on: true, accounts: this._accounts || null };
   }
 
+  /* قراءة جداول البطاقات والمقاعد: مصدر واحد للتحميل الكامل (loadAll) وللقارئ الصغير (loadCards) */
+  _cardReads(P) {
+    return Promise.all(NEW_TABLES.filter(t => t.feature === 'cards').map(async t => {   /* v6_118: البطاقات */
+      const q = () => this.client.from(t.db).select('*');
+      return [t.table, await fetchAll(() => (['card_people', 'card_reqs'].includes(t.table) ? q().is('deleted_at', null) : q()), P?.(t.table))];
+    }));
+  }
+  _seatRead(P) { return fetchAll(() => this.client.from('wb_council_seats').select('*').is('deleted_at', null), P?.('council_seats')); }   /* U3 (v6_100) */
+
+  /* البطاقات وحدها (cards-live.js): جداولها والمقاعد ومراحل أعمالها. كلها أو لا شيء: أي خطأ أو قطع يرمي، فيبقى ما في الشاشة.
+     والجلسة لصاحب هذا التبويب (userId) قبل القراءة وبعدها: الدخول من تبويب آخر يبدّلها بلا خروج، والقاعدة تعيد لغيره صفر صفوف بلا خطأ، فتبدو البطاقات كأنها حُذفت */
+  async loadCards(itemIds = [], userId = null) {
+    const c = this.client, parts = [];
+    const mine = async () => { const id = (await c.auth.getSession()).data?.session?.user?.id; if (!id || String(id) !== String(userId)) throw new Error('الجلسة ليست لصاحب هذا التبويب'); };
+    await mine();
+    for (let i = 0; i < itemIds.length; i += 100) parts.push(itemIds.slice(i, i + 100));
+    const [cards, seats, ...phases] = await Promise.all([this._cardReads(), this.featureFlags?.councilSeats ? this._seatRead() : null,
+      ...parts.map(ids => fetchAll(() => c.from('wb_project_phases').select('*').in('item_id', ids).order('sort_order')))]);
+    const bad = [...cards.map(([, r]) => r), seats, ...phases].find(r => r?.error || r?.truncated);
+    if (bad) throw bad.error || new Error('قراءة البطاقات ناقصة');
+    await mine();
+    return { ...Object.fromEntries(cards.map(([t, r]) => [t, r.data || []])), ...(seats ? { council_seats: seats.data || [] } : {}), project_phases: phases.flatMap(r => r.data || []) };
+  }
+
   async loadAll() {
     const c = this.client;
+    /* طلب supabase لا يُرسل إلا حين يُنتظر (then). go يرسله الآن، فتبدأ القراءات كلها معاً ثم تُنتظر واحدة واحدة */
+    const go = (q) => q.then((r) => r);
     /* v6.74: تقدّم التحميل — مجموع الصفوف المجلوبة لكل جدول يُبلَّغ لـ onLoadProgress (شريط الاتصال) */
     const progress = {};
     const P = (table, key) => ({ ...(key ? { key } : {}), onProgress: (n) => {
       progress[table] = n;
       try { this.onLoadProgress?.(Object.values(progress).reduce((x, y) => x + y, 0), table); } catch {}
     } });
-    const councilsP = c.from('wb_councils').select('*').order('sort_order');   /* بالتوازي */
-    const stagesP = c.from('wb_orbit_stages').select('*').order('sort_order');  /* v6.4 */
+    const councilsP = go(c.from('wb_councils').select('*').order('sort_order'));
+    const stagesP = go(c.from('wb_orbit_stages').select('*').order('sort_order'));  /* v6.4 */
     /* v6.7؛ R14: بصفحات بدل limit(1000) الصامت — القطع كان يفسد مجاميع المحفظة */
     const decisionsP = fetchAll(() => c.from('wb_decisions').select('*').order('decided_at', { ascending:false }), P('decisions'));
     /* v6.10: البراندات والمهام — اختيارية حتى يُطبَّق ترحيلها */
     /* v6.48: كل البراندات (المُلغى اختيارها يبقى ليُعاد كما كان؛ store.brands يعرض النشط) */
-    const brandsP = c.from('wb_brands').select('*').order('sort_order');
+    const brandsP = go(c.from('wb_brands').select('*').order('sort_order'));
     const tasksP  = fetchAll(() => c.from('wb_tasks').select('*').order('created_at', { ascending:false }), P('tasks'));
     /* v6.22: فحص أعمدة الترحيل (المسؤول، الأولوية، التكرار) دون كسر الإقلاع قبله */
-    const ownersP = c.from('wb_items').select('orbit_owner').limit(1);
-    const prioP   = c.from('wb_tasks').select('priority, recur').limit(1);
-    const startP  = c.from('wb_tasks').select('start_date').limit(1);   /* v6.44 */
-    const orgTasksP = c.from('wb_tasks').select('pf_kind').limit(1);   /* N1 (v6_110): مهام الكيان ووسم المحفظة */
+    const ownersP = go(c.from('wb_items').select('orbit_owner').limit(1));
+    const prioP   = go(c.from('wb_tasks').select('priority, recur').limit(1));
+    const startP  = go(c.from('wb_tasks').select('start_date').limit(1));   /* v6.44 */
+    const orgTasksP = go(c.from('wb_tasks').select('pf_kind').limit(1));   /* N1 (v6_110): مهام الكيان ووسم المحفظة */
     /* v6.29: الهيكلة والعملاء (حالة العميل على العناصر) */
-    const clientsP = c.from('wb_items').select('client_status').limit(1);
-    const brandPlansP = c.from('wb_brands').select('planner_project_id').limit(1);   /* v6.41 */
-    const archiveP = c.from('wb_concepts').select('archived_at').limit(1);
-    const trashP = c.from('wb_portfolios').select('deleted_at, deleted_batch').limit(1);   /* v6.48 */
-    const settingsP = c.from('wb_settings').select('key, value');
-    const flatP = c.from('wb_concepts').select('is_default_line').limit(1);   /* v6.56: ترحيل التسطيح */
-    const lifeP = c.from('wb_councils').select('status, deleted_at').limit(1);   /* v6.64: دورة الحياة */
-    const deckP = c.from('wb_items').select('ref_code').limit(1);   /* المرحلة 1 (v6_109): الرمز الثابت وحالة المستهدف وبطاقة العلامة */
-    const libP = c.from('wb_items').select('imported_from').limit(1);   /* H0 (v6_96): أصل المستورد من الأرشيف */
-    const tagsP = c.from('wb_items').select('tags').limit(1);   /* C3 (v6_113): الوسوم الحرة */
-    const gradP = c.from('wb_orgs').select('born_from_item_id, born_relation, born_at').limit(1);   /* N3 (v6_111): تخرّج المنتج إلى كيان */
+    const clientsP = go(c.from('wb_items').select('client_status').limit(1));
+    const brandPlansP = go(c.from('wb_brands').select('planner_project_id').limit(1));   /* v6.41 */
+    const archiveP = go(c.from('wb_concepts').select('archived_at').limit(1));
+    const trashP = go(c.from('wb_portfolios').select('deleted_at, deleted_batch').limit(1));   /* v6.48 */
+    const settingsP = go(c.from('wb_settings').select('key, value'));
+    const flatP = go(c.from('wb_concepts').select('is_default_line').limit(1));   /* v6.56: ترحيل التسطيح */
+    const lifeP = go(c.from('wb_councils').select('status, deleted_at').limit(1));   /* v6.64: دورة الحياة */
+    const deckP = go(c.from('wb_items').select('ref_code').limit(1));   /* المرحلة 1 (v6_109): الرمز الثابت وحالة المستهدف وبطاقة العلامة */
+    const libP = go(c.from('wb_items').select('imported_from').limit(1));   /* H0 (v6_96): أصل المستورد من الأرشيف */
+    const tagsP = go(c.from('wb_items').select('tags').limit(1));   /* C3 (v6_113): الوسوم الحرة */
+    const gradP = go(c.from('wb_orgs').select('born_from_item_id, born_relation, born_at').limit(1));   /* N3 (v6_111): تخرّج المنتج إلى كيان */
     const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
     const shareP = this._readSharing(() => c.from('wb_tasks').select('id,follow_council_id,follow_work,share_person_id,phase_id').limit(1),
       () => fetchAll(() => c.from('wb_person_accounts').select('*'), P('person_accounts', 'individual_id')));
@@ -203,36 +229,37 @@ export class SupabaseAdapter extends DataAdapter {
       [t.table, await fetchAll(() => c.from(t.db).select('*').order('id'), P(t.table))]));
     const governanceP = Promise.all(NEW_TABLES.filter(t => t.feature === 'governance').map(async t =>
       [t.table, await fetchAll(() => c.from(t.db).select('*').is('deleted_at', null), P(t.table))]));
-    const cardsP = Promise.all(NEW_TABLES.filter(t => t.feature === 'cards').map(async t => {   /* v6_118: البطاقات */
-      const q = () => c.from(t.db).select('*');
-      return [t.table, await fetchAll(() => (['card_people', 'card_reqs'].includes(t.table) ? q().is('deleted_at', null) : q()), P(t.table))];
-    }));
-    const seatsP = fetchAll(() => c.from('wb_council_seats').select('*').is('deleted_at', null), P('council_seats'));   /* U3 (v6_100) */
+    const cardsP = this._cardReads(P), seatsP = this._seatRead(P);
     const reqsP = fetchAll(() => c.from('wb_council_reqs').select('*').is('deleted_at', null), P('council_reqs'));   /* U4 (v6_102) */
     const reqTplP = fetchAll(() => c.from('wb_req_templates').select('*').is('deleted_at', null), P('req_templates'));
     const brOrgsP = fetchAll(() => c.from('wb_brand_orgs').select('*').is('deleted_at', null), P('brand_orgs'));   /* U5 (v6_103) */
     const brStagesP = fetchAll(() => c.from('wb_brand_stages').select('*').order('started_on'), P('brand_stages'));
-    const brKindsP = c.from('wb_brand_relation_kinds').select('*').order('sort_order');
+    const brKindsP = go(c.from('wb_brand_relation_kinds').select('*').order('sort_order'));
     const affLogP = fetchAll(() => c.from('wb_affiliation_log').select('*').order('created_at', { ascending: false }), P('affiliation_log'));   /* U2 (v6_101) */
     const itemLinksP = fetchAll(() => c.from('wb_item_links').select('*').is('deleted_at', null), P('item_links'));   /* S-2 (v6_99) */
-    const wsItemP = c.from('wb_items').select('workshop_id').limit(1);   /* W1: أصل العمل المولود في ورشة */
+    const wsItemP = go(c.from('wb_items').select('workshop_id').limit(1));   /* W1: أصل العمل المولود في ورشة */
     /* v6.70: المالية والمخاطر — المبالغ بـ RLS (صفر صفوف لمن لا يملك «المالية») والنسب للجميع */
     const risksP = fetchAll(() => c.from('wb_risks').select('*').is('deleted_at', null), P('risks'));
     const finP = fetchAll(() => c.from('wb_item_finance').select('*'), P('finance', 'item_id'));
-    const pctP = c.rpc('wb_finance_pct');
-    const hasFinP = c.rpc('wb_has_finance');
+    const pctP = go(c.rpc('wb_finance_pct'));
+    const hasFinP = go(c.rpc('wb_has_finance'));
     /* v6.71: الكيانات والأنواع — اختيارية حتى يُطبَّق ترحيلها */
-    const orgsP = c.from('wb_orgs').select('*').order('sort_order');
-    const ckindsP = c.from('wb_council_kinds').select('*').order('sort_order');
-    const pkindsP = c.from('wb_portfolio_kinds').select('*').order('sort_order');
+    const orgsP = go(c.from('wb_orgs').select('*').order('sort_order'));
+    const ckindsP = go(c.from('wb_council_kinds').select('*').order('sort_order'));
+    const pkindsP = go(c.from('wb_portfolio_kinds').select('*').order('sort_order'));
     /* المرحلة 2: الربط بـ«رؤية» — اختياري حتى يُطبَّق v6_72؛ اللقطة بـ RLS (صفر صفوف بلا «المالية») */
     const linksP = fetchAll(() => c.from('wb_finance_links').select('*'), P('fin_links', 'item_id'));
     /* R9/SEC-1 (v6_73): الجدول لمن يملك «المالية»؛ غيره يرى «الحالة فقط» (item_id, status) */
-    const linkStatusP = c.rpc('wb_finance_link_status');
+    const linkStatusP = go(c.rpc('wb_finance_link_status'));
     const snapP = fetchAll(() => c.from('wb_fin_snapshot').select('*'), P('fin_snapshot', 'item_id'));
     /* v6.76: أوامر التغيير من «رؤية» (بلا المبلغ: صلاحية أعمدة) ونتائج إرسال القرارات — اختياريان حتى يُطبَّق الترحيل */
-    const coP = c.from('wb_ruya_change_orders').select(CO_COLS).order('created_at');
-    const pushP = c.from('wb_ruya_decision_push').select('decision_id, change_order_id, result, pushed_at');
+    const coP = go(c.from('wb_ruya_change_orders').select(CO_COLS).order('created_at'));
+    const pushP = go(c.from('wb_ruya_decision_push').select('decision_id, change_order_id, result, pushed_at'));
+    /* v6.48: صفوف المحذوفات تُطلب مع البقية، ولا تُستعمل إلا إن نجح فحص عمودها */
+    const trashRowsP = Promise.all([
+      fetchAll(() => c.from('wb_concepts').select('*').eq('is_active', false).not('deleted_at', 'is', null), P('trash_concepts')),
+      fetchAll(() => c.from('wb_items').select('*').eq('is_active', false).not('deleted_at', 'is', null), P('trash_items'))
+    ]);
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -300,10 +327,7 @@ export class SupabaseAdapter extends DataAdapter {
     this.featureFlags = features;   /* G: الاشتراك الحي يشمل جداول الميزات المطبَّقة فقط */
     /* v6.48: المفاهيم والعناصر المحذوفة (is_active=false) تُحمَّل للمحذوفات ما دام deleted_at مختوماً */
     if (features.trash) {
-      const [tc, ti] = await Promise.all([
-        fetchAll(() => c.from('wb_concepts').select('*').eq('is_active', false).not('deleted_at', 'is', null), P('trash_concepts')),
-        fetchAll(() => c.from('wb_items').select('*').eq('is_active', false).not('deleted_at', 'is', null), P('trash_items'))
-      ]);
+      const [tc, ti] = await trashRowsP;
       if (!tc.error) concepts.data = [...(concepts.data || []), ...(tc.data || [])];
       if (!ti.error) items.data = [...(items.data || []), ...(ti.data || [])];
     }
@@ -1254,12 +1278,13 @@ export class SupabaseAdapter extends DataAdapter {
   }
 
   /* ─── Realtime (v4.3) ────────────────────────────────────────── */
-  /* One channel listening to all workbench display tables.
-     The callback receives the raw postgres_changes payload;
-     debouncing / self-echo suppression is the Store's concern. */
-  async subscribe(callback) {
-    if (this.rtChannel) await this.unsubscribe();
-    const tables = [
+  /* قناتان: «wb-cards» لجداول البطاقات والمقاعد (كلها منشورة بترحيلات مطبَّقة)، و«wb-realtime» لما سواها. جدول واحد غير منشور
+     يُسقط قائمة قناته كلها عند الخادم والعميل ما زال يقول SUBSCRIBED، فلا تقع البطاقات مع غيرها. لا يُضاف إلى الأولى جدول بلا نشر.
+     callback: حدث postgres_changes كما هو. onState(name, { joined, ok }): ok من رسالة system (true ثبت البث، false رُفض، null لم يُعرف بعد). */
+  async subscribe(callback, onState) {
+    if (this.rtChannels?.length) await this.unsubscribe();
+    const f = this.featureFlags || {}, cards = f.cards ? newRealtimeTables({ cards: true, councilSeats: f.councilSeats }) : [];
+    const rest = [
       'wb_portfolios','wb_concepts','wb_items','wb_project_phases',
       'wb_formations','wb_formation_members','wb_formation_entities',
       'wb_individuals','wb_entities',
@@ -1270,16 +1295,26 @@ export class SupabaseAdapter extends DataAdapter {
       ...(this.hasOrgs ? ['wb_orgs', 'wb_council_kinds', 'wb_portfolio_kinds'] : []),
       ...(this.hasTasks ? ['wb_tasks'] : []),
       ...newRealtimeTables(this.featureFlags)   /* G: المقاعد وسجل الانتماء والمتطلبات والبراند والورش والروابط (v6_104 للمنشور) */
-    ];
-    let ch = this.client.channel('wb-realtime');
-    for (const table of tables) {
-      ch = ch.on('postgres_changes', { event:'*', schema:'public', table }, callback);
-    }
-    this.rtChannel = ch;
-    return new Promise((resolve) => {
-      ch.subscribe((status) => resolve(status === 'SUBSCRIBED'));
-      setTimeout(() => resolve(false), 8000);  /* never hang boot */
-    });
+    ].filter(t => !cards.includes(t));
+    const plan = [...(cards.length ? [['cards', 'wb-cards', cards]] : []), ['rest', 'wb-realtime', rest]].map(([name, topic, tables]) => ({ name, topic, tables, st: { joined: false, ok: null } }));
+    const tell = (p) => { try { onState?.(p.name, { ...p.st }); } catch (e) { console.warn('realtime state:', e?.message || e); } };
+    plan.forEach(tell);   /* القناتان معروفتان قبل أول جواب: واحدة ثبتت وحدها ليست «مزامنة حية» */
+    this.rtChannels = [];
+    const open = (p) => {
+      let ch = this.client.channel(p.topic).on('system', {}, (m) => {
+        if (m?.extension !== 'postgres_changes') return;
+        p.st.ok = m.status === 'ok';
+        if (!p.st.ok) console.warn(`realtime ${p.topic}:`, m.message || m.status);
+        tell(p);
+      });
+      for (const table of p.tables) ch = ch.on('postgres_changes', { event:'*', schema:'public', table }, callback);
+      this.rtChannels.push(ch);
+      return new Promise((resolve) => {
+        ch.subscribe((status) => { p.st.joined = status === 'SUBSCRIBED'; if (!p.st.joined) p.st.ok = null; tell(p); resolve(p.st.joined); });
+        setTimeout(() => resolve(false), 8000);  /* never hang boot */
+      });
+    };
+    return (await Promise.all(plan.map(open))).every(Boolean);
   }
 
   /* v6.43: قناة الخطط وحدها — تغيّر خطة أو حدث جديد فيها (بعد ترحيل v6.43 وتنبيه المخطِّط) */
@@ -1292,10 +1327,9 @@ export class SupabaseAdapter extends DataAdapter {
   }
 
   async unsubscribe() {
-    if (this.rtChannel) {
-      await this.client.removeChannel(this.rtChannel);
-      this.rtChannel = null;
-    }
+    const all = this.rtChannels || [];
+    this.rtChannels = [];
+    await Promise.all(all.map(ch => this.client.removeChannel(ch)));
   }
 
   /* ─── Snapshot import (v4.3 — backup restore via upsert) ─────── */

@@ -13,7 +13,7 @@ const API = SUPABASE.url + '/functions/v1/card';
 const root = document.getElementById('app'), live = document.getElementById('say');
 const token = location.hash.slice(1).trim();
 const LOST = 'لم يُرسل. ما كتبته محفوظ في جوالك';
-let page = null, KEY = '', busy = false, openedAt = 0;
+let page = null, KEY = '', busy = false, askedAt = 0, held = null;   /* askedAt: آخر قراءة طُلبت · held: { res, was } قراءة وصلت وتنتظر أن يفرغ */
 let st = { drafts: {}, forms: {}, last: null, fail: null };   /* المحفوظ في الجوال */
 let view = { v: 'list' }, err = null, note = '', receipt = null, ask = null;
 
@@ -189,7 +189,7 @@ const VIEWS = {
     const cards = page.cards.map(c => {
       const n = cardNow(c, day()), wait = c.reqs.filter(r => !reqOpen(r) && !reqComplete(r));
       return `<article class="box card"><div class="row"><h2>${t(c.name)}</h2>${pill('p-ok', CARD_TYPES[c.type] || '')}</div>
-        <p class="quiet">${[c.portfolio && (/^محفظة/.test(c.portfolio) ? c.portfolio : 'محفظة ' + c.portfolio), c.role === 'main' ? 'أنت الأساس' : 'أنت المساهم', c.owner ? 'المالك ' + c.owner : 'المالك يُسمّى'].filter(Boolean).map(t).join(' · ')}</p>
+        <p class="quiet">${[c.portfolio && (/^محفظة/.test(c.portfolio) ? c.portfolio : 'محفظة ' + c.portfolio), c.role === 'main' ? 'أنت من يحدّثها' : 'أنت تساعد فيها', c.owner ? 'المالك ' + c.owner : 'المالك يُسمّى'].filter(Boolean).map(t).join(' · ')}</p>
         ${officeNote(c)}${strip(c)}
         ${n.gate ? `<p class="gate"><b>${t(n.gate.name)}</b> · ${t(gateWhen(n.gate, c.reqs))} · <span class="s-${n.state.key}">${n.state.ar}</span></p>` : c.gates.length ? '<p class="gate"><b>أُغلقت كل البوابات</b></p>' : ''}
         ${n.due.length ? `<div class="sand"><p class="lab">عليك هذا الأسبوع</p>${n.due.map(r => reqButton(c, r)).join('')}</div>` : '<p class="soft">لا مطلوب عليك هذا الأسبوع.</p>'}
@@ -256,8 +256,8 @@ const VIEWS = {
       return [b.done && ['تم', b.done], b.next && ['القادم', b.next], b.no_blocker && ['العائق', 'لا عائق'], b.blocker && ['العائق', b.blocker.text + (b.blocker.with ? '، عند ' + BLOCKER_WITH[b.blocker.with] : '')],
         ...recs.map(({ r }) => [r.title, reqStatus(r, gateBy(c, r.gate))]), b.gate && ['إغلاق', `«${gateBy(c, b.gate.id)?.name || 'البوابة'}» بانتظار تأكيد المكتب`]].filter(Boolean);
     };
-    return `${top('وصل تحديثك', { back: 'بطاقاتي', sub: `${dayText(riyadhDay(receipt.at), { weekday: true })} · ${clockTime(receipt.at)}` })}<main>${receipt.skipped ? `<div class="alert">${count(receipt.skipped, 'سطر واحد لم يتغير', 'سطران لم يتغيرا', 'سطور لم تتغير', 'سطراً لم يتغير')} لأن المكتب سبق إليه.</div>` : ''}
-      ${cards.map(x => { const l = rows(x); return `<section class="box"><div class="row"><h2>${t(x.c.name)}</h2>${l.length ? '' : '<span class="quiet">لا جديد</span>'}</div>${l.length ? `<dl>${l.map(([k, v]) => `<dt>${t(k)}</dt><dd dir="auto">${t(v)}</dd>`).join('')}</dl>${link('again', 'عدّل ما أرسلت', { card: x.c.id }, 'عدّل ما أرسلت في ' + x.c.name)}` : ''}</section>`; }).join('')}
+    return `${top('وصل تحديثك', { back: 'بطاقاتي', sub: `${dayText(riyadhDay(receipt.at), { weekday: true })} · ${clockTime(receipt.at)}` })}<main>${alertBox()}${receipt.skipped ? `<div class="alert">${count(receipt.skipped, 'سطر واحد لم يتغير', 'سطران لم يتغيرا', 'سطور لم تتغير', 'سطراً لم يتغير')} لأن المكتب سبق إليه.</div>` : ''}
+      ${cards.map(x => { const l = rows(x); return `<section class="box"><div class="row"><h2>${t(x.c.name)}</h2>${l.length ? '' : '<span class="quiet">لا جديد</span>'}</div>${officeNote(x.c)}${l.length ? `<dl>${l.map(([k, v]) => `<dt>${t(k)}</dt><dd dir="auto">${t(v)}</dd>`).join('')}</dl>${link('again', 'عدّل ما أرسلت', { card: x.c.id }, 'عدّل ما أرسلت في ' + x.c.name)}` : ''}</section>`; }).join('')}
       <section class="box"><h2>أين ظهر الآن</h2><ul class="where"><li>قائمة المكتب</li><li>صفحة المحفظة</li><li>سجل البطاقة باسمك ووقته</li></ul>${office ? '<p class="quiet">الأسماء والأيام المقترحة وإغلاق البوابة عند المكتب بانتظار التأكيد.</p>' : ''}</section>
       ${btn('back', 'عُد إلى بطاقاتي')}</main>`;
   },
@@ -280,6 +280,7 @@ function draftText() {
 
 function render({ focus = '', head = false } = {}) {
   if (!page) return;
+  take();
   const c = view.card ? cardOf(view.card) : null, r = view.req ? c?.reqs.find(x => x.id === view.req) : null;
   if ((view.card && !c) || (view.req && !r)) view = { v: 'list' };
   root.innerHTML = (VIEWS[view.v] || VIEWS.list)(c, r);
@@ -312,32 +313,70 @@ async function submit(ids) {
   const body = st.last.body, res = await post({ action: 'send', ...body });
   busy = false;
   if (res.ok) {
-    page = res; openedAt = Date.now();
+    page = res; askedAt = Date.now();
     for (const b of body.cards) delete st.drafts[b.id];
     st.last = null; st.fail = null; save(); receipt = { at: res.sent_at, cards: body.cards, skipped: (res.skipped || []).length };
     go({ v: 'receipt' }, { replace: view.v !== 'list' }); say('وصل تحديثك'); return;
   }
   if (res.code === 'link') { calm(res.error); return; }
-  if (res.code === 'stale') { await refresh(true); return; }
+  if (res.code === 'stale') { await refresh(); return; }
   if (['contact', 'long', 'invalid'].includes(res.code)) { note = res.error; render(); scrollTo(0, 0); return; }
   st.fail = { ids: st.last.ids, text: res.code === 'net' ? '' : res.error || '' }; save(); render(); root.querySelector('.fail')?.scrollIntoView({ block: 'center' });
 }
 /* تغيّرت البطاقات عند المكتب: نقرأها من جديد، وتبقى المسودة إلا ما زال مكانه */
-async function refresh(tell = false) {
+async function refresh() {
   busy = true; render(); const res = await post({ action: 'open' }); busy = false;
   if (!res.ok) { if (res.code === 'link') calm(res.error); else { st.fail = st.last ? { ids: st.last.ids, text: '' } : null; render(); } return; }
-  const n = adopt(res);
-  if (tell) note = n ? `تغيّرت بطاقاتك عند المكتب، فسقط من مسودتك ${count(n, 'سطر واحد', 'سطران', 'سطور', 'سطراً')} لم يعد له مكان. راجعها ثم أرسل.` : 'تغيّرت بطاقاتك عند المكتب. راجعها ثم أرسل.';
-  render(); if (tell) scrollTo(0, 0);
+  note = moved(adopt(res)) || 'تغيّرت بطاقاتك عند المكتب. راجعها ثم أرسل.';
+  render(); scrollTo(0, 0);
 }
+const moved = (n) => n ? `تغيّرت بطاقاتك عند المكتب، فسقط من مسودتك ${count(n, 'سطر واحد', 'سطران', 'سطور', 'سطراً')} لم يعد له مكان. راجعها ثم أرسل.` : '';
 function adopt(res) {
-  page = res; openedAt = Date.now(); let n = 0;
+  page = res; askedAt = Date.now(); let n = 0;
   for (const [id, d] of Object.entries(st.drafts)) {
-    const c = cardOf(id); if (!c) { delete st.drafts[id]; n++; continue; }
+    const c = cardOf(id), told = d.from && (c ? !dirty(c) : d.from === JSON.stringify(cardBody(id, d))), had = n;   /* «عدّل ما أرسلت» بلا تغيير: كله وصل من قبل */
+    if (!c) { if (!told && !isEmptyCard(d)) n++; delete st.drafts[id]; continue; }
     if (d.gate && !(gateBy(c, d.gate.id) && gateBy(c, d.gate.id).status !== 'completed')) { d.gate = null; n++; }
     for (const [eid, e] of Object.entries(d.entries || {})) if (!c.reqs.some(r => r.id === e.req)) { delete d.entries[eid]; n++; }
+    if (told) { n = had; d.from = JSON.stringify(cardBody(id, pruned(c))); }   /* فلا يُقال إن شيئاً سقط، ولا يصير مسودة تُرسل ثانية */
   }
-  tidy(); return n;
+  const reqs = new Set(page.cards.flatMap(c => c.reqs.map(r => r.id)));   /* اسم كُتب ولم يُضف، ومطلوبه حُذف */
+  for (const [id, f] of Object.entries(st.forms)) if (!reqs.has(id)) { if (cleanText(f.name)) n++; delete st.forms[id]; }
+  tidy(view.card); return n;
+}
+
+/* ─── العودة إلى الصفحة: قراءة صامتة. لا مؤقت: كل فتح يُسجَّل عند المكتب وله حد في اليوم ───
+   الجديد ينتظر ما دام يكتب أو يُرسل، ولا يعيد رسم شاشة كتابة فيها ما لم يُرسل */
+const AGE = 60000;
+const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+const waits = () => busy || typing() || (['update', 'req', 'confirm', 'wrong'].includes(view.v) && page.cards.some(unsent));
+const same = (x, y) => { const k = ({ again, skipped, sent_at, wrong, ...rest }) => JSON.stringify(rest); return k(x) === k(y); };
+async function reread() {
+  if (document.hidden || !page || busy || Date.now() - askedAt <= AGE) return;
+  askedAt = Date.now(); const was = page, res = await post({ action: 'open' });
+  if (page !== was) return;   /* أرسل أثناءها فوصله أحدث منها */
+  if (!res.ok) { if (res.code === 'link') stopped(res.error); return; }   /* لا شبكة، أو طلبات كثيرة: ما في الشاشة يبقى */
+  held = { res, was }; settle();
+}
+/* وصل ما ينتظر وفرغ: يُرسم في مكانه، والمؤشر يبقى على زره */
+function settle() {
+  if (!held || waits()) return;
+  if (held.was !== page || same(held.res, page)) { held = null; return; }
+  const d = document.activeElement?.dataset, key = d?.do ? Object.entries(d).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join('') : '', y = scrollY;
+  render(); if (note) { scrollTo(0, 0); return; }
+  if (key) root.querySelector(key)?.focus({ preventScroll: true }); scrollTo(0, y);
+}
+/* قبل كل رسم: ما وصل يُعتمد إن فرغ، وما سقط من مسودته يُقال */
+function take() {
+  if (!held || waits()) return;
+  const { res, was } = held; held = null; if (was !== page || same(res, page)) return;
+  if (page.wrong) res.wrong = true;
+  note = moved(adopt(res)) || note;
+}
+/* أُوقف الرابط وفي جواله ما لم يُرسل: القول فوق ما كتب، وما كتبه يبقى أمامه */
+function stopped(text) {
+  if (!page.cards.some(unsent)) { calm(text); return; }
+  note = text; root.querySelector('main > .alert:not(.fail)')?.remove(); root.querySelector('main')?.insertAdjacentHTML('afterbegin', alertBox());
 }
 
 /* ─── الأفعال ─── */
@@ -430,7 +469,8 @@ addEventListener('popstate', (ev) => { view = ev.state?.view || { v: 'list' }; e
 addEventListener('hashchange', () => { if (location.hash.slice(1).trim() !== token) location.reload(); });
 addEventListener('online', () => { if (st.fail) { say('عاد الاتصال. أعد الإرسال'); } });
 /* صفحة بقيت مفتوحة: تُقرأ من جديد حين يعود إليها، ولا تُقاطع كتابته */
-document.addEventListener('visibilitychange', () => { if (!document.hidden && page && !busy && view.v === 'list' && Date.now() - openedAt > 600000) refresh(); });
+document.addEventListener('visibilitychange', reread); addEventListener('pageshow', reread);
+root.addEventListener('focusout', () => setTimeout(settle, 400));   /* بعد النقرة التي أخرجته من الحقل، فلا يُستبدل زرها قبل أن تصل */
 
 /* ─── الفتح ─── */
 async function start() {
@@ -439,7 +479,8 @@ async function start() {
   root.innerHTML = '<p class="wait" role="status">نفتح بطاقاتك…</p>';
   const res = await post({ action: 'open' });
   if (!res.ok) { calm(res.code === 'net' ? 'لا اتصال الآن. تأكد من الشبكة ثم أعد المحاولة.' : res.error, { retry: res.code !== 'link' }); return; }
-  adopt(res); view = history.state?.view || { v: 'list' }; if (view.v === 'receipt') view = { v: 'list' };
+  view = history.state?.view || { v: 'list' }; if (view.v === 'receipt') view = { v: 'list' };
+  note = moved(adopt(res));
   history.replaceState({ view }, ''); render();
 }
 start();

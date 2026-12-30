@@ -89,7 +89,7 @@
 .plc-help{ border-top:1px solid var(--line); padding:var(--s-2) var(--s-4); display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2) var(--s-3); }
 .plc-help > p{ margin:0; flex:1 1 200px; min-width:0; overflow-wrap:anywhere; }
 
-/* «رابط لشخص» */
+/* «رابط لشخص»، و«من يحدّثها»، و«بطاقات {الاسم}» */
 .plk{ display:grid; gap:var(--s-3); }
 .plk > [data-plk-who], .plk > [data-plk-cards], .plk [data-plk-found]{ display:grid; gap:var(--s-2); min-width:0; }
 .plk [hidden]{ display:none; }
@@ -98,9 +98,38 @@
 .plk ul{ list-style:none; margin:0; padding:0; display:grid; gap:4px; }
 .plk ul .btn{ width:100%; justify-content:flex-start; text-align:start; }
 .plk small{ color:var(--ink-3); font-weight:400; font-size:var(--m-sm, 12px); }
-.plk [data-k="new"]{ justify-self:start; }
 .plk .btn b, .plk .btn, .plk-who{ overflow-wrap:anywhere; min-width:0; }
 .plk-who{ margin:0; }
+.plk-who small{ display:block; font-size:13px; }
+/* من اختير: الاسم بارز وأفعاله بجانبه */
+.plk-one{ display:flex; flex-wrap:wrap; align-items:center; gap:2px var(--s-2); min-height:52px; box-sizing:border-box; padding:6px 12px; background:var(--gold-bg-soft); border:1px solid var(--line); border-radius:var(--r-md); }
+.plk-one > .plk-who{ flex:1 1 140px; min-width:0; font-size:var(--fs-lg); }
+.plk-one > .plk-live{ flex-basis:100%; }
+.plk-sec{ display:grid; gap:var(--s-2); min-width:0; justify-items:start; }
+.plk-sec > *{ max-width:100%; }
+.plk-sec > .plk-one, .plk-sec > .plk-ask, .plk-sec > [data-pk]{ width:100%; }
+.plk-sec h4{ margin:0; font-size:14px; }
+.plk [data-w]:empty{ display:none; }
+.plk-live, .plk-warn{ margin:0; color:var(--warn-ink); font-size:13px; overflow-wrap:anywhere; }
+.plk-ask{ display:grid; gap:var(--s-2); justify-items:start; box-sizing:border-box; background:var(--danger-bg); border-radius:var(--r-md); padding:var(--s-2) var(--s-3); }
+.plk-ask p{ margin:0; color:var(--danger); font-weight:600; overflow-wrap:anywhere; }
+
+/* اختيار شخص (person-picker.js): القائمة ظاهرة من أول لحظة */
+.ppk{ display:grid; gap:var(--s-2); min-width:0; }
+.ppk-top{ display:flex; align-items:center; justify-content:space-between; min-height:28px; }
+.ppk-list{ max-height:min(44vh, 320px); overflow:auto; overscroll-behavior:contain; border:1px solid var(--line-vstrong); border-radius:var(--r-md); background:var(--paper); }
+.ppk-list:focus-visible{ outline:2px solid var(--gold-icon); outline-offset:1px; }
+.ppk .ppk-sec{ position:sticky; top:0; z-index:1; margin:0; padding:8px 12px 6px; background:var(--soft-warm); color:var(--ink-2); font-size:13px; font-weight:700; }
+.ppk-o{ display:grid; grid-template-columns:minmax(0, 1fr) auto; align-content:center; align-items:center; gap:0 var(--s-2); min-height:52px; box-sizing:border-box; padding:6px 12px; border-top:1px solid var(--line); scroll-margin-top:36px; cursor:pointer; }
+.ppk-o b, .ppk-o small{ grid-column:1; overflow-wrap:anywhere; }
+.ppk .ppk-o small{ font-size:13px; }
+.ppk-o em{ grid-column:2; grid-row:1 / span 2; font-style:normal; font-size:13px; color:var(--ink-3); }
+.ppk-o b:only-of-type:not(:has(~ small)){ grid-row:1 / span 2; }
+.ppk-o:hover:not([aria-disabled]), .ppk-o[aria-selected="true"]{ background:var(--gold-bg); }
+.ppk-o:hover:not([aria-disabled]) :is(small, em), .ppk-o[aria-selected="true"] :is(small, em){ color:var(--ink-2); }
+.ppk-o[aria-disabled]{ cursor:default; background:var(--softest); }
+.ppk-o[aria-disabled] em{ color:var(--gold-ink); font-weight:700; }
+.ppk [data-none]:empty, .ppk [data-new]:empty{ display:none; }
 .plk-kept{ display:grid; gap:var(--s-2); justify-items:start; font-size:14px; }
 .plk-kept:empty{ display:none; }
 .plk-kept p{ margin:0; overflow-wrap:anywhere; }
@@ -113,9 +142,12 @@
 .plk-card small{ display:block; }
 .plk-card input{ flex:none; }
 .plk-card select{ flex:0 1 190px; }
+.plk-card select.plk-wide{ flex:1 1 100%; }
+.plk-card .plk-warn{ flex-basis:100%; }
+[data-his] .plk-cards{ max-height:none; }
+[data-his] [data-h="cards"]{ display:grid; gap:var(--s-3); }
 
-.modal-body:has(.plk, .plc-dlg) [data-name]{ min-height:44px; }
-.plc-dlg{ margin:0; }
+.modal-body:has(.plk) [data-name]{ min-height:44px; }
 
 /* «بطاقاته» في ملف الفرد */
 .pcd{ border-top:1px solid var(--line); padding:var(--s-2) 0; display:grid; gap:2px; font-size:14px; }
