@@ -35,6 +35,12 @@ export function gateState(g, today) {
   const key = g.status === 'completed' ? 'done' : rep ? 'pending' : end && today > end ? 'late' : start && today >= start ? 'active' : 'todo';
   return { key, ar: GATE_STATES[key], note: key === 'pending' && end && rep > end ? 'أُغلقت بعد موعدها' : '' };
 }
+/* هل تسمّي العبارة أشهر البوابة كلها ولا شهراً غيرها؟ نُقلت أو امتدت: عبارة الشهر القديم تسقط. ووصف بلا شهر («يشمل ورشة») ليس موعداً */
+function namesMonths(text, s, e) {
+  const said = new Set(text.split(/[^\u0621-\u064A]+/).map(w => MONTHS.findIndex(m => w === m || (/^[وبلف]/.test(w) && w.slice(1) === m))).filter(i => i > -1));
+  const has = new Set(); for (let m = +s.slice(0, 4) * 12 + +s.slice(5, 7) - 1, to = +e.slice(0, 4) * 12 + +e.slice(5, 7) - 1; m <= to; m++) has.add(m % 12);
+  return said.size === has.size && [...has].every(m => said.has(m));
+}
 /* الشهر ما دامت البوابة على أشهر كاملة (وبعبارة الخطة إن وُجدت)؛ وإن حُرّك موعدها فاليوم نفسه */
 export function gateWhen(g, reqs = []) {
   const s = gs(g), e = ge(g);
@@ -42,7 +48,7 @@ export function gateWhen(g, reqs = []) {
   if (reqs.some(r => r.kind === 'dates' && (r.gate ?? r.phase_id) === g.id && chosenDay(r) === e)) return dayText(e);   /* اليوم الذي ثبّته المكتب، ولو كان آخر الشهر */
   if (s.slice(8) !== '01' || addDays(e, 1).slice(8) !== '01') return dayText(e);
   const a = MONTHS[+s.slice(5, 7) - 1], b = MONTHS[+e.slice(5, 7) - 1];
-  if (g.when && !MONTHS.some(m => m !== a && g.when.startsWith(m))) return g.when;   /* نُقلت إلى شهر آخر: عبارة الشهر القديم تسقط */
+  if (g.when && namesMonths(g.when, s, e)) return g.when;
   return s.slice(0, 7) === e.slice(0, 7) ? a : `${a} – ${b}`;
 }
 

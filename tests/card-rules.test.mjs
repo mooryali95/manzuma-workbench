@@ -143,7 +143,13 @@ test('كلمات المقعد كلمات المنصة نفسها', () => { for (
 
 test('البوابة المنقولة إلى شهر كامل آخر لا تعرض عبارة شهرها القديم', () => {
   const g = (m, when) => ({ id: 'g', start: `2027-0${m}-01`, end: m === 2 ? '2027-02-28' : '2027-03-31', when });
-  assert.equal(R.gateWhen(g(2, 'فبراير، قبل رمضان')), 'فبراير، قبل رمضان'); assert.equal(R.gateWhen(g(3, 'فبراير، قبل رمضان')), 'مارس'); assert.equal(R.gateWhen(g(3, 'بعد العيد')), 'بعد العيد');
+  assert.equal(R.gateWhen(g(2, 'فبراير، قبل رمضان')), 'فبراير، قبل رمضان'); assert.equal(R.gateWhen(g(3, 'فبراير، قبل رمضان')), 'مارس'); assert.equal(R.gateWhen(g(3, 'مارس، بعد العيد')), 'مارس، بعد العيد');
+  for (const t of ['فبراير، قبل رمضان', 'فبراير، في رمضان']) assert.equal(R.gateWhen(g(2, t)), t);
+  assert.equal(R.gateWhen(g(3, 'بعد العيد')), 'مارس', 'عبارة لا تسمّي الشهر لا تحل محله');
+  assert.equal(R.gateWhen(g(3, 'يشمل ورشة')), 'مارس', 'وصف وليس موعداً'); assert.equal(R.gateWhen(g(3, 'ممارسة وتدريب')), 'مارس');
+  const long = (when) => R.gateWhen({ id: 'x', start: '2027-02-01', end: '2027-03-31', when });
+  assert.equal(long('فبراير، قبل رمضان'), 'فبراير – مارس', 'امتدت إلى مارس فسقطت عبارة فبراير'); assert.equal(long('فبراير ومارس'), 'فبراير ومارس');
+  assert.equal(R.gateWhen(g(2, 'فبراير ومارس')), 'فبراير', 'قُصرت فسقطت العبارة');
 });
 test('يوم حدث لا يكون قادماً، ويوم مُسوّد بعد اختيار المكتب لا يحبس البطاقة', () => {
   const T = '2027-01-05', err = (req, e) => R.draftError({ ...R.newDraft(), entries: { x: { req: 'r', ...e } } }, T, [{ id: 'r', entries: [], ...req }])?.text;
