@@ -2,7 +2,7 @@
  * deck-move-model.js — هل يتم الإفلات فوراً أم بعد معاينة؟ دالة نقية فوق movePlan (move-model.js)، بلا كتابة.
  * القاعدة: لا نسأل إلا حين يكون في النقل ما يُقرَّر: مجلس أو كيان آخر، أو ما يبقى خلفه، أو أعمال أخرى للبراند.
  */
-import { movePlan, movingText } from './move-model.js';
+import { movePlan, movingText, quoted } from './move-model.js';
 import { brandHome, brandWorks, stagesOf } from './brand-journey-model.js';
 import { count } from './ar.js';
 import { inPlan } from './council-board-model.js';
@@ -42,7 +42,7 @@ export function moveFacts(v) {
   if (v.why.includes('council')) out.push(['who', 'من يحرّره', 'محرّرو المجلس الجديد. من كان يحرّره في المجلس الحالي وحده يفقد ذلك.']);
   if (v.approved && v.why.includes('council')) out.push(['base', 'خط الأساس', 'العمل معتمد. يظهر «محذوفاً» في مقارنة خط المجلس الحالي، ولا خط له في المجلس الجديد حتى تعتمده فيه.']);
   else if (v.why.includes('council') && v.inPlan) out.push(['base', 'الاعتماد', 'يُعتمد مع خطة المجلس الجديد.']);
-  if (P.moving.length) out.push(['with', 'ينتقل معه', v.withText]);
+  if (P.moving.length) out.push(['with', 'ينتقل معه', `${v.withText}: ${quoted(P.moving)}`]);
   if (v.homeFollows) out.push(['home', 'موطن البراند', 'يتبع بطاقته إلى المحفظة الجديدة.']);
   if (v.brand && v.why.includes('org')) out.push(['org', 'كيان البراند', `يبقى «${v.orgName}» كياناً أساساً. تغييره من صفحة البراند.`]);
   if (P.staying.length) out.push(['stay', 'يبقى في مكانه', count(P.staying.length, 'work') + ' لأن محفظته المحددة غير هذه']);

@@ -14,13 +14,17 @@
  * فيها. النقر في أي مكان آخر أو Esc يلغي. النقرة القصيرة تبقى كما هي.
  */
 
+import { toastInfo } from './toast.js';
+
 /* جهاز لمسي أساساً: تتغير نصوص الإرشاد */
 export const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
 
-let currentDrag = null;
+let currentDrag = null, dragEl = null;
 const zones = new Set();           /* { el, types, onDrop } */
 let picked = null;                 /* { payload, el } */
 const LONG_PRESS_MS = 450;
+
+const prune = () => zones.forEach(z => { if (!z.el.isConnected) zones.delete(z); });   /* لا عند التسجيل: الوجهة تُسجَّل قبل إلحاقها */
 
 function clearPick() {
   if (!picked) return;
@@ -34,8 +38,8 @@ function clearPick() {
 let hint = null;
 function pick(el, payload) {
   clearPick();
-  zones.forEach(z => { if (!z.el.isConnected) zones.delete(z); });
-  const ready = [...zones].filter(z => z.el.isConnected && z.types.includes(payload.type));
+  prune();
+  const ready = [...zones].filter(z => z.types.includes(payload.type));
   if (!ready.length) return;
   picked = { payload, el };
   el.classList.add('dd-picked');
@@ -61,6 +65,16 @@ if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
 }, true);
 if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked) clearPick(); });
 
+/* رسمٌ أزال العنصر المسحوب: المتصفح لا يرسل له dragend، فيبقى «سحب جارٍ» يوقف التحديث الحي. يُلغى هنا ويُقال */
+export function dropLostDrag() {
+  if (!dragEl || dragEl.isConnected) return;
+  const lost = !!currentDrag;
+  currentDrag = dragEl = null;
+  document.dispatchEvent(new Event('dragend'));
+  if (lost) toastInfo('أُعيد رسم الصفحة فأُلغي السحب. اسحب مرة أخرى');
+}
+if (typeof document !== 'undefined') for (const t of ['dragover', 'pointermove', 'pointerdown', 'keydown']) document.addEventListener(t, dropLostDrag, true);
+
 export function wireDraggable(el, payload, { onPick = null } = {}) {
   el.draggable = true;
   /* ضغط مطوّل باللمس = التقاط */
@@ -84,14 +98,15 @@ export function wireDraggable(el, payload, { onPick = null } = {}) {
   });
   el.addEventListener('contextmenu', (e) => { if (picked?.el === el || el.dataset.ddJustPicked) e.preventDefault(); });
   el.addEventListener('dragstart', (e) => {
-    currentDrag = payload;
+    prune();
+    currentDrag = payload; dragEl = el;
     el.classList.add('dragging');
     e.dataTransfer.effectAllowed = 'move';
     try { e.dataTransfer.setData('text/plain', JSON.stringify(payload)); } catch {}
   });
   el.addEventListener('dragend', () => {
     el.classList.remove('dragging');
-    currentDrag = null;
+    currentDrag = dragEl = null;
     document.querySelectorAll('[data-drag-over="true"], [data-drag-invalid="true"]').forEach(z => {
       z.dataset.dragOver = 'false';
       z.dataset.dragInvalid = 'false';

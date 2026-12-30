@@ -4,14 +4,16 @@
  *   هدف العام ومستهدفاته بحالة اعتمادها، المحافظ الثلاث بما تحتها، وموضع كل منتج اليوم ونهاية السنة.
  * الكتابة الوحيدة هنا نقل البطاقة بين المحافظ في «التشغيل» (components/deck-move.js)؛ وما سواه في «الخطط السنوية» وصفحة العمل. النموذج في plan-deck-model.js.
  */
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, stripOrgSuffix, fixCouncilName } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { planningScope, planParams, councilData, overviewOf } from '../council-data.js';
 import { annualModel } from '../annual-model.js';
 import { planStateOf, deckTargets, stageTrack, designLoad, panorama, topPlan, TARGET_STATES, TRACK, TRACK_LABEL, KIND_TITLE } from '../plan-deck-model.js';
 import { TOUCH } from '../components/drag-drop.js';
-import { bindDeckMove } from '../components/deck-move.js';
+import { bindDeckMove, lastMoved } from '../components/deck-move.js';
 import { canWriteCouncil } from '../council-gate.js';
 import { lifeOf } from '../lifecycle-model.js';
+import { visibleOrg } from '../components/board-context.js';
+import { resolveHome } from '../hierarchy-model.js';
 import { resolveKind } from '../kind-model.js';
 import { isDone } from '../health-model.js';
 import { basisNote } from '../kpi-model.js';
@@ -21,12 +23,39 @@ import { filterBarHtml, bindFilterBar } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { dualDate, riyadhToday } from '../dates.js';
 
-/* محافظ النطاق الحية بترتيبها، ولو كانت فارغة: الفارغة وجهة أيضاً. «كل الكيانات» بلا اختيار يعرض ما فيه أعمال وحده */
+/* محافظ النطاق الحية بترتيبها، ولو كانت فارغة: الفارغة وجهة أيضاً. ما كيانه محجوب عن المستخدم لا يُذكر */
 function scopePortfolios(store, f) {
-  const full = store.full, life = lifeOf(full), org = new Map((full.councils || []).map(c => [String(c.id), String(c.org_id ?? '')]));
+  const full = store.full, life = lifeOf(full), org = orgOf(store), at = (p) => Number(store.orgById?.(org(p))?.sort_order ?? 0);
   const on = (set, v) => !set?.length || set.map(String).includes(String(v));
-  return (full.portfolios || []).filter(p => p.is_active !== false && life.isLive('portfolios', p) && on(f.pf, p.id) && on(f.c, p.council_id) && on(f.o, org.get(String(p.council_id))) && ((f.o || []).length || (f.c || []).length || (f.pf || []).length))
-    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  return (full.portfolios || []).filter(p => p.is_active !== false && life.isLive('portfolios', p) && on(f.pf, p.id) && on(f.c, p.council_id) && on(f.o, org(p)) && (!org(p) || visibleOrg(store, org(p))))
+    .sort((a, b) => at(a) - at(b) || (a.sort_order ?? 0) - (b.sort_order ?? 0));   /* محافظ الكيان الواحد متجاورة */
+}
+const orgOf = (store) => { const by = new Map((store.full.councils || []).map(c => [String(c.id), String(c.org_id ?? '')])); return (p) => (store.orgsEnabled && by.get(String(p.council_id))) || ''; };
+/* «كل الكيانات»: المحفظة بلا نوع لها عمودها دائماً، والفارغة في عمود فيه غيرها تُجمع في صف واحد. وباختيار كيان أو مجلس أو محفظة: كلها أعمدة */
+function splitEmpty(cols, f) {
+  if ([f.o, f.c, f.pf].some(x => x?.length)) return [];
+  return cols.filter(c => c.key in KIND_TITLE && c.count).flatMap(c => {
+    const out = c.portfolios.filter(p => !p.rows.length);
+    c.portfolios = c.portfolios.filter(p => p.rows.length);
+    return out;
+  });
+}
+/* المكان مع الاسم: الكيان حين تتعدد الكيانات على الصفحة، ومعه المجلس إن تكرر الاسم في الكيان نفسه */
+function placer(store, list) {
+  const pf = new Map((store.full.portfolios || []).map(p => [String(p.id), p])), org = orgOf(store), o = (p) => org(pf.get(p.id) || {});
+  const many = new Set(list.map(o)).size > 1, key = (p) => o(p) + '|' + p.name, seen = new Map();
+  for (const p of list) seen.set(key(p), (seen.get(key(p)) || 0) + 1);
+  return (p) => {
+    const row = o(p) && visibleOrg(store, o(p)) ? store.orgById(o(p)) : null, oName = row ? nm(row.name_ar || row.name || '') : '';
+    const c = seen.get(key(p)) > 1 ? (store.full.councils || []).find(x => String(x.id) === p.councilId) : null;
+    return [many ? oName : '', c ? stripOrgSuffix(fixCouncilName(nm(c.name_ar || c.name || '')), oName) : ''].filter(Boolean).join(' · ');
+  };
+}
+/* باختيار براند أو جهة: محفظة فيها أعمال ليست من الاختيار لا يُقال عنها «بلا أعمال» */
+function busyPortfolios(store, f) {
+  if (!Object.entries(f).some(([k, v]) => !['o', 'c', 'pf', 'arch'].includes(k) && !k.startsWith('_') && (Array.isArray(v) ? v.length : v))) return new Set();
+  const full = store.full, life = lifeOf(full);
+  return new Set(['products', 'initiatives', 'projects'].flatMap(t => (full[t] || []).filter(r => String(r.id) !== YEAR_ID && r.is_active !== false && life.isLive(t, r)).map(r => String(resolveHome(r, full).portfolioId))));
 }
 const KIND_TONE = { founding: 'gold', growth: 'teal', vision: 'rose', other: 'slate' };
 const STATE_PILL = { approved: ['teal', 'معتمد'], proposed: ['gold', 'مقترح'], unset: ['slate', 'بلا اعتماد'] };   /* «خارج الخطة» بلا شارة */
@@ -57,32 +86,38 @@ function workLine(r, partnerOf, mv) {
     <small>${esc([CARD[r.raw?.card_type] || TYPE[r.kind], partner].filter(Boolean).join(' · '))}</small>${p ? pill(...p) : ''}</li>`;
 }
 const listOf = (rows, partnerOf, mv) => `<ul role="list">${rows.map(r => workLine(r, partnerOf, mv)).join('')}</ul>`;
-const folds = new Map();   /* ما فتحه المستخدم أو طواه يبقى بعد إعادة الرسم */
+const folds = new Map();   /* ما فتحه المستخدم أو طواه بنفسه يبقى بعد إعادة الرسم */
 /* محتوى محفظة: بطاقات الخطة أولاً، ثم المشاريع التي ليست بطاقات، ثم الأعمال القائمة خارج الخطة مطوية (ومفتوحة إن لم يكن في المحفظة غيرها) */
 function pfBody(pfId, rows, partnerOf, mv) {
   const planned = rows.filter(r => r.inPlan), old = rows.filter(r => !r.inPlan);
   const main = planned.filter(r => r.kind !== 'project' || r.raw.card_type).sort((a, b) => a.sort - b.sort), projects = planned.filter(r => !main.includes(r));
-  const fold = (key, label, list) => (list.length ? `<details class="pd-proj" data-pd-fold="${attr(key + ':' + pfId)}"${folds.get(key + ':' + pfId) ?? !planned.length ? ' open' : ''}><summary>${label} · <span class="tnum">${list.length}</span></summary>${listOf(list, partnerOf, mv)}</details>` : '');
+  const fold = (key, label, list) => (list.length ? `<details class="pd-proj" data-pd-fold="${attr(key + ':' + pfId)}"${list.some(r => r.id === lastMoved.id) || (folds.get(key + ':' + pfId) ?? !planned.length) ? ' open' : ''}><summary>${label} · <span class="tnum">${list.length}</span></summary>${listOf(list, partnerOf, mv)}</details>` : '');
   return (main.length ? listOf(main, partnerOf, mv) : '') + fold('projects', 'المشاريع', projects) + fold('old', 'أعمال قائمة خارج الخطة', old);
 }
 
+const NO_WORK = 'لا أعمال هنا بعد', NO_MATCH = 'لا أعمال لهذا الاختيار';
+const placeHtml = (t) => (t ? `<small class="pd-place">${esc(t)}</small>` : '');
 const YEAR_ID = 'p27:year';   /* «مواعيد العام» صف تقويم لا عمل: رابط، ولا يُعدّ ولا يُنقل */
-function column(col, partnerOf, mv) {
+function column(col, partnerOf, mv, { placeOf, busy }) {
   const tone = KIND_TONE[col.kind] || 'slate', none = col.kind === 'none', one = col.portfolios.length === 1;
   const all = none ? col.rows : col.portfolios.flatMap(p => p.rows), rows = all.filter(r => r.id !== YEAR_ID), year = all.find(r => r.id === YEAR_ID);
   const planned = rows.filter(r => r.inPlan).length, doneN = rows.filter(r => isDone(r.raw)).length;   /* P1a: الخطة تعرض المنجز، والمحدِّد لا يعدّه: الفرق في الحاشية */
   const drop = (p) => `data-pd-drop="${attr(p.id)}"`;
+  const empty = (p) => (busy.has(p.id) ? NO_MATCH : NO_WORK), away = col.portfolios.some(p => busy.has(p.id));
   const body = (list, id) => pfBody(id, list.filter(r => r.id !== YEAR_ID), partnerOf, mv);
   return `<section class="pd-col ${tone}" data-pd-col="${attr(col.kind)}"${one ? ' ' + drop(col.portfolios[0]) : ''}>
-    <header><h4>${esc(none ? 'بلا محفظة' : one ? col.portfolios[0].name : KIND_TITLE[col.kind])}</h4>
-      <span class="tnum">${!rows.length ? 'بلا أعمال' : planned ? `${planned} في الخطة من ${rows.length}` : count(rows.length, 'work')}</span>${basisChip(doneN ? basisNote(rows.length, rows.length - doneN, [{ n: doneN, label: 'منجزة أو مغلقة' }]) : null)}</header>
+    <header><h4>${esc(none ? 'بلا محفظة' : one ? col.portfolios[0].name : KIND_TITLE[col.kind])}${one ? placeHtml(placeOf(col.portfolios[0])) : ''}</h4>
+      <span class="tnum">${!rows.length ? (away ? '' : 'بلا أعمال') : planned ? `${planned} في الخطة من ${rows.length}` : count(rows.length, 'work')}</span>${basisChip(doneN ? basisNote(rows.length, rows.length - doneN, [{ n: doneN, label: 'منجزة أو مغلقة' }]) : null)}</header>
     ${none ? body(rows, 'none')
       : !col.portfolios.length ? '<p class="pd-reserved">مساحة محفوظة<br><small>تُملأ بقرار لاحق</small></p>'
-      : one ? body(rows, col.portfolios[0].id) || '<p class="pd-reserved">لا أعمال هنا بعد</p>'
-      : col.portfolios.map(p => `<div class="pd-pf" ${drop(p)}><p class="pd-col-sub">${esc(p.name)}</p>${body(p.rows, p.id) || '<p class="pd-empty">لا أعمال هنا بعد</p>'}</div>`).join('')}
+      : one ? body(rows, col.portfolios[0].id) || `<p class="pd-reserved">${empty(col.portfolios[0])}</p>`
+      : col.portfolios.map(p => `<div class="pd-pf" ${drop(p)}><p class="pd-col-sub">${esc(p.name)}${placeHtml(placeOf(p))}</p>${body(p.rows, p.id) || `<p class="pd-empty">${empty(p)}</p>`}</div>`).join('')}
     ${year ? `<a class="pd-year" href="${attr(year.href)}">مواعيد العام</a>` : ''}
   </section>`;
 }
+
+/* الفارغة في صف واحد، وكل اسم فيه وجهة */
+const emptyRow = (list, { placeOf, busy }) => (list.length ? `<div class="pd-empties" data-pd-empties><p>${busy.size ? NO_MATCH : 'محافظ بلا أعمال'}</p>${list.map(p => `<div class="pd-slot" data-pd-drop="${attr(p.id)}"><b>${esc(p.name)}</b>${placeHtml(placeOf(p))}</div>`).join('')}</div>` : '');
 
 function trackRow(t, year) {
   const [name, tail] = split(t.name);
@@ -116,7 +151,8 @@ export function renderPlanDeck(root, store, router, params, { embedded = false, 
   for (const r of rows) r.plan = planStateOf(r.raw, phasesOf.get(r.id));
   const kindOf = (pf) => resolveKind('portfolio', pf, { kinds: store.portfolioKinds || [] });
   const pfs = scopePortfolios(store, f);
-  const cols = panorama(groups, kindOf, pfs), pfN = cols.reduce((n, c) => n + c.portfolios.length, 0);
+  const cols = panorama(groups, kindOf, pfs), all = cols.flatMap(c => c.portfolios), pfN = all.length;
+  const ctx = { placeOf: placer(store, all), busy: busyPortfolios(store, f) }, empties = splitEmpty(cols, f);
   const byKind = (c) => c.key in KIND_TITLE;   /* المحافظ بلا نوع و«بلا محفظة» فوق بعضها في العمود الرابع، فلا تنزل تحت أطول عمود */
   const mv = mode === 'lead' ? null : { can: (r) => canWriteCouncil(store, r.home.councilId) };
   const track = stageTrack(rows, { today, partnerOf });
@@ -153,7 +189,8 @@ export function renderPlanDeck(root, store, router, params, { embedded = false, 
     <section class="pd-block" aria-labelledby="pd-h-all">
       <div class="pd-block-h"><h3 id="pd-h-all" class="id-title">المحفظة كاملة</h3>
         <p>${esc(count(pfN, 'portfolio'))}${mv ? (TOUCH ? '. اضغط «انقل» في البطاقة' : '. اسحب البطاقة إلى محفظة أخرى، أو اضغط النقاط الست لتختار') : ''}</p></div>
-      <div class="pd-cols">${cols.filter(byKind).map(c => column(c, partnerOf, mv)).join('')}${cols.every(byKind) ? '' : `<div class="pd-stack">${cols.filter(c => !byKind(c)).map(c => column(c, partnerOf, mv)).join('')}</div>`}</div>
+      <div class="pd-cols">${cols.filter(byKind).map(c => column(c, partnerOf, mv, ctx)).join('')}${cols.every(byKind) ? '' : `<div class="pd-stack">${cols.filter(c => !byKind(c)).map(c => column(c, partnerOf, mv, ctx)).join('')}</div>`}</div>
+      ${emptyRow(empties, ctx)}
     </section>
 
     <section class="pd-block" aria-labelledby="pd-h-track">
@@ -168,6 +205,7 @@ export function renderPlanDeck(root, store, router, params, { embedded = false, 
     <footer class="pd-foot"><span>خطة ${year} · محفظة منظومة</span>${proposed ? '<span>التوزيع والتواريخ مقترحة للنقاش</span>' : ''}</footer>
   </section>`;
   if (mv) bindDeckMove(root.querySelector('.pd'), store, () => (router.softRefresh || router.refresh)?.call(router));
-  root.querySelectorAll('[data-pd-fold]').forEach(d => d.addEventListener('toggle', () => folds.set(d.dataset.pdFold, d.open)));
+  /* النقر وحده (وEnter نقر): الطية المرسومة مفتوحة تطلق toggle أيضاً، وذلك ليس اختياره */
+  root.querySelectorAll('[data-pd-fold] > summary').forEach(el => el.addEventListener('click', () => { const d = el.parentElement; folds.set(d.dataset.pdFold, !d.open); lastMoved.id = null; }));
   bindFilterBar(root, f, nf => router.navigate('roadmap', { ...planParams(nf), ...(embedded ? { pv: 'year' } : { view: 'plan' }), year }));
 }
