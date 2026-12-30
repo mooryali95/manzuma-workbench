@@ -30,6 +30,7 @@ import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
 import * as pm from './pm-model.js';
 import { inOneOp } from './one-op.js';
+import { own } from './own-action.js';
 import { sharingOn, writtenTasks } from './task-core.js';
 import { linkWas, linkBack } from './task-share.js';
 import { setSharing } from './outbox-model.js';
@@ -39,7 +40,7 @@ import { softFail } from './soft-fail.js';
 import { ITEM_KIND_AR, ITEM_KIND_TABLE, TABLE_KIND_AR } from './labels.js';
 import * as auditSum from './audit-summary.js';
 import { buildMembers, diffMembers, activeBaseline, toLegacyChanges } from './baseline-model.js';   /* v6.90 (م6) */
-import { NEW_DB_TABLE, NEW_TBL, restoreShape } from './data/realtime-tables.js';   /* G */
+import { NEW_DB_TABLE, NEW_TBL, newRealtimeTables, restoreShape } from './data/realtime-tables.js';   /* G */
 import { isLiveOrg } from './level-model.js';   /* S4 */
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
@@ -58,6 +59,13 @@ const DB_TABLE = {
   wb_orgs:'orgs', wb_council_kinds:'council_kinds', wb_portfolio_kinds:'portfolio_kinds',   /* v6.71 */
   ...NEW_DB_TABLE   /* G: جداول v6_98..v6_103 (المقاعد، سجل الانتماء، المتطلبات، البراند، الورش، الروابط) */
 };
+/* القراءة وحدها: تبدأ مع loadAll، ولا تُعتمد إلا إن نجح (تحميل فشل لا يمحو من يدير العمل) */
+async function readItemMembers(adapter) {
+  if (typeof adapter?.listItemMembers !== 'function') return [];
+  try { return pm.normMembers(await adapter.listItemMembers()); }
+  catch (e) { console.warn('item members skipped:', e?.message); return []; }
+}
+const CARD_EVENTS = new Set(newRealtimeTables({ cards: true, councilSeats: true }));   /* جداول قناة «wb-cards» */
 const NEW_SOFT = new Set(Object.values(NEW_DB_TABLE));
 /* v6_115: من يرى المهام تغيّر (مجلس العمل المتابع، أو خيار المجلس، أو ربط حساب). لا يصل حدث المهمة لمن لم يكن يراها، فتلزم قراءة كاملة */
 function audienceOf(full, p) {
@@ -166,10 +174,7 @@ export class Store {
     return pm.myWorks(items, this.itemMembers, this.myUserId, { isLive: (r) => this.life.isLive(r._tb, r) });
   }
   async loadItemMembers() {
-    if (typeof this.adapter?.listItemMembers !== 'function') { this._itemMembers = []; return []; }
-    try { this._itemMembers = pm.normMembers(await this.adapter.listItemMembers()); }
-    catch (e) { console.warn('item members skipped:', e?.message); this._itemMembers = []; }
-    return this._itemMembers;
+    return (this._itemMembers = await readItemMembers(this.adapter));
   }
   async setItemMember(itemId, userId, role) {
     if (!(this.auth ? this.auth.isOwner || this.canWrite : true)) throw new Error('منح مدير المشروع للمالك أو لمن يكتب في المجلس');
@@ -234,7 +239,7 @@ export class Store {
     throw e;
   }
 
-  markLocalWrite(act = '') { checkWriteGate(act); this.lastLocalWriteAt = Date.now(); }
+  markLocalWrite(act = '') { checkWriteGate(act); this.lastLocalWriteAt = Date.now(); own.mark(); }
 
   /* ─── v6.70: التكلفة والقيمة والمخاطر ───────────────────────── */
   get financeEnabled() { return Array.isArray(this.full?.finance); }
@@ -394,13 +399,13 @@ export class Store {
 
   /* ─── Lifecycle ─────────────────────────────────────────────── */
   async boot() {
-    const raw = await this.adapter.loadAll();
+    const members = readItemMembers(this.adapter), raw = await this.adapter.loadAll();   /* v6.74: معاً */
     this.full = migrate(raw);
     this._reapply();
     this.councilId = prefs.get(COUNCIL_KEY) || DEFAULT_COUNCIL;
     if (!this.councils.some(c => c.id === this.councilId)) this.councilId = this.councils[0]?.id || DEFAULT_COUNCIL;
     this._project();
-    await this.loadItemMembers();   /* v6.74 */
+    this._itemMembers = await members;
     this.loadPlans();   /* v6.2: ملخصات خطط المخطِّط (غير حاجب) */
     this.loadCmp().catch(e => console.warn('cmp load skipped:', e?.message || e));   /* v6.90: غير حاجب */
     import('./health-seal.js').then(m => { m.loadHealthPrev(this); m.autoSeal(this); })   /* v6.105 (م7): غير حاجب */
@@ -409,10 +414,10 @@ export class Store {
   }
 
   async reload() {
-    const raw = await this.adapter.loadAll();
+    const members = readItemMembers(this.adapter), raw = await this.adapter.loadAll();
     this.full = migrate(raw);
     this._reapply();   /* ما في الطابور يبقى ظاهراً بعد إعادة القراءة */
-    await this.loadItemMembers();   /* v6.74 */
+    this._itemMembers = await members;
     this.emit();
     return this.state;
   }
@@ -1468,10 +1473,10 @@ export class Store {
   }
 
   /* ─── Realtime (v4.3) ───────────────────────────────────────── */
-  /* Starts the adapter's realtime channel. Remote changes trigger a
-     debounced full reload; writes made from THIS tab within the last
-     2.5s are treated as self-echo and ignored. */
-  async startRealtime(onRemoteChange) {
+  /* يبدأ قنوات البث. كل حدث يُطبَّق على صفه وحده (applyRemote) ولو كان صدى كتابة من هذا التبويب: التطبيق نفسه لا يغيّر شيئاً حينها.
+     emit() هو الذي يعيد الرسم، ويؤجله auto-refresh.js ما دام المستخدم يكتب أو يفتح نافذة؛ فلا يعيد onRemoteChange رسم الصفحة.
+     onState(name, { joined, ok }): حال كل قناة. onCards(): تغيّر سطر في جداول البطاقات أو المقاعد. */
+  async startRealtime(onRemoteChange, { onState, onCards } = {}) {
     if (!this.adapter.subscribe) return false;
     /* v6.1: تحديث تزايدي — يُطبَّق السجل المتغيّر وحده بدل إعادة تحميل
        الجداول كلها. التطبيق idempotent فصدى كتابات هذا التبويب لا يغيّر شيئاً.
@@ -1482,12 +1487,19 @@ export class Store {
       this.emit();
       onRemoteChange?.();
     };
-    const ok = await this.adapter.subscribe((payload) => {
+    if (!this._rtVisBound) {   /* قبل جواب الاشتراك ومهما كان: التأكيد قد يتأخر، والأحداث تصل بعده */
+      this._rtVisBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && this._rtPending) flush();
+      });
+    }
+    return this.adapter.subscribe((payload) => {
       let changed;
       const was = audienceOf(this.full, payload);
       try { changed = this.applyRemote(payload); if (changed === true && was !== audienceOf(this.full, payload)) changed = null; }
       catch (e) { console.warn('realtime patch failed, full reload:', e.message); changed = null; }
       if (changed === false) return;              /* صدى أو لا جديد */
+      if (CARD_EVENTS.has(payload?.table)) onCards?.();
       if (changed === null) this._rtFull = true;   /* حدث لاحق في المهلة نفسها لا يلغي التحميل الكامل */
       clearTimeout(this._rtTimer);
       this._rtTimer = setTimeout(async () => {
@@ -1498,14 +1510,7 @@ export class Store {
         }
         flush();
       }, 250);
-    });
-    if (ok && !this._rtVisBound) {
-      this._rtVisBound = true;
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && this._rtPending) flush();
-      });
-    }
-    return ok;
+    }, onState);
   }
 
   /* يطبّق حدث postgres_changes على this.full.

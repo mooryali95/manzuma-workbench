@@ -11,6 +11,7 @@
 import { fixCouncilName } from '../terms.js';   /* اسم المجلس للعرض */
 import { makeEntry, entryId, baseOf, classifyError, defaultsFor, applyToState, DIRECT_TABLES, SENSITIVE_METHODS, offlineError, guardFinance, guardLinkedAmounts } from '../outbox-model.js';
 import { Outbox, runReplay, withReplayLock } from '../outbox.js';
+import { own } from '../own-action.js';
 
 const nav = () => (typeof navigator !== 'undefined' ? navigator : { onLine: true });
 
@@ -97,7 +98,8 @@ export class OutboxAdapter extends EventTarget {
     return this.outbox.list().some(e => e.status === 'pending' || e.status === 'inflight' || (e.table === table && e.key === String(key)));
   }
 
-  async _write(desc, direct, synth) {
+  _write(desc, direct, synth) { return own.during(() => this._save(desc, direct, synth)); }   /* نهاية الكتابة هي نهاية فعل المستخدم */
+  async _save(desc, direct, synth) {
     if (Object.hasOwn(DIRECT_TABLES, desc.table)) {   /* تُحفظ الآن أو تُرفض */
       if (!this.online) throw offlineError(DIRECT_TABLES[desc.table]);
       if (this._mustQueue(desc.table, desc.key)) throw Object.assign(new Error('تعديلات سابقة لم تصل بعد. انتظر وصولها ثم أعد'), { code: 'OFFLINE_SENSITIVE' });

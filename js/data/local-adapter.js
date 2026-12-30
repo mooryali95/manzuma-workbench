@@ -279,6 +279,13 @@ export class LocalAdapter extends DataAdapter {
       ruya_decision_push: (s.ruya_decision_push || []).map(r => ({ ...r })) });
   }
 
+  /* مرآة supabase-adapter.loadCards: البطاقات والمقاعد ومراحل أعمالها، بالصلاحية نفسها */
+  async loadCards(itemIds = []) {
+    const s = await this.loadAll(), ids = new Set(itemIds.map(String));
+    return { card_people: s.card_people, card_reqs: s.card_reqs, card_updates: s.card_updates, card_entries: s.card_entries,
+      council_seats: s.council_seats, project_phases: (s.project_phases || []).filter(p => ids.has(String(p.item_id))) };
+  }
+
   /* v6.70: المالية — مرآة RLS: بلا صلاحية لا قراءة ولا كتابة */
   async saveFinance(itemId, patch) {
     if (!localCanFinance()) throw Object.assign(new Error('new row violates row-level security policy for table "wb_item_finance"'), { code: '42501' });
