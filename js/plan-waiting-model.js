@@ -9,7 +9,7 @@
 import { visibleWorks } from './visible-works.js';
 import { resolveHome } from './hierarchy-model.js';
 import { approvalPlan } from './gates-model.js';
-import { isPlanLane } from './council-board-model.js';
+import { inPlan } from './council-board-model.js';
 import { count } from './ar.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -32,7 +32,7 @@ export function plansWaiting(full = {}, { level, access = null, year = null, onl
   for (const w of visibleWorks(full, access, { level, filter: false })) {
     const h = resolveHome(w, full), cid = S(h.councilId || pfs.get(S(h.portfolioId))?.council_id);
     if (only?.length && !only.map(S).includes(cid)) continue;
-    if (!isPlanLane(w.plan_lane) || !councils.has(cid)) { if (w.plan_state === 'proposed') blocked++; continue; }
+    if (!inPlan(w) || !councils.has(cid)) { if (w.plan_state === 'proposed') blocked++; continue; }
     (by.get(cid) || by.set(cid, []).get(cid)).push(S(w.id));
   }
   const rows = [];

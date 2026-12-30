@@ -133,7 +133,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
           ${r.state === 'proposed' ? '<span class="cb-prop">مقترح</span>' : ''}
           ${printing ? '' : closeChipFor(store, r.id)}
           ${printing ? '' : workBadgesFor(store.full, r.id)}
-          ${!printing && isOwner && store.canWrite && !isPlanLane(r.lane)
+          ${!printing && isOwner && store.canWrite && !r.inPlan
             ? `<button type="button" class="btn sm ghost cb-assign" data-assign-lane="${attr(r.id)}" aria-label="تحديد مسار ${attr(r.name)}">تحديد المسار</button>` : ''}
           <small class="cb-sub">${LEVEL[r.kind] || ''} · ${esc(HEALTH_LABEL[r.health] || '')}${r.state === 'unknown' ? ' · الاعتماد غير محدد' : ''}</small>
         </div>

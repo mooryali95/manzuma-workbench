@@ -1,5 +1,5 @@
 import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
-import { isPlanLane, planRows } from './council-board-model.js';
+import { planRows } from './council-board-model.js';
 import { resolveHome } from './hierarchy-model.js';
 import { supersedeMap } from './decisions-model.js';
 import { parseScoped, rawMatcher, serializeFilters } from './filters.js';
@@ -83,7 +83,7 @@ export function overviewOf(store, data, match, today, year = 2027) {
     row.end = phases.filter(p => p.start <= at && p.end >= at);
     row.pending = String(raw.orbit_decision || '').trim();
     row.outcome = latest.get(id)?.outcome;
-    row.classified = isPlanLane(row.lane);
+    row.classified = row.inPlan;
     const kpi = finance?.get(id);
     if (kpi && !kpi.deleted_at) row.kpi = { name: kpi.kpi_name, target: kpi.kpi_target, actual: kpi.kpi_actual, unit: kpi.kpi_unit };
     groups.get(key).rows.push(row);

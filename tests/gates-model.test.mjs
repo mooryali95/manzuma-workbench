@@ -89,3 +89,11 @@ test('approvalPlan: year limits phases to that year', async () => {
   assert.deepEqual(ids, ['a', 'c']);
   assert.equal(approvalPlan(full, {}).phases.length, 3);
 });
+
+test('بطاقات الخطة تُعتمد بلا مسار، وما ليس بطاقة ولا له مسار يبقى خارج الاعتماد', () => {
+  const full = { projects: [{ id: 'card', card_type: 'brand', plan_state: 'proposed' }, { id: 'year', import_batch: 'p27-cards-1', plan_state: 'proposed' }, { id: 'loose', plan_state: 'proposed' }],
+    project_phases: ['card', 'year', 'loose'].map(i => ({ id: 'g_' + i, item_id: i, end_date: '2027-02-28', plan_state: 'proposed' })) };
+  const plan = approvalPlan(full, { year: 2027 });
+  assert.deepEqual(plan.items.map(r => r.id), ['card', 'year']);
+  assert.deepEqual(plan.phases.map(r => r.id), ['g_card', 'g_year']);
+});

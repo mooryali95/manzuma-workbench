@@ -39,7 +39,7 @@ const FIXTURE = {
   orgs: [{ id: 'o1', name_ar: 'منظومة', kind: 'company', sort_order: 1, is_active: true }, { id: 'o2', name_ar: 'الأهلية للأيتام', kind: 'company', sort_order: 2, is_active: true }],
   councils: [C('c_a', 'المجلس التنفيذي', 'o1', 10), C('c_b', 'المجلس التأسيسي', 'o2', 20), C('c_d', 'مجلس الأمناء', 'o2', 30)],
   portfolios: chains.map(x => x.pf), concepts: chains.map(x => x.co), products: [], initiatives: [],
-  projects: [W('w_a', 'عمل النمو', 'a', 'growth', 'proposed'), W('w_b', 'عمل التأسيس', 'b', 'foundation', 'proposed'),
+  projects: [W('w_a', 'عمل النمو', 'a', 'growth', 'proposed'), { ...W('w_b', 'عمل التأسيس', 'b', null, 'proposed'), card_type: 'brand' }  /* بطاقة خطة: تُعتمد بلا مسار */,
     W('w_d', 'عمل معتمد', 'd', 'enablers', 'approved'), W('w_x', 'عمل بلا مسار', 'd', null, 'proposed')],
   project_phases: [ph('pa', 'w_a', '2027-01-01', '2027-03-31'), ph('ma', 'w_a', '2027-04-01', '2027-04-01', { is_milestone: true }),
     ph('pa28', 'w_a', '2028-01-01', '2028-03-31'), ph('pb', 'w_b', '2027-02-01', '2027-05-01')],
