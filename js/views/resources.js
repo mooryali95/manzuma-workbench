@@ -24,6 +24,7 @@ import { isOwner } from '../person-model.js';
 import { renderPerson } from './person.js';
 import { openPersonForm } from '../components/person-form.js';
 import { personCards } from '../cards-model.js';
+import { resolveHome } from '../hierarchy-model.js';
 import { riyadhToday } from '../dates.js';
 import { count } from '../ar.js';
 import { isLeadView } from '../components/hub-tabs.js';
@@ -158,24 +159,29 @@ function card(full, k, r, taskIndex, duplicate, ids, orgId) {
   </a>`;
 }
 
-/* أين يعمل الفرد حقاً: بطاقاته بأسمائها، ثم مقاعده وتشكيلاته ومهامه المفتوحة وما هو مسؤول عنه */
-export function workLine(full, id, w, ids = []) {
-  const cards = personCards(full, id, { today: riyadhToday(), ids, canWrite: () => false }).cards, tasks = w.tasks.filter(t => !t.done).length;
-  const mine = ['products', 'initiatives', 'projects'].flatMap(t => full[t] || []).filter(x => String(x.responsible_id) === String(id) && !x.deleted_at && !x.archived_at && x.is_active !== false).length;
-  return { cards: cards.map(c => c.name), rest: [w.seats.length && count(w.seats.length, ['مقعد', 'مقعدان', 'مقاعد', 'مقعداً']), w.formations.length && count(w.formations.length, 'formation'), tasks && `${count(tasks, 'task')} مفتوحة`.replace('مهمتان مفتوحة', 'مهمتان مفتوحتان'), mine && `مسؤول عن ${count(mine, 'work').replace('عملان', 'عملين')}`].filter(Boolean),
-    ambiguous: w.ambiguous };
+/* أين يعمل الفرد حقاً: بطاقاته بأسمائها، ثم مقاعده وتشكيلاته ومهامه المفتوحة وما هو مسؤول عنه.
+   ids: مجالس النطاق. w ما داخله وall كل ما له؛ وما خارجه أعداد في outside بلا أسماء */
+const SEATS = ['مقعد', 'مقعدان', 'مقاعد', 'مقعداً'], CARDS = ['بطاقة', 'بطاقتان', 'بطاقات', 'بطاقة'];
+export function workLine(full, id, w, ids = [], all = w) {
+  const own = personCards(full, id, { today: riyadhToday(), ids, canWrite: () => false }), open = (x) => x.tasks.filter(t => !t.done).length;
+  const works = ['products', 'initiatives', 'projects'].flatMap(t => full[t] || []).filter(x => String(x.responsible_id) === String(id) && !x.deleted_at && !x.archived_at && x.is_active !== false);
+  const mine = works.filter(x => !ids.length || ids.includes(String(resolveHome(x, full).councilId))).length;
+  const line = (seats, forms, tasks, n) => [seats && count(seats, SEATS), forms && count(forms, 'formation'), tasks && `${count(tasks, 'task')} مفتوحة`.replace('مهمتان مفتوحة', 'مهمتان مفتوحتان'), n && `مسؤول عن ${count(n, 'work').replace('عملان', 'عملين')}`].filter(Boolean);
+  return { cards: own.cards.map(c => c.name), rest: line(w.seats.length, w.formations.length, open(w), mine), ambiguous: w.ambiguous,
+    outside: [own.outside && count(own.outside, CARDS), ...line(all.seats.length - w.seats.length, all.formations.length - w.formations.length, open(all) - open(w), works.length - mine)].filter(Boolean) };
 }
 function personCard(store, r, taskIndex, duplicate, ids, orgId, can) {
-  const full = store.full, x = workLine(full, r.id, scopedWhere(full, 'ind', r.id, taskIndex, ids, orgId), ids), facets = r.facets || [], name = nm(r.name_ar || '');
+  const full = store.full, x = workLine(full, r.id, scopedWhere(full, 'ind', r.id, taskIndex, ids, orgId), ids, scopedWhere(full, 'ind', r.id, taskIndex, [])), facets = r.facets || [], name = nm(r.name_ar || '');
   const ent = r.entity_id ? (full.entities || []).find(e => String(e.id) === String(r.entity_id) && !e.deleted_at) : null, sub = [r.job_title, r.sector, ent && `يمثل ${nm(ent.name_ar)}`].filter(Boolean).join(' · ');
-  const orgs = facets.length ? facets.map(f => `<span class="rs-org"><b>${esc(nm(f.name))}</b> ${affBadge(f.aff)}${f.capacity == null ? '' : ` <small>${esc(f.used ? count(f.used, ['مقعد', 'مقعدان', 'مقاعد', 'مقعداً']) : 'لا مقعد')} من ${f.capacity}</small>`}</span>`).join('')
+  const orgs = facets.length ? facets.map(f => `<span class="rs-org"><b>${esc(nm(f.name))}</b> ${affBadge(f.aff)}${f.capacity == null ? '' : ` <small>${esc(f.used ? count(f.used, SEATS) : 'لا مقعد')} من ${f.capacity}</small>`}</span>`).join('')
     : `<span class="rs-org">${affBadge(r.affiliation)}${r.affiliation === 'internal' && full.features?.governance ? ' <span class="psn-warn">لم يُحدَّد كيانه</span>' : ''}</span>`;
+  const nothing = isOwner(store) ? (ids.length ? 'لا شيء له في هذا النطاق.' : 'بلا بطاقة ولا مقعد ولا مهمة بعد.') : `لا أعمال ظاهرة لك${ids.length ? ' في هذا النطاق' : ''}.`;
   const shown = x.cards.slice(0, 2), more = x.cards.length - shown.length;
   return `<article class="rs-card rs-person" data-rid="${attr(r.id)}" data-aff="${attr(affKey(r.affiliation))}">
     <div class="rs-card-h"><a class="rs-name" href="${attr(hrefOf({ rt: 'ind', rid: r.id }))}">${esc(name)}</a>${can ? `<button type="button" class="rs-pen" data-card-edit="${attr(r.id)}" data-mut aria-label="${attr(`عدّل بيانات ${name}`)}"><span aria-hidden="true">✎</span> عدّل</button>` : ''}</div>
     ${sub ? `<p class="rs-role-l">${esc(sub)}</p>` : ''}${duplicate ? `<span class="rs-id">معرّف فرد · <bdi dir="ltr">${esc(r.id)}</bdi></span>` : ''}
     <div class="rs-chips">${orgs}</div>
-    <div class="rs-where" data-where>${x.cards.length ? `<p><b>${esc(count(x.cards.length, ['بطاقة', 'بطاقتان', 'بطاقات', 'بطاقة']))}</b>: ${esc(shown.join('، '))}${more ? `، و${more === 1 ? 'واحدة أخرى' : `${more} غيرها`}` : ''}</p>` : ''}${x.rest.length ? `<p>${esc(x.rest.join(' · '))}</p>` : ''}${x.ambiguous ? '<p>تشابه أسماء يحتاج مراجعة</p>' : ''}${!x.cards.length && !x.rest.length && !x.ambiguous ? `<p>${isOwner(store) ? 'بلا بطاقة ولا مقعد ولا مهمة بعد.' : 'لا أعمال ظاهرة لك.'}</p>` : ''}</div>
+    <div class="rs-where" data-where>${x.cards.length ? `<p><b>${esc(count(x.cards.length, CARDS))}</b>: ${esc(shown.join('، '))}${more ? `، و${more === 1 ? 'واحدة أخرى' : `${more} غيرها`}` : ''}</p>` : ''}${x.rest.length ? `<p>${esc(x.rest.join(' · '))}</p>` : ''}${x.ambiguous ? '<p>تشابه أسماء يحتاج مراجعة</p>' : ''}${!x.cards.length && !x.rest.length && !x.ambiguous ? `<p>${nothing}</p>` : ''}${x.outside.length ? `<p data-outside>خارج هذا النطاق: ${esc(x.outside.join(' · '))}</p>` : ''}</div>
   </article>`;
 }
 

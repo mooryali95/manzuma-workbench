@@ -5,6 +5,9 @@ import { formProblem, writePerson } from '../js/components/person-form.js';
 import { searchRows } from '../js/components/person-give.js';
 import { filterResources } from '../js/resources-model.js';
 import { initials } from '../js/person-model.js';
+import { scopedWhere } from '../js/components/resource-memberships.js';
+import { resourceTaskIndex } from '../js/resources-model.js';
+import { workLine } from '../js/views/resources.js';
 
 const ORGS = [{ id: 'o1', name_ar: 'منظومة' }, { id: 'o2', name_ar: 'مهر' }];
 /* متجر صغير يسجل كل كتابة. fail: اسم ما يفشل */
@@ -75,4 +78,12 @@ test('القائمة تُبحث بالمسمى، وقوائم «أضفه إلى�
   const rows = [{ id: '1', name: 'مجلس الأمناء', sub: 'منظومة · المقعد 2 شاغر' }, { id: '2', name: 'مجلس التأسيس', sub: 'مهر' }];
   assert.deepEqual(searchRows(rows, 'الامناء منظومه').map(r => r.id), ['1']); assert.equal(searchRows(rows, ' ').length, 2); assert.equal(searchRows(rows, 'zz').length, 0);
   assert.doesNotMatch(initials('عادل (مثال)'), /[()]/);
+});
+test('داخل نطاق: ما له خارجه يُقال عدداً بلا اسم، و«مسؤول عن» بالنطاق نفسه', () => {
+  const w = (id, council_id, x = {}) => ({ id, name: 'سري ' + id, council_id, is_active: true, ...x });
+  const full = { features: { cards: true }, individuals: [{ id: 'p', name_ar: 'زياد' }], councils: [{ id: 'c1', org_id: 'o1', name_ar: 'أ' }, { id: 'c3', org_id: 'o2', name_ar: 'ب' }], council_seats: [{ id: 's', council_id: 'c1', individual_id: 'p', status: 'confirmed', seat_no: 1 }],
+    portfolios: [], concepts: [], initiatives: [], products: [w('r1', 'c1', { responsible_id: 'p' }), w('r3', 'c3', { responsible_id: 'p' })], projects: [w('k', 'c1', { card_type: 'brand' })], tasks: [], card_people: [{ id: 'cp', item_id: 'k', individual_id: 'p', role: 'main' }], card_reqs: [], card_updates: [], card_entries: [], project_phases: [] };
+  const index = resourceTaskIndex(full), at = (ids) => workLine(full, 'p', scopedWhere(full, 'ind', 'p', index, ids), ids, scopedWhere(full, 'ind', 'p', index, []));
+  const all = at([]); assert.deepEqual([all.cards.length, all.rest, all.outside], [1, ['مقعد واحد', 'مسؤول عن عملين'], []]);
+  const o2 = at(['c3']); assert.deepEqual([o2.cards, o2.rest, o2.outside], [[], ['مسؤول عن عمل واحد'], ['بطاقة واحدة', 'مقعد واحد', 'مسؤول عن عمل واحد']]); assert.doesNotMatch(o2.outside.join(), /سري/);
 });

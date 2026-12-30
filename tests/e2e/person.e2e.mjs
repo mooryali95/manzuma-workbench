@@ -6,6 +6,7 @@
  *   (9) موانع الدمج قبل زره، و«لا جديد» لا تُقال مع ما وصل
  *   (10) «عدّل بياناته»: نموذج واحد من الترويسة والقائمة و«＋» كل حقل، حفظ واحد و«تراجع» واحد، ورد ما فشل، ولا يمحو ما حفظه غيرك
  *   (11) الخانات الفارغة تعرض فعلها: بطاقة ومقعد ومسؤولية  (12) القائمة: القلم والمسمى والبحث به  (13) قراءة أقدم لا تمحو ما حُفظ
+ *   (14) قراءة تواصل بطيئة أو فاشلة، والرقم المعدّل من خارج الملف، والتركيز، والنطاق في القائمة
  *   (7) «القيادة» قراءة، بلا هاتف في «نظرة»  (8) بلا v6_115: الصفحة كما كانت. ومع كل عرض: لا تمرير أفقي، وأهداف 44، وإتاحة.
  * التشغيل: node tests/e2e/person.e2e.mjs
  */
@@ -115,6 +116,44 @@ async function list(browser, w, h) {
   check(await isOpen(page) === 1 && await page.locator('.field-invalid [data-name=affiliation]').count() === 1, '«＋ مورد»: الانتماء يُختار ولا يُفترض');
   await page.locator('[data-name=affiliation]').selectOption('internal'); await page.locator('[data-name=org]').selectOption('o2'); await save(page); const l = (await LS(page, 'individuals')).find(x => x.name_ar === 'ليلى العمري');
   check(l?.job_title === 'أمينة سر' && l.affiliation === 'internal' && (await rowsOf(page, 'resource_orgs', l.id)).map(r => `${r.org_id}:${r.affiliation}`).join() === 'o2:internal', 'وحُفظ المسمى والانتماء والكيان معاً', JSON.stringify(l)); await ctx.close();
+}
+/* مراجعة R1: قراءة تواصل بطيئة، ورقم حُفظ من خارج الملف، و«غيّره» ثم «أضفه»، والنطاق، والتركيز */
+async function review(browser, w, h) {
+  console.log(`${state.tag} (14) ما كشفته المراجعة`);
+  const seed = { ...CARDS, person_contacts: { [SA]: { phone: '0501', email: 'n@example.test' } }, resource_orgs: [...CARDS.resource_orgs, { id: 'roS2', org_id: 'o2', individual_id: SA, affiliation: 'external', created_at: AT }] };
+  const { ctx, page } = await open(browser, { w, h, seed, hash: at(SA) }); page.setDefaultTimeout(6000);
+  const about = () => T(page, '[data-card=about]'), focus = () => page.evaluate(() => document.activeElement?.getAttribute('data-person-edit') || document.activeElement?.tagName);
+  await until(page, () => /0501/.test(document.querySelector('[data-card=about]').innerText));
+  /* 1: من القائمة، ثم «تراجع» بعد مغادرتها */
+  await go(page, '#resources?rt=ind&f_o='); await openF(page, `[data-card-edit="${SA}"]`); await put(page, 'phone', '0999'); await save(page);
+  await go(page, at(SA)); check(/0999/.test(await about()), 'رقم عُدّل من القائمة يظهر في الملف', await about());
+  await undo(page); check(/0501/.test(await about()) && (await contact(page, SA)).phone === '0501', 'و«تراجع» من الملف بعد مغادرة القائمة يعيده فيه', await about());
+  await openF(page); await put(page, 'phone', '0777'); await save(page); await go(page, '#resources?rt=ind&f_o='); await undo(page); await go(page, at(SA)); check(/0501/.test(await about()), 'و«تراجع» بعد مغادرة الملف يصله', await about());
+  /* 5: التركيز */
+  await openF(page); await put(page, 'job_title', 'مدير'); await save(page); await page.waitForTimeout(200); check(await focus() === 'all', 'التركيز يعود إلى «عدّل بياناته» بعد الحفظ', await focus());
+  await page.locator('.psn-edit').focus(); await page.evaluate(() => window.__manzuma.router.softRefresh()); await page.waitForTimeout(200); check(await focus() === 'all', 'ويبقى عليه بعد تحديث الصفحة', await focus());
+  /* 4: النطاق */
+  await go(page, '#resources?rt=ind&f_o=o2'); const l = await T(page, `.rs-card[data-rid="${SA}"]`); check(/لا شيء له في هذا النطاق. خارج هذا النطاق: 3 بطاقات/.test(l) && !/بلا بطاقة|ملكة الكلمة/.test(l), 'داخل كيان: ما له خارجه يُقال عدداً', l); check(await over(page) <= 0, 'بلا تمرير أفقي');
+  /* 3 */
+  await go(page, at(OM)); await page.locator('[data-give=card]').click(); await page.waitForSelector('.ppk'); await page.locator('.ppk [role=option]').filter({ hasText: 'ملكة الكلمة' }).click(); await page.locator('#pgv-role').selectOption('main'); await page.locator('[data-k=again]').click(); await save(page);
+  const p = (await LS(page, 'card_people')).filter(r => r.item_id === 'w1' && !r.deleted_at).map(r => `${r.individual_id}:${r.role}`).sort().join(); check(p === `${OM}:main,${SA}:contributor` && await isOpen(page) === 0, '«غيّره» ثم «أضفه» يحفظ البطاقة والدور المختارين', p);
+  for (let i = 0; i < 2 && await isOpen(page); i++) { await page.locator('#modal-cancel').click(); await page.waitForTimeout(250); } await go(page, at(SA));
+  /* 2: قراءة بطيئة يفتحها الفحص */
+  await page.evaluate(() => { const a = window.__manzuma.store.adapter, f = a.personContact.bind(a); window.__q = []; a.personContact = (id) => (window.__pass ? f(id) : new Promise((ok, no) => window.__q.push({ ok: async () => ok(await f(id)), no: () => no(new Error('انقطع')) }))); });
+  const answer = (how) => page.evaluate(async (k) => { const q = window.__q; window.__q = []; for (const x of q) x[k](); await new Promise(r => setTimeout(r, 150)); }, how), val = (n) => page.locator(`#modal-body [data-name=${n}]`).inputValue(), group = () => T(page, '[data-contact-group]');
+  const pass = (v) => page.evaluate((x) => { window.__pass = x; }, v);
+  await page.locator('.psn-edit').click(); await page.waitForTimeout(150);
+  check(await isOpen(page) === 1 && /تُقرأ بيانات التواصل/.test(await group()) && await page.locator('[data-name=phone]').evaluate(e => e.readOnly), 'النموذج يُفتح فوراً ويقول إن التواصل يُقرأ', await group()); await axe(page, '#modal', 'النموذج أثناء القراءة');
+  await put(page, 'job_title', 'كُتب قبل الجواب'); await answer('ok'); check(await val('phone') === '0501' && await val('job_title') === 'كُتب قبل الجواب' && /يراه المالك وصاحبه/.test(await group()), 'ثم يُملأ، وما كُتب باقٍ');
+  await put(page, 'job_title', 'مدير'); await page.locator('#modal-confirm').click(); await page.waitForTimeout(300); check(await isOpen(page) === 0 && await toast(page, 'لا تغييرات للحفظ'), 'وما مُلئ لا يُعدّ تعديلاً');
+  await page.locator('.psn-edit').click(); await page.waitForTimeout(150); await put(page, 'job_title', 'قبل القراءة'); await save(page); await pass(true); let c = await contact(page, SA);
+  check(await isOpen(page) === 0 && (await rowsOf(page, 'individuals', SA))[0].job_title === 'قبل القراءة' && c.phone === '0501' && c.email === 'n@example.test', 'والحفظ قبل القراءة لا يمس التواصل', JSON.stringify(c)); await answer('ok');
+  await pass(false); await page.locator('.psn-edit').click(); await page.waitForTimeout(150); await page.locator('#modal-cancel').click(); await page.locator('[data-assign-person]').click(); await page.waitForSelector('#modal-body [data-reach]'); await page.locator('#modal-body [data-name=title]').fill('مهمة أكتبها'); await answer('ok');
+  check(/أسند مهمة/.test(await T(page, '#modal-title')) && await val('title') === 'مهمة أكتبها', 'وجواب متأخر لا يمس نافذة أخرى', await T(page, '#modal-title')); await page.locator('#modal-cancel').click(); await page.locator('#modal-cancel').click(); await page.waitForTimeout(200);
+  await page.locator('.psn-edit').click(); await page.waitForTimeout(150); await put(page, 'job_title', 'بلا قراءة'); await answer('no'); check(/تعذّرت قراءة بيانات التواصل/.test(await group()) && !await page.locator('[data-name=phone]').isVisible(), 'وقراءة فشلت تُقال', await group());
+  const s = await small(page, '.pf-modal'); check(!s.length, '«أعد القراءة» هدف 44', s.join()); await page.locator('[data-contact-group] button').click(); await answer('ok'); check(await val('phone') === '0501' && await val('job_title') === 'بلا قراءة', 'و«أعد القراءة» تملؤه وما كُتب باقٍ');
+  await page.locator('#modal-cancel').click(); await page.locator('#modal-cancel').click(); await page.waitForTimeout(200); await page.locator('.psn-edit').click(); await page.waitForTimeout(150); await put(page, 'job_title', 'حفظ بعد الفشل'); await answer('no'); await save(page); await pass(true); c = await contact(page, SA);
+  check((await rowsOf(page, 'individuals', SA))[0].job_title === 'حفظ بعد الفشل' && c.phone === '0501', 'والحفظ بعد الفشل لا يمسه', JSON.stringify(c)); await ctx.close();
 }
 async function race(browser, w, h) {
   console.log(`${state.tag} (13) قراءة أقدم`);
@@ -298,7 +337,7 @@ const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath
 try {
   for (const [w, h] of [[1280, 900], [390, 844]]) {
     state.tag = `[${w}]`;
-    for (const f of [page1, assign, data, form, give, list, race, others, inOrg, seats, merge, lead, off]) {
+    for (const f of [page1, assign, data, form, give, list, review, race, others, inOrg, seats, merge, lead, off]) {
       if (process.env.ONLY && !process.env.ONLY.split(',').includes(f.name)) continue; try { await f(browser, w, h); } catch (e) { fail(`${f.name}: ${String(e.message).split('\n').slice(0, 3).join(' ')}`); } }
   }
 } finally { await browser.close(); server.close(); }

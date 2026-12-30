@@ -3,8 +3,9 @@
  *  - يُكتب ما تغيّر وحده، فلا يمحو ما حفظه غيرك والنافذة مفتوحة.
  *  - حفظ واحد و«تراجع» واحد. إن فشلت خطوة رُدّ ما قبلها وبقيت النافذة بما كُتب.
  *  - الانتماء والتواصل للمالك ومع الاتصال؛ التواصل لا يدخل السجل ولا طابور الجهاز.
+ *  - النموذج يُفتح فوراً، والتواصل يُملأ حين يُقرأ. ما لم يُقرأ لا يُكتب.
  */
-import { openForm, fieldError } from './modal.js';
+import { openForm, fieldError, fillField } from './modal.js';
 import { offerUndo } from './undo.js';
 import { toastError, friendlyError } from './toast.js';
 import { inOneOp } from '../one-op.js';
@@ -23,30 +24,30 @@ const AFF = [['internal', 'داخلي'], ['external', 'خارجي'], ['', 'لا 
 const seatIn = (full, pid, oid) => (full.council_seats || []).some(s => !s.deleted_at && s.status === 'confirmed' && S(s.individual_id) === S(pid)
   && (full.councils || []).some(c => S(c.id) === S(s.council_id) && !c.deleted_at && S(c.org_id) === S(oid)));
 
-const WAIT = 5000;   /* قراءة التواصل لا توقف فتح النموذج */
-let opening = false;
-/** focus: اسم الحقل الذي يُفتح عليه. after(contact) بعد الحفظ وبعد «تراجع» */
-export async function openPersonForm(store, rec0, opts = {}) {
-  if (opening || !rec0) return;
-  opening = true;
-  try { await openNow(store, rec0, opts); } finally { opening = false; }
-}
+const WAIT = 20000;
+/* صفحة الفرد تحفظ ما قرأته من التواصل: كل حفظ وكل «تراجع» يخبرها، من أي صفحة كان. fn(المعرّف، التواصل) */
+let told = null;
+export const onContactSaved = (fn) => { told = fn; };
+const saveContact = async (adapter, id, c) => { await adapter.savePersonContact(id, c); told?.(id, { ...c }); };
+
 async function readContact(store, id) {
   let t = null;
   try { return await Promise.race([store.adapter.personContact(id), new Promise((_, no) => { t = setTimeout(() => no(new Error('timeout')), WAIT); })]) || {}; }
   catch { return null; } finally { clearTimeout(t); }
 }
-async function openNow(store, rec0, { focus = 'name_ar', after }) {
+/** focus: اسم الحقل الذي يُفتح عليه. after() بعد الحفظ وبعد «تراجع» */
+export function openPersonForm(store, rec0, { focus = 'name_ar', after } = {}) {
+  if (!rec0) return;
   const full = store.full, id = S(rec0.id), rec = (full.individuals || []).find(r => S(r.id) === id) || rec0;
   const owner = isOwner(store), live = store.online !== false, titled = sharingOn(full);
   const orgs = owner && live && full.features?.governance ? (store.orgs || []) : [];
-  const contact = owner && live && titled ? await readContact(store, id) : null;   /* null: لا يُعرض هنا */
+  const reads = owner && live && titled, got = { contact: null };   /* null: لم يُقرأ، فلا يُكتب */
   const ents = listOf(full, 'ent').sort((a, b) => S(a.name_ar).localeCompare(S(b.name_ar), 'ar'));
   const sectors = ['', ...new Set([...SECTORS, ...sectorsOf(listOf(full, 'ind')), ...(rec.sector ? [rec.sector] : [])])];
   const mem = Object.fromEntries(orgs.map(o => [S(o.id), membership(full, id, o.id)]));
   /* جهة محذوفة أو خارج القراءة تبقى خياراً مختاراً: حفظ المسمى لا يمحوها */
   const lost = rec.entity_id && !ents.some(e => S(e.id) === S(rec.entity_id)) ? (full.entities || []).find(e => S(e.id) === S(rec.entity_id)) || {} : null;
-  const was = { name_ar: rec.name_ar || '', job_title: rec.job_title || '', sector: rec.sector || '', entity_id: S(rec.entity_id), notes: rec.notes || '', phone: contact?.phone || '', email: contact?.email || '',
+  const was = { name_ar: rec.name_ar || '', job_title: rec.job_title || '', sector: rec.sector || '', entity_id: S(rec.entity_id), notes: rec.notes || '', phone: '', email: '',
     ...Object.fromEntries(orgs.flatMap(o => { const m = mem[S(o.id)]; return [[`aff:${o.id}`, m?.affiliation || ''], [`cap:${o.id}`, S(m?.capacity ?? '')]]; })) };
   const byName = resourceTaskIndex(full).get?.(normName(rec.name_ar)), old = byName?.candidates === 1 ? byName.tasks.length : 0;
   openForm({ title: `بيانات ${nm(rec.name_ar)}`, edit: true, confirmLabel: 'احفظ', fields: [
@@ -55,28 +56,46 @@ async function openNow(store, rec0, { focus = 'name_ar', after }) {
     { name: 'sector', label: 'القطاع', type: 'select', value: was.sector, options: sectors.map(v => ({ value: v, label: v || 'بلا قطاع' })) },
     { name: 'entity_id', label: 'الجهة التي يمثلها', type: 'select', value: was.entity_id, options: [{ value: '', label: 'لا يمثل جهة' }, ...(lost ? [{ value: S(rec.entity_id), label: lost.name_ar ? `${nm(lost.name_ar)} (محذوفة)` : 'جهة غير متاحة' }] : []), ...ents.map(e => ({ value: S(e.id), label: nm(e.name_ar) }))] },
     ...orgs.map(o => ({ name: `aff:${o.id}`, label: nm(o.name_ar), type: 'select', value: was[`aff:${o.id}`], options: AFF.map(([value, label]) => ({ value, label })), ...(seatIn(full, id, o.id) ? { help: 'له مقعد مثبت هنا؛ يبقى مقعده وإن أزلت انتماءه.' } : {}) })),
-    ...(contact ? [{ name: 'phone', label: 'الهاتف', value: was.phone }, { name: 'email', label: 'البريد', value: was.email }] : []),
+    ...(reads ? [{ name: 'phone', label: 'الهاتف' }, { name: 'email', label: 'البريد' }] : []),
     { name: 'notes', label: 'ملاحظات', type: 'textarea', value: was.notes, help: titled ? 'لا تكتب هنا هاتفاً ولا بريداً.' : '' },
     ...orgs.map(o => ({ name: `cap:${o.id}`, label: `المقاعد المتاحة له في ${nm(o.name_ar)} (اختياري)`, type: 'number', min: 0, max: 999, value: was[`cap:${o.id}`], more: true }))
-  ], confirm: (d) => save(store, rec, was, d, { orgs, mem, contact, after }) });
-  dress({ orgs, contact, owner, live, titled });
+  ], confirm: (d) => save(store, rec, was, d, { orgs, mem, contact: got.contact, after }) });
+  dress({ orgs, reads, owner, titled });
   for (const k of Object.keys(was)) { const f = document.querySelector(`#modal-body [data-name="${CSS.escape(k)}"]`); if (f && f.value !== was[k]) was[k] = f.value; }   /* المقارنة بما عرضه النموذج */
   const el = document.querySelector(`#modal-body [data-name="${CSS.escape(focus)}"]`), radio = el?.hidden && el.closest('.field').querySelector('.pf-seg input:checked');
   if (radio) { const go = () => { radio.focus({ preventScroll: true }); el.closest('.pf-g').scrollIntoView({ block: 'start' }); }; go(); setTimeout(go, 120); }
   else if (el) { el.focus(); el.scrollIntoView({ block: 'nearest' }); }
+  if (reads) fillContact(store, id, was, got);
+}
+/* حقلا التواصل للقراءة فقط حتى يصل ما فيهما. وإن أُغلق النموذج أو فُتح غيره قبل ذلك تُرك الجواب */
+async function fillContact(store, id, was, got) {
+  const box = document.querySelector('#modal-body [data-contact-group]'), note = box.querySelector('.pf-note'), inputs = [...box.querySelectorAll('input')];
+  const show = (state, text) => { box.dataset.contactGroup = state; note.textContent = text; for (const i of inputs) { i.readOnly = state !== 'ready'; i.closest('.field').hidden = state === 'failed'; } };
+  const held = box.contains(document.activeElement); box.querySelector('button')?.remove();
+  show('wait', 'تُقرأ بيانات التواصل…'); if (held && document.activeElement === document.body) inputs[0].focus();
+  const c = await readContact(store, id);
+  if (!box.isConnected || box.closest('.modal').dataset.open !== 'true') return;
+  if (c) {
+    for (const k of ['phone', 'email']) { was[k] = c[k] || ''; fillField(k, was[k]); }
+    got.contact = c; return show('ready', CONTACT_NOTE);
+  }
+  const lost = box.contains(document.activeElement); show('failed', 'تعذّرت قراءة بيانات التواصل، فلن يغيّرها الحفظ.');
+  const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: 'أعد القراءة' });
+  b.addEventListener('click', () => fillContact(store, id, was, got)); box.appendChild(b); if (lost) b.focus();
 }
 
 /* الترتيب والعناوين فوق حقول openForm نفسها، فيبقى تحققها وحراسة ما لم يُحفظ */
-function dress({ orgs, contact, owner, live, titled }) {
+const CONTACT_NOTE = 'يراه المالك وصاحبه فقط.';
+function dress({ orgs, reads, owner, titled }) {
   const body = document.getElementById('modal-body'), modal = body.closest('.modal');
   modal.classList.add('pf-modal');
   new MutationObserver((_, o) => { if (modal.dataset.open !== 'true') { modal.classList.remove('pf-modal'); o.disconnect(); } }).observe(modal, { attributes: true, attributeFilter: ['data-open'] });
   const f = (n) => body.querySelector(`[data-name="${CSS.escape(n)}"]`)?.closest('.field'), more = body.querySelector('.field-more');
-  const group = (title, names, note = '', cls = '') => { const s = document.createElement('fieldset'); s.className = `pf-g ${cls}`; s.innerHTML = `<legend>${title}</legend>${note ? `<p class="pf-note">${note}</p>` : ''}`; names.map(f).filter(Boolean).forEach(x => s.appendChild(x)); body.insertBefore(s, more); };
+  const group = (title, names, note = '', cls = '') => { const s = document.createElement('fieldset'); s.className = `pf-g ${cls}`; s.innerHTML = `<legend>${title}</legend>${note ? `<p class="pf-note">${note}</p>` : ''}`; names.map(f).filter(Boolean).forEach(x => s.appendChild(x)); body.insertBefore(s, more); return s; };
   group('من هو', ['name_ar', 'job_title', 'sector', 'entity_id']);
   if (orgs.length) group('انتماؤه', orgs.map(o => `aff:${o.id}`), 'اختر في كل كيان.', 'pf-aff');
-  if (contact) group('التواصل', ['phone', 'email'], 'يراه المالك وصاحبه فقط.');
-  else if (owner && titled) group('التواصل', [], live ? 'تعذّرت قراءة بيانات التواصل. أغلق النافذة وافتحها بعد قليل.' : 'التواصل والانتماء يحتاجان الاتصال.');
+  if (reads) { const g = group('التواصل', ['phone', 'email'], CONTACT_NOTE); g.dataset.contactGroup = ''; g.querySelector('.pf-note').setAttribute('role', 'status'); }
+  else if (owner && titled) group('التواصل', [], 'التواصل والانتماء يحتاجان الاتصال.');
   group('ملاحظات', ['notes'], '', 'pf-wide');
   f('notes')?.querySelector('label')?.classList.add('sr-only');
   const ph = f('phone')?.querySelector('input'), em = f('email')?.querySelector('input');
@@ -103,7 +122,7 @@ export function formProblem(was, d, { orgs = [], contact = null } = {}) {
 }
 /**
  * يكتب ما تغيّر وحده بين was و d في عملية واحدة. mem: صف انتمائه في كل كيان أو null.
- * يعيد { undo, contact, before }: contact وbefore للتواصل بعد الحفظ وقبله، أو undefined إن لم يُمس.
+ * يعيد { undo, contact }: contact التواصل بعد الحفظ، أو undefined إن لم يُمس.
  * إن فشلت خطوة رُدّ ما قبلها ثم رُمي الخطأ، ويحمل left إن بقي بعضه.
  */
 export async function writePerson(store, rec, was, d, { orgs = [], mem = {}, contact = null } = {}) {
@@ -134,13 +153,13 @@ export async function writePerson(store, rec, was, d, { orgs = [], mem = {}, con
       }
       if (keys.length) {
         next = { ...before, ...Object.fromEntries(keys.map(k => [k, d[k] || null])) };
-        s.markLocalWrite(); await s.adapter.savePersonContact(id, next);
+        s.markLocalWrite(); await saveContact(s.adapter, id, next);
         /* «تراجع» يعيد ما كتبه هذا الحفظ وحده، ولا يمس ما كتبه غيرك بعده */
         undos.push(async (x) => {
           x.assertOnline('contact');
           const cur = pick(await x.adapter.personContact(id));
           x.markLocalWrite();
-          await x.adapter.savePersonContact(id, { ...cur, ...Object.fromEntries(keys.filter(k => S(cur[k]) === S(next[k])).map(k => [k, before[k]])) });
+          await saveContact(x.adapter, id, { ...cur, ...Object.fromEntries(keys.filter(k => S(cur[k]) === S(next[k])).map(k => [k, before[k]])) });
         });
       }
     });
@@ -148,7 +167,7 @@ export async function writePerson(store, rec, was, d, { orgs = [], mem = {}, con
     if (e?.code !== 'PROPOSAL_SUBMITTED') try { await inOneOp(store, back); } catch { e.left = true; }
     throw e;
   }
-  return { undo: () => inOneOp(store, back), contact: next, before: next && before };
+  return { undo: () => inOneOp(store, back), contact: next };
 }
 
 async function save(store, rec, was, d, { orgs, mem, contact, after }) {
@@ -164,8 +183,8 @@ async function save(store, rec, was, d, { orgs, mem, contact, after }) {
   const id = S(rec.id);
   /* سطر «سجل المنصة» يكتبه الخادم من التغيير نفسه؛ وهنا سطر الموارد المعتاد، بلا قيم التواصل */
   await store.logAudit?.({ action: 'resource_update', entity_type: 'individual', entity_id: id, summary_ar: `تعديل بيانات «${d.name_ar}»` })?.catch?.(() => {});
-  offerUndo(`حُفظت بيانات ${nm(d.name_ar)}`, done.undo, () => after?.(done.before));
-  after?.(done.contact);
+  offerUndo(`حُفظت بيانات ${nm(d.name_ar)}`, done.undo, () => after?.());
+  after?.();
   const twin = d.name_ar !== was.name_ar && dupsOf(listOf(store.full, 'ind'), { id, name_ar: d.name_ar })[0];
   if (twin) toastError(`في الموارد «${nm(twin.name_ar)}» باسم مشابه. ادمجهما إن كانا واحداً.`);
 }

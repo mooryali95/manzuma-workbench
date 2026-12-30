@@ -17,7 +17,7 @@ import { resolveHome } from '../hierarchy-model.js';
 import { WORK_KIND } from '../person-model.js';
 import { normName } from '../resources-model.js';
 import { fixCouncilName, nameText as nm } from '../terms.js';
-import { escapeText as esc } from '../utils.js';
+import { escapeAttr as attr, escapeText as esc } from '../utils.js';
 
 const S = (v) => (v == null ? '' : String(v)), TABLES = ['products', 'initiatives', 'projects'];
 const GONE = 'تغيّرت القائمة وأنت هنا. أغلق النافذة وافتحها';
@@ -43,16 +43,19 @@ export function giveCard(store, p, after) {
   const id = S(p.id), name = nm(p.name_ar);
   const rows = freeCards(store, id).map(card => ({ id: card.id, card, name: card.name, sub: card.main ? `يحدّثها ${nm(card.main.name_ar)}` : 'بلا مسؤول عن التحديث',
     was: { main: S(card.main?.id), helpers: (store.full.card_people || []).filter(r => !r.deleted_at && S(r.item_id) === card.id && r.role !== 'main').map(r => S(r.individual_id)) } }));
+  /* ما اختير من الدور يبقى مع بطاقته بعد «غيّره»، والحقل عندها ليس في النافذة */
+  const chosen = {}, roleOf = (x) => chosen[x] || (rows.find(r => r.id === x)?.card.main ? 'contributor' : 'main');
   personDialog(store, { title: `أضف ${name} إلى بطاقة`, confirmLabel: 'أضفه', note: linkOf(id)?.state === 'live' ? LIVE_NOTE : '',
     list: listOf(rows, { label: 'البطاقة', title: 'البطاقات', ph: 'ابحث باسم البطاقة أو من يحدّثها', none: 'لا بطاقة بهذا الاسم',
-      more: (x) => { const main = rows.find(r => r.id === x)?.card.main; return `<div class="plc-f"><label for="pgv-role">دوره فيها</label><select id="pgv-role">
-        <option value="main"${main ? '' : ' selected'}>${main ? `يحدّثها، ويبقى ${esc(nm(main.name_ar))} مساعداً` : 'يحدّثها'}</option><option value="contributor"${main ? ' selected' : ''}>يساعد فيها</option></select></div>`; } }),
+      more: (x) => { const main = rows.find(r => r.id === x)?.card.main; return `<div class="plc-f"><label for="pgv-role">دوره فيها</label><select id="pgv-role" data-card="${attr(x)}">
+        <option value="main"${roleOf(x) === 'main' ? ' selected' : ''}>${main ? `يحدّثها، ويبقى ${esc(nm(main.name_ar))} مساعداً` : 'يحدّثها'}</option><option value="contributor"${roleOf(x) === 'contributor' ? ' selected' : ''}>يساعد فيها</option></select></div>`; } }),
     confirm: (x) => {
-      const r = rows.find(y => y.id === x), role = document.getElementById('pgv-role').value;
+      const r = rows.find(y => y.id === x), role = roleOf(x);
       const { jobs } = personJobs(store.full, id, [{ card: r.card, was: r.was, role, keep: true }]);
       if (!jobs.length) { toastError(PEOPLE_MOVED); return false; }
       return setCardPeople(store, jobs, `${r.card.name}: ${role === 'main' ? 'يحدّثها' : 'يساعد فيها'} ${name}`, { after });
     } });
+  document.querySelector('#modal-body [data-picker]').addEventListener('change', (e) => { if (e.target.id === 'pgv-role') chosen[e.target.dataset.card] = e.target.value; });
 }
 export function giveSeat(store, p, after) {
   const at = ({ c, seat }) => ({ id: S(c.id), name: nm(fixCouncilName(c.name_ar)), sub: [nm((store.orgs || []).find(o => S(o.id) === S(c.org_id))?.name_ar || ''), `المقعد ${seat.no} شاغر`].filter(Boolean).join(' · ') });

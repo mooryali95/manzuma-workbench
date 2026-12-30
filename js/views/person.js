@@ -23,7 +23,7 @@ import { resolveHome } from '../hierarchy-model.js';
 import { ROLE_INFO as ROLES } from '../access-model.js';
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
 import { toastError, friendlyError } from '../components/toast.js';
-import { openPersonForm } from '../components/person-form.js';
+import { onContactSaved, openPersonForm } from '../components/person-form.js';
 import { giveCard, giveSeat, giveWork, freeCards, freeCouncils, freeWorks } from '../components/person-give.js';
 import { membership } from '../governance-model.js';
 import { bindPersonCards, personCardsHtml } from '../components/person-cards.js';
@@ -35,6 +35,8 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const lock = '<span class="wp-lock" role="img" aria-label="لك وحدك" title="لك وحدك">🔒</span>';
 const mem = { id: null, contact: undefined, users: null, done: false, tab: null, links: false };   /* ما قُرئ وما فُتح يبقى بعد إعادة الرسم، ويُنسى مع فرد آخر */
+/* ما حُفظ من القائمة أو أعاده «تراجع» بعد مغادرة الصفحة يحل محل ما قُرئ قبله */
+onContactSaved((id, c) => { if (mem.id === id) { mem.contact = c; showContact(); } });
 
 /** renderPerson(root, store, router, rec, ctx) — ctx من resources.js: { hrefOf, ids, orgId, outside, bindActions, index } */
 export function renderPerson(root, store, router, rec, ctx) {
@@ -56,7 +58,7 @@ export function renderPerson(root, store, router, rec, ctx) {
         ${m.role || m.entity ? `<p class="it-sub">${[m.role && esc(m.role), m.entity && `عن <a href="${attr(ctx.hrefOf({ rt: 'ent', rid: m.entity.id }))}">${esc(m.entity.name)}</a>`].filter(Boolean).join(' · ')}</p>` : ''}
         ${m.chips.length ? `<div class="it-chips">${m.chips.map(c => `<span class="it-chip" data-chip="${c.key}">${esc(c.text)}</span>`).join('')}</div>` : ''}
       </div>
-      ${can ? '<button type="button" class="btn psn-assign psn-edit" data-person-edit data-mut><span aria-hidden="true">✎</span> عدّل بياناته</button>' : ''}
+      ${can ? '<button type="button" class="btn psn-assign psn-edit" data-person-edit="all" data-mut><span aria-hidden="true">✎</span> عدّل بياناته</button>' : ''}
       ${store.tasksEnabled && !lead ? '<button type="button" class="btn primary psn-assign" data-assign-person data-mut><span aria-hidden="true">+</span> أسند مهمة</button>' : ''}
       ${editInOpsHtml(can || canEditResources(store) || mayDo, 'btn psn-assign', canEditResources(store) ? undefined : FINISH_IN_OPS)}
     </header>
@@ -66,11 +68,11 @@ export function renderPerson(root, store, router, rec, ctx) {
     <div class="psn-body" data-panel="${tab}">${tab === 'works' ? worksHtml(store, m, lead) : tab === 'data' ? dataHtml(store, rec, ctx, { can, lead }) : waits ? phaseHtml(store) : tab === 'meetings' ? meetingsHtml(store, meets, { lead }) : overviewHtml(store, m, { lead, id, href, rec, ctx, can })}</div>`;
 
   revealTab(root);
-  const edit = (focus) => openPersonForm(store, rec, { focus, after: (c) => { if (c !== undefined && mem.id === id) mem.contact = c; draw(); } });
-  root.querySelectorAll('[data-person-edit]').forEach(b => b.addEventListener('click', () => edit(b.dataset.personEdit || 'name_ar')));
+  const edit = (focus) => openPersonForm(store, rec, { focus: focus === 'all' ? 'name_ar' : focus, after: draw });
+  for (const box of root.querySelectorAll('.psn-hero, .psn-body')) box.addEventListener('click', (e) => { const b = e.target.closest('[data-person-edit]'); if (b) edit(b.dataset.personEdit); });
   for (const [k, fn] of Object.entries({ card: giveCard, seat: giveSeat, work: giveWork })) root.querySelector(`[data-give="${k}"]`)?.addEventListener('click', () => fn(store, rec, draw));
   root.querySelector('[data-give="task"]')?.addEventListener('click', () => root.querySelector('[data-assign-person]')?.click());
-  if (tab === 'overview' && !lead) readContact(root, store, rec, edit);
+  if (tab === 'data' || (tab === 'overview' && !lead)) readContact(root, store, id);
   root.querySelector('[data-assign-person]')?.addEventListener('click', () => openTaskForm(store, { title: `أسند مهمة إلى ${rec.name_ar}`, person: rec, after: draw }));
   oneKey(store, root.querySelectorAll('[data-pt]'));
   root.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('change', async () => {
@@ -119,7 +121,7 @@ function aboutHtml(store, rec, ctx, { can, lead }) {
   return `<section class="wp-card psn-card" data-card="about"><div class="wp-head"><h2 class="it-h3">بياناته</h2>${can ? '<button type="button" class="psn-add" data-person-edit="name_ar" data-mut>عدّل</button>' : ''}</div>
     <dl class="psn-dl">${row('المسمى', rec.job_title ? esc(rec.job_title) : add('job_title', 'اكتب مسماه'))}${row('القطاع', rec.sector ? esc(rec.sector) : add('sector', 'اختر قطاعه'))}
       ${row('يمثل', ent ? `<a href="${attr(ctx.hrefOf({ rt: 'ent', rid: ent.id }))}">${esc(nm(ent.name_ar))}</a>` : add('entity_id', 'اختر جهته'))}${full.features?.governance ? row('الانتماء', aff) : ''}</dl>
-    ${!lead && (own || isSelf(store, String(rec.id))) ? `<div data-about-contact>${aboutContact(mem.contact, own && can)}</div>` : ''}
+    ${!lead && (own || isSelf(store, String(rec.id))) ? `<div data-about-contact="${own && can ? 'edit' : ''}">${aboutContact(mem.contact, own && can)}</div>` : ''}
     <dl class="psn-dl psn-notes">${row('ملاحظات', rec.notes ? `<span class="psn-pre">${esc(rec.notes)}</span>` : add('notes', 'اكتب ملاحظة'))}</dl></section>`;
 }
 function aboutContact(c, edit) {
@@ -128,15 +130,17 @@ function aboutContact(c, edit) {
   if (c.error) return `<p class="wp-foot">تعذّرت قراءة بيانات التواصل.</p>`;
   return `<dl class="psn-dl">${row('الهاتف', c.phone ? `<a href="tel:${attr(String(c.phone).replace(/[^\d+]/g, ''))}"><bdi dir="ltr">${esc(c.phone)}</bdi></a>` : add('phone', 'اكتب هاتفه'))}${row('البريد', c.email ? `<a href="mailto:${attr(c.email)}"><bdi dir="ltr">${esc(c.email)}</bdi></a>` : add('email', 'اكتب بريده'))}</dl>`;
 }
-function readContact(root, store, rec, edit) {
-  const id = String(rec.id), own = isOwner(store);
-  if (!(own || isSelf(store, id)) || (mem.contact !== undefined && !mem.contact?.error)) return;
-  Promise.resolve().then(() => store.adapter.personContact(id)).then(c => c || {}, e => ({ error: friendlyError(e?.message || String(e)) })).then(c => {
-    if (mem.id !== id) return; mem.contact = c;
-    const el = root.querySelector('[data-about-contact]'); if (!el?.isConnected) return;
-    el.innerHTML = aboutContact(c, own && canEditResources(store) && !isLeadView());
-    el.querySelectorAll('[data-person-edit]').forEach(b => b.addEventListener('click', () => edit(b.dataset.personEdit)));
-  });
+/* ما في الصفحة المفتوحة من التواصل، في «نظرة» أو في «البيانات والسجل» */
+function showContact(root = document) {
+  const a = root.querySelector(`.psn-hero[data-rid="${CSS.escape(mem.id)}"] ~ .psn-body [data-about-contact]`), d = root.querySelector(`.psn-hero[data-rid="${CSS.escape(mem.id)}"] ~ .psn-body [data-contact]`);
+  if (a) a.innerHTML = aboutContact(mem.contact, a.dataset.aboutContact === 'edit');
+  if (d) d.innerHTML = contactHtml(mem.contact);
+}
+function readContact(root, store, id) {
+  const was = mem.contact;
+  if (!(isOwner(store) || isSelf(store, id)) || (was !== undefined && !was?.error)) return;
+  Promise.resolve().then(() => store.adapter.personContact(id)).then(c => c || {}, e => ({ error: friendlyError(e?.message || String(e)) }))
+    .then(c => { if (mem.id === id && mem.contact === was) { mem.contact = c; showContact(root); } });   /* وما حُفظ أثناء القراءة أحدث منها */
 }
 function overviewHtml(store, m, { lead, id, href, rec, ctx, can }) {
   const cards = personCardsHtml(store, rec, { lead, ids: ctx.ids || [] }) || (store.full.features?.cards && isOwner(store) ? card('cards', 'بطاقاته', '', empty('لا يحدّث بطاقة بعد.', 'card', 'أضفه إلى بطاقة', can && freeCards(store, id).length)) : '');
@@ -196,11 +200,6 @@ function accountHtml(store, id, lead) {
 
 function bindData(root, store, rec, ctx, { can, lead, draw, edit }) {
   const id = String(rec.id), owner = isOwner(store);
-  const put = (sel, html) => { if (mem.id === id) { const el = root.querySelector(sel); if (el?.isConnected) el.innerHTML = html; } };
-  if ((owner || isSelf(store, id)) && (mem.contact === undefined || mem.contact?.error)) {
-    Promise.resolve().then(() => store.adapter.personContact(id)).then(c => c || {}, e => ({ error: friendlyError(e?.message || String(e)) }))
-      .then(c => { if (mem.id === id) { mem.contact = c; put('[data-contact]', contactHtml(c)); } });
-  }
   if (owner && mem.users === null) {
     Promise.resolve().then(() => store.adapter.listUsers()).catch(() => []).then(u => { if (mem.id === id) { mem.users = u; const el = root.querySelector('[data-account]'); if (el && !el.contains(document.activeElement)) { el.innerHTML = accountHtml(store, id, lead); bindAccount(); } } });
   }
