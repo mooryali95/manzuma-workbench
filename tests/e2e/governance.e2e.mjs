@@ -52,7 +52,7 @@ try {
       await fits();
       assert.ok(await $('.rs-f select, .rs-f input').evaluateAll(nodes => nodes.every(n => n.offsetHeight >= 44)));
       assert.deepEqual((await $('.rs-card .rs-id bdi').allTextContents()).sort(), ['person', 'twin']);
-      assert.equal(await $('.rs-load[data-cap=available] .rs-load-state').textContent(), 'المتبقي 1');
+      assert.match(await $('.rs-card[data-rid="person"]').innerText(), /مقعد واحد من 2/);
       await $('select[data-f=rc]').selectOption('home');
       await $('select[data-f=rcap]').selectOption('full');
       assert.equal(await $('.rs-card').count(),1);
@@ -64,7 +64,7 @@ try {
       await $('.rs-card').click();
       await $('[data-tab=data]').click();   /* v6_115: الانتماء والسعة في «البيانات والسجل» */
       await $('[data-member="host"]').click();
-      await $('[data-name=cap]').fill('3');
+      await $('.pf-modal .field-more > summary').click(); await $('[data-name="cap:host"]').fill('3');
       await confirm();
       assert.equal((await stored()).resource_orgs.find(r => r.id === 'rb').capacity, 3);
       await $('[data-assign-person]').click();

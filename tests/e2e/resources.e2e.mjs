@@ -80,7 +80,7 @@ async function ra(page) {
   check(c.length === 4, 'أربعة أفراد', String(c.length));
   check(await page.locator('.rs-tab[aria-selected="true"][data-rt="ind"]').count() === 1, 'تبويب «الأفراد» نشط');
   const k = c.find(x => /خالد/.test(x)) || '';
-  check(/داخلي/.test(k) && /1 مقعد/.test(k), 'خالد داخلي ويعمل في مقعد', short(k));
+  check(/داخلي/.test(k) && /مقعد واحد/.test(k), 'خالد داخلي ويعمل في مقعد', short(k));
   await page.locator('select[data-f="ra"]').selectOption('external'); await page.waitForTimeout(400);
   check(/ra=external/.test(await hash(page)), 'فلتر الانتماء في الرابط');
   check((await cards(page)).length === 3, 'ثلاثة خارجيون');
@@ -98,10 +98,13 @@ async function ra(page) {
 }
 
 async function rb(page) {
-  console.log(`${TAG} (b) «＋ مورد» خارجي افتراضياً`);
+  console.log(`${TAG} (b) «＋ مورد» بانتماء يُختار`);
   await gotoHash(page, '#resources?rt=ind');
   await page.locator('[data-add]').click(); await page.waitForTimeout(300);
   await page.locator('[data-name="name_ar"]').fill('ليلى');
+  await confirmModal(page);
+  check(await page.locator('.field-invalid [data-name="affiliation"]').count() === 1, 'الانتماء يُختار ولا يُفترض');
+  await page.locator('[data-name="affiliation"]').selectOption('external');
   await confirmModal(page);
   const p = ((await LS(page)).individuals || []).find(x => x.name_ar === 'ليلى');
   check(p && p.affiliation === 'external', 'فرد جديد خارجي', JSON.stringify(p));
@@ -138,7 +141,7 @@ async function rd(page) {
   check(JSON.stringify((await LS(page)).entities.find(e => e.id === 'ent_g').roles) === '["partner"]', 'إلغاء «مانح»');
   check(/فريق التمويل/.test(await page.locator('[data-where-sec]').innerText()), 'أين يعمل: التشكيل');
   await gotoHash(page, '#resources?rt=ind&rid=ind_k&tab=data');
-  await page.locator('[data-rep]').click(); await page.waitForTimeout(300);
+  await page.locator('.psn-hero [data-person-edit]').click(); await page.waitForTimeout(300);
   await page.locator('[data-name="entity_id"]').selectOption('ent_g');
   await confirmModal(page);
   check((await LS(page)).individuals.find(x => x.id === 'ind_k').entity_id === 'ent_g', 'خالد يمثل الجهة');
