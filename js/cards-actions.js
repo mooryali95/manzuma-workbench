@@ -11,9 +11,9 @@ import { resolveHome } from './hierarchy-model.js';
 import { completionNote, syncCompletion } from './completion-sync.js';
 import { inOneOp } from './one-op.js';
 import { own } from './own-action.js';
-import { afterAction } from './cards-live.js';
+import { afterAction, readCards } from './cards-live.js';
 import { uid } from './models.js';
-import { count, dayText, sendBody } from './card-rules.js';
+import { count, dayText, newDraft, sendBody } from './card-rules.js';
 import { linkMessage, linkUrl, reqCouncil, withoutCards } from './cards-model.js';
 import { createPerson } from './seats-actions.js';
 import { councilOrg } from './person-add.js';
@@ -98,16 +98,27 @@ export async function confirmMembers(store, req, rows, after) {
 
 /* ─── حدّث نيابة عنه ─── */
 /* last: آخر محاولة { key, body } تُحفظ عند المستدعي: المفتاح نفسه للنص نفسه وحده، فلا يتكرر التحديث */
-export async function officeSend(store, card, draft, last, after) {
+export async function officeSend(store, card, draft, last, after, say = `حُفظ تحديث ${card.name}`) {
   const s = sendBody([{ id: card.id, draft }], last);
   try {
     const r = await call(store, 'office_send', { p_item: card.id, p_person: card.main ? S(card.main.id) : null, p_key: s.key, p_card: s.body.cards[0] });
     await freshCards(store);
     const n = (r?.skipped || []).length;
-    toastSuccess(`حُفظ تحديث ${card.name}` + (n ? `. ${count(n, 'سطر واحد لم يتغير', 'سطران لم يتغيرا', 'أسطر لم تتغير', 'سطراً لم يتغير')} لأنه أُكد من قبل` : ''));
+    toastSuccess(say + (n ? `. ${count(n, 'سطر واحد لم يتغير', 'سطران لم يتغيرا', 'أسطر لم تتغير', 'سطراً لم يتغير')} لأنه أُكد من قبل` : ''));
     after?.();
     return { ok: true, last: s };
   } catch (e) { toastError(`لم يُحفظ. ما كتبته باقٍ هنا: ${why(e)}`); return { ok: false, last: s }; }
+}
+/* «انتهى العائق»: تحديث من المكتب بلا شخص، فلا يغيّر من حدّث هذا الأسبوع. مفتاح واحد لكل عائق، فالإعادة لا تكرره. لا «تراجع»: السطر لا يُحذف */
+const ended = new Map();
+export async function endBlocker(store, card, after) {
+  try { await readCards(store); /* ترمي إن لم تُقرأ البطاقات كاملة، فلا يُكتب شيء */ } catch (e) { console.warn('cards read:', why(e)); toastError('لم يُسجَّل «لا عائق»: تعذّر التحقق من آخر عائق. أعد المحاولة'); return false; }
+  const id = S(card.blockerRow.id), now = (store.full.card_updates || []).filter(u => S(u.item_id) === S(card.id) && (u.blocker || u.no_blocker)).sort((a, b) => S(b.at).localeCompare(S(a.at)))[0], say = `سُجّل «لا عائق» في ${card.name}`;
+  if (now?.no_blocker && now.send_key === ended.get(id)?.key) { toastSuccess(say); after?.(); return true; }   /* ضاع الرد ووصل التحديث */
+  if (S(now?.id) !== id) { toastError('تغيّر العائق وأنت هنا. راجعه ثم أعد المحاولة'); after?.(); return true; }
+  const r = await officeSend(store, { ...card, main: null }, { ...newDraft(), block: 'no' }, ended.get(id), after, say);
+  ended.set(id, r.last);
+  return r.ok;
 }
 
 /* ─── من يحدّث، والمجلس: كتابة عادية عبر المتجر ─── */
@@ -182,14 +193,23 @@ export function peopleDiff(full, cardId, was, now) {
   return want;
 }
 export const PEOPLE_MOVED = 'تغيّر من يحدّث البطاقة وأنت هنا. أغلق النافذة وراجعها';
-export function chooseMain(store, card, personId, after) {
-  const person = (store.full.individuals || []).find(p => S(p.id) === S(personId) && !p.deleted_at);
-  if (!person) { toastError('اختر شخصاً من الموارد'); return false; }
-  const helpers = (card.contributors || []).map(p => S(p.id)), want = peopleDiff(store.full, card.id, { main: S(card.main?.id), helpers }, { main: S(personId), helpers });
-  if (!want) { toastError(PEOPLE_MOVED); return false; }   /* اختار زميل غيره وهذه النافذة مفتوحة */
-  return setPeople(store, [{ card, want }], `من يحدّث ${card.name}: ${nm(person.name_ar)}`, { after });
+/* «بطاقات {الاسم}»: وظيفة لكل بطاقة تغيّر فيها، فرقاً عمّن كان عليها حين فُتحت النافذة.
+   rows: [{ card, was: { main, helpers }, role: 'main' | 'contributor' | null, keep }]. keep: من كان يحدّثها يبقى مساعداً.
+   moved: بطاقات غيّرها زميل، فلا يُحفظ شيء */
+export function personJobs(full, personId, rows) {
+  const id = S(personId), jobs = [], moved = [];
+  for (const { card, was, role, keep } of rows) {
+    const mine = was.main === id ? 'main' : was.helpers.includes(id) ? 'contributor' : null;
+    if (role === mine) continue;
+    const main = role === 'main' ? id : mine === 'main' ? '' : was.main, helpers = was.helpers.filter(x => x !== id);
+    if (role === 'contributor') helpers.push(id);
+    if (role === 'main' && was.main && keep) helpers.push(was.main);
+    const want = peopleDiff(full, card.id, was, { main, helpers });
+    if (want) jobs.push({ card, want }); else moved.push(card);
+  }
+  return { jobs, moved };
 }
-/* من على البطاقة الآن ومعهم هذا الشخص بدوره. الأساس الجديد يحل محل القديم، ومن ليس في الموارد يُرفع */
+/* من على البطاقة الآن ومعهم هذا الشخص بدوره. من يحدّثها الجديد يحل محل القديم، ومن ليس في الموارد يُرفع */
 export function wantOf(full, cardId, personId, role) {
   const want = new Map(peopleRows(full, cardId).filter(r => (full.individuals || []).some(p => S(p.id) === S(r.individual_id) && !p.deleted_at)).map(r => [S(r.individual_id), r.role]));
   if (role === 'main') for (const [id, r] of want) if (r === 'main') want.delete(id);

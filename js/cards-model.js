@@ -165,7 +165,7 @@ export function officeModel(full, { f = null, links = null, today, canWrite = ()
       decisions: cards.filter(c => S(c.item.orbit_decision).trim()).map(c => ({ card: c, text: S(c.item.orbit_decision).trim() })) } };
 }
 
-/* من له رابط أو قد يُرسل له رابط وليس أساساً في بطاقة معروضة: المساهمون، ومن رابطه يعمل ولا بطاقة له */
+/* من له رابط أو قد يُرسل له رابط ولا يحدّث بطاقة معروضة: من يساعد فيها، ومن رابطه يعمل ولا بطاقة له */
 function helpersOf(full, all, cards, mains, links) {
   const on = new Set(all.flatMap(({ row }) => people(full, row.id).map(r => S(r.individual_id)))), out = new Map();
   for (const p of cards.flatMap(c => c.contributors)) if (!mains.has(S(p.id))) out.set(S(p.id), p);
@@ -174,15 +174,29 @@ function helpersOf(full, all, cards, mains, links) {
 }
 
 /* ─── «رابط لشخص»: من الموارد أو اسم جديد، ثم بطاقاته ─── */
-/* similar: قد يكون هو (يُسأل عنه ولا يُربط وحده) · others: ما يحوي ما كُتب */
-export function findPeople(full, q, max = 6) {
-  const text = S(q).trim(), all = (full?.individuals || []).filter(p => !p.deleted_at);
-  if (text.length < 2) return { similar: [], others: [] };
-  const hit = candidates(text, all).people, key = normName(text), show = (p) => ({ id: S(p.id), label: labelOf(p, all), job: S(p.job_title) });
-  const others = all.filter(p => !hit.includes(p) && normName(p.name_ar).includes(key));
-  return { similar: hit.slice(0, max).map(p => ({ ...show(p), why: whyOf(text, p) })), others: others.slice(0, Math.max(0, max - hit.length)).map(show) };
+/* سطر لكل شخص حي: اسمه، ومسماه وكيانه (وإلا أسماء بطاقاته)، وعدد بطاقاته الحية. الأول من له بطاقات أكثر، ثم بالاسم */
+export function peopleList(full) {
+  const live = (rows) => (rows || []).filter(r => !r.deleted_at), nameOf = (rows, id) => S(live(rows).find(r => same(r.id, id))?.name_ar), on = new Map(), orgs = new Map();
+  const items = cardItems(full);
+  for (const main of [true, false]) for (const { row } of items) for (const r of people(full, row.id)) if ((r.role === 'main') === main) { const k = S(r.individual_id); (on.get(k) || on.set(k, []).get(k)).push(cardName(full, row)); }
+  for (const r of live(full?.resource_orgs)) { const k = S(r.individual_id), o = nameOf(full.orgs, r.org_id); if (o) (orgs.get(k) || orgs.set(k, []).get(k)).push(o); }
+  const rows = live(full?.individuals).map(p => {
+    const id = S(p.id), cards = on.get(id) || [], org = orgs.get(id) || [nameOf(full.entities, p.entity_id)].filter(Boolean);
+    return { id, p, name: nameText(p.name_ar), n: cards.length, sub: [S(p.job_title).trim(), org[0]].filter(Boolean).join(' · ') || (cards.length ? cards[0] + (cards.length > 1 ? ` +${cards.length - 1}` : '') : ''), find: normName([p.name_ar, p.job_title, ...org].map(S).join(' ')) };
+  });
+  const twin = new Map(), key = (r) => `${normName(r.name)}|${r.sub}`; for (const r of rows) twin.set(key(r), (twin.get(key(r)) || 0) + 1);
+  for (const r of rows) if (twin.get(key(r)) > 1) r.name = labelOf(r.p, full.individuals);   /* الاسم والسطر الثاني نفسهما: يُميَّزان */
+  return rows.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'ar'));
 }
-/* كل بطاقة ومن هو أساسها ودور هذا الشخص فيها الآن؛ بطاقاته أولاً */
+export const personRow = (full, id) => peopleList(full).find(r => r.id === S(id)) || null;
+/* بلا بحث: القائمة كلها، من على البطاقات ثم بقية الموارد. similar: قد يكون هو (يُسأل عنه ولا يُربط وحده) · cards و others: ما يحوي كلمات البحث */
+export function findPeople(full, q = '') {
+  const text = S(q).trim(), all = peopleList(full), words = normName(text.replace(/[.،,]/g, ' ')).split(' ').filter(Boolean);
+  const hit = text.length < 2 ? [] : candidates(text, all.map(r => r.p)).people, similar = hit.map(p => ({ ...all.find(r => r.p === p), why: whyOf(text, p) }));
+  const rest = all.filter(r => !hit.includes(r.p) && words.every(w => r.find.includes(w)));
+  return { similar, cards: rest.filter(r => r.n), others: rest.filter(r => !r.n) };
+}
+/* كل بطاقة ومن يحدّثها ودور هذا الشخص فيها الآن؛ بطاقاته أولاً */
 export function cardPicks(full, personId = null) {
   return cardItems(full).map(({ row }) => ({ id: S(row.id), item: row, name: cardName(full, row), main: mainOf(full, row.id), role: personId == null ? null : people(full, row.id).find(r => same(r.individual_id, personId))?.role || null }))
     .sort((a, b) => !!b.role - !!a.role);

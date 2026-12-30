@@ -126,7 +126,7 @@ async function inOrg(browser, w, h) {
   await page.locator('#modal-body [data-name=name_ar], #modal-body [data-name=name]').first().fill('ليلى العمري'); await save(page);
   const p = (await LS(page, 'individuals')).find(x => x.name_ar === 'ليلى العمري');
   check(p && (await LS(page, 'resource_orgs')).some(r => r.individual_id === p.id && r.org_id === 'o2' && !r.deleted_at), 'الفرد وانتماؤه معاً');
-  check(p && !JSON.stringify(p).includes('o2') && /ليلى العمري/.test(await T(page, '#app-root')), 'ويظهر في الكيان، ولا كيان على صفه', JSON.stringify(p));
+  check(p && !Object.values(p).includes('o2') && /ليلى العمري/.test(await T(page, '#app-root')), 'ويظهر في الكيان، ولا كيان على صفه', JSON.stringify(p));
   await ctx.close();
 }
 async function seats(browser, w, h) {

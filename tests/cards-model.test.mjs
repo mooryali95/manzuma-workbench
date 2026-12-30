@@ -139,6 +139,14 @@ test('«رابط لشخص»: المشابه يُسأل عنه، والبطاقا
   assert.deepEqual(f.similar.map(p => p.id), ['p2']); assert.equal(findPeople(s, 'س').similar.length, 0); assert.deepEqual(findPeople(s, 'الثاني').others.map(p => p.id), ['p2']);
   assert.deepEqual(cardPicks(s, 'p1').map(c => [c.name, c.main.id, c.role]), [['براند أ', 'p1', 'main']]); assert.equal(cardPicks(s, 'p2')[0].role, null);
 });
+test('قائمة الأشخاص: بلا بحث كاملة، من على البطاقات أولاً، وسطرها المسمى والكيان وإلا البطاقات', () => {
+  const s = base(); s.orgs = [{ id: 'o', name_ar: 'كيان المثال' }]; s.resource_orgs = [{ id: 'ro', individual_id: 'p2', org_id: 'o' }]; s.individuals[1].job_title = 'مستشار';
+  s.individuals.push(...Array.from({ length: 20 }, (_, i) => ({ id: 'q' + i, name_ar: `شخص ${i}` })), { id: 'gone', name_ar: 'محذوف', deleted_at: AT }); s.projects.push({ ...s.projects[0], id: 'w2', card_type: 'project', name: 'ميقات' }); s.card_people.push({ id: 'cz', item_id: 'w2', individual_id: 'p1', role: 'contributor' });
+  const f = findPeople(s, ''); assert.deepEqual([f.similar.length, f.cards.length, f.others.length], [0, 1, 21], 'لا حد لعددها');
+  assert.deepEqual([f.cards[0].id, f.cards[0].sub, f.cards[0].n], ['p1', 'براند أ +1', 2]); assert.equal(f.others.find(p => p.id === 'p2').sub, 'مستشار · كيان المثال'); assert.equal(f.others.find(p => p.id === 'q1').sub, '');
+  assert.deepEqual(findPeople(s, 'كيان مستشار').others.map(p => p.id), ['p2'], 'بالمسمى والكيان'); assert.equal(findPeople(s, 'ش').others.length, 21, 'وبحرف واحد (ومنه المسمى)');
+  s.individuals.push({ id: 'q99', name_ar: 'شخص 1' }); const two = findPeople(s, 'شخص 1').similar.filter(p => ['q1', 'q99'].includes(p.id)); assert.equal(new Set(two.map(p => p.name)).size, 2, 'الاسمان المتطابقان يُميَّزان');
+});
 test('من يحدّث: أساس واحد في كل لحظة، والفشل يعيد ما كان', async () => {
   const s = base(), live = () => s.card_people.filter(r => !r.deleted_at).map(r => `${r.individual_id}:${r.role}`).sort(); s.card_people.push({ id: 'cq', item_id: 'w', individual_id: 'p2', role: 'contributor' });
   const one = () => assert.ok(live().filter(x => x.endsWith(':main')).length <= 1), card = { id: 'w', item: s.projects[0], name: 'براند أ' }; let fail = false;

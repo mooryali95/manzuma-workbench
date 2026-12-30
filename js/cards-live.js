@@ -43,7 +43,7 @@ export async function loadFull(store) {
 
 const newest = new WeakMap();   /* المتجر ← { p }: آخر قراءة بدأت بعد فعل */
 /* يعيد true إن تغيّر شيء، و false إن لم يتغيّر أو تُركت القراءة. يرمي إن فشلت */
-async function read(store) {
+export async function readCards(store) {
   const who = () => S(store.auth?.user?.id), me = who();
   for (let i = 0; i < 2; i++) {
     const full = store.full, was = cardsSig(full), ids = cardIds(full), before = newest.get(store), o = orderOf(store), from = ++o.n;
@@ -65,7 +65,7 @@ const STALE = 'cards-stale';
 export async function afterAction(store, saved = true) {
   if (!store.adapter?.loadCards || !cardsOn(store)) return store.reload().catch(() => {});
   const mine = {}; newest.set(store, mine);
-  try { await (mine.p = read(store)); dropToast(STALE); }
+  try { await (mine.p = readCards(store)); dropToast(STALE); }
   catch (e) {
     console.warn('cards read:', e?.message || e);
     if (saved) toastSticky('حُفظ، ولم تتحدث الصفحة بعد', { key: STALE, kind: 'warning', retryLabel: 'حدّث الآن', retry: () => own.during(() => afterAction(store)) });
@@ -82,7 +82,7 @@ export function installCardsLive(store, { onNews = null, doc = globalThis.docume
     if (stopped || doc.hidden || win.navigator?.onLine === false || !cardsOn(store) || !store.adapter?.loadCards) return;   /* العودة إلى التبويب والشبكة تطلبان من جديد */
     if (running) { again = true; return; }
     running = true; last = now();
-    try { if (onCardsPage(doc)) page.links?.(); if (await read(store) === true) onNews?.(); }
+    try { if (onCardsPage(doc)) page.links?.(); if (await readCards(store) === true) onNews?.(); }
     catch (e) { console.warn('cards read:', e?.message || e); }
     finally { running = false; if (again) { again = false; request(); } }
   };
