@@ -12,7 +12,7 @@ import { AFFILIATION, AFF_FILTER, affKey, affLabel, affNext, ENTITY_ROLES, ROLE_
   affHistory, representatives, sectorsOf, dupCandidates, dupsOf, mergePlan } from '../resources-model.js';
 import { canEditResources, createResource, updateResource, setAffiliation, confirmedSeatsOf, toggleRole, mergeResource, mergeTies } from '../resources-actions.js';
 import { SEAT_STATES } from '../seats-model.js';
-import { openForm, confirm as confirmDlg } from '../components/modal.js';
+import { openForm, fieldError, confirm as confirmDlg } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { dualDate } from '../dates.js';
@@ -22,6 +22,11 @@ import { sharingOn } from '../task-core.js';
 import { canAddInside } from '../person-add.js';
 import { isOwner } from '../person-model.js';
 import { renderPerson } from './person.js';
+import { openPersonForm } from '../components/person-form.js';
+import { personCards } from '../cards-model.js';
+import { riyadhToday } from '../dates.js';
+import { count } from '../ar.js';
+import { isLeadView } from '../components/hub-tabs.js';
 import { ensureNames, openNames, openCount, heldFor, linkedTaskIds, mergeNamesLine } from '../person-names-actions.js';   /* v6_116 */
 
 const NOTES_HELP = 'لا تكتب هنا هاتفاً ولا بريداً؛ مكانهما «بيانات التواصل».';
@@ -106,7 +111,7 @@ function renderList(root, store, router, k, params) {
         <option value="">كل الأدوار</option>${ROLE_KEYS.map(v => `<option value="${v}"${f.role === v ? ' selected' : ''}>${ENTITY_ROLES[v].ar}</option>`).join('')}</select></label>` : ''}
       <label class="rs-f"><span>القطاع</span><select data-f="rs">
         <option value="">كل القطاعات</option>${[...new Set([...sectors, ...(f.sector ? [f.sector] : [])])].map(v => `<option value="${attr(v)}"${f.sector === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
-      <label class="rs-f rs-q"><span>بحث</span><input type="search" data-f="rq" value="${attr(f.q)}" placeholder="اسم أو قطاع…"></label>
+      <label class="rs-f rs-q"><span>بحث</span><input type="search" data-f="rq" value="${attr(f.q)}" placeholder="${k === 'ind' ? 'اسم أو مسمى أو قطاع…' : 'اسم أو قطاع…'}"></label>
     </div>
     <div class="rs-list" data-list></div>`;
 
@@ -114,10 +119,11 @@ function renderList(root, store, router, k, params) {
   const paint = (ff) => {
     const rows = filterResources(base, k === 'ind' ? { ...ff, aff: '' } : ff, { notes: !sharingOn(full) || can });
     list.innerHTML = rows.length ? `<p class="rs-count tnum">${rows.length} ${KIND[k].ar === 'فرد' ? (rows.length === 1 ? 'فرد' : 'أفراد') : (rows.length === 1 ? 'جهة' : 'جهات')}</p>
-      <div class="rs-grid">${rows.map(r => card(full, k, r, taskIndex, duplicateIds.has(r.id), params.rc && k === 'ind' ? [params.rc] : ids, params.rc ? null : wholeOrg(scope))).join('')}</div>`
+      <div class="rs-grid">${rows.map(r => k === 'ind' && sharingOn(full) ? personCard(store, r, taskIndex, duplicateIds.has(r.id), params.rc ? [params.rc] : ids, params.rc ? null : wholeOrg(scope), can && !isLeadView()) : card(full, k, r, taskIndex, duplicateIds.has(r.id), params.rc && k === 'ind' ? [params.rc] : ids, params.rc ? null : wholeOrg(scope))).join('')}</div>`
       : `<p class="rs-empty">${base.length ? 'لا نتائج بهذه الفلاتر.' : scoped ? 'لا أحد يعمل في مجالس هذا النطاق.' : 'لا موارد بعد.'}</p>`;
   };
   paint(f);
+  list.addEventListener('click', (e) => { const b = e.target.closest('[data-card-edit]'); if (b) openPersonForm(store, listOf(store.full, 'ind').find(r => String(r.id) === b.dataset.cardEdit), { after: () => draw() }); });
 
   root.querySelectorAll('select[data-f]').forEach(sel => sel.addEventListener('change', () => draw(replaceRoute(router, { rt: k, ...(sel.dataset.f === 'rc' ? { rtitle: null } : {}), [sel.dataset.f]: sel.value }))));
   let t = null;
@@ -152,22 +158,47 @@ function card(full, k, r, taskIndex, duplicate, ids, orgId) {
   </a>`;
 }
 
+/* أين يعمل الفرد حقاً: بطاقاته بأسمائها، ثم مقاعده وتشكيلاته ومهامه المفتوحة وما هو مسؤول عنه */
+export function workLine(full, id, w, ids = []) {
+  const cards = personCards(full, id, { today: riyadhToday(), ids, canWrite: () => false }).cards, tasks = w.tasks.filter(t => !t.done).length;
+  const mine = ['products', 'initiatives', 'projects'].flatMap(t => full[t] || []).filter(x => String(x.responsible_id) === String(id) && !x.deleted_at && !x.archived_at && x.is_active !== false).length;
+  return { cards: cards.map(c => c.name), rest: [w.seats.length && count(w.seats.length, ['مقعد', 'مقعدان', 'مقاعد', 'مقعداً']), w.formations.length && count(w.formations.length, 'formation'), tasks && `${count(tasks, 'task')} مفتوحة`.replace('مهمتان مفتوحة', 'مهمتان مفتوحتان'), mine && `مسؤول عن ${count(mine, 'work').replace('عملان', 'عملين')}`].filter(Boolean),
+    ambiguous: w.ambiguous };
+}
+function personCard(store, r, taskIndex, duplicate, ids, orgId, can) {
+  const full = store.full, x = workLine(full, r.id, scopedWhere(full, 'ind', r.id, taskIndex, ids, orgId), ids), facets = r.facets || [], name = nm(r.name_ar || '');
+  const ent = r.entity_id ? (full.entities || []).find(e => String(e.id) === String(r.entity_id) && !e.deleted_at) : null, sub = [r.job_title, r.sector, ent && `يمثل ${nm(ent.name_ar)}`].filter(Boolean).join(' · ');
+  const orgs = facets.length ? facets.map(f => `<span class="rs-org"><b>${esc(nm(f.name))}</b> ${affBadge(f.aff)}${f.capacity == null ? '' : ` <small>${esc(f.used ? count(f.used, ['مقعد', 'مقعدان', 'مقاعد', 'مقعداً']) : 'لا مقعد')} من ${f.capacity}</small>`}</span>`).join('')
+    : `<span class="rs-org">${affBadge(r.affiliation)}${r.affiliation === 'internal' && full.features?.governance ? ' <span class="psn-warn">لم يُحدَّد كيانه</span>' : ''}</span>`;
+  const shown = x.cards.slice(0, 2), more = x.cards.length - shown.length;
+  return `<article class="rs-card rs-person" data-rid="${attr(r.id)}" data-aff="${attr(affKey(r.affiliation))}">
+    <div class="rs-card-h"><a class="rs-name" href="${attr(hrefOf({ rt: 'ind', rid: r.id }))}">${esc(name)}</a>${can ? `<button type="button" class="rs-pen" data-card-edit="${attr(r.id)}" data-mut aria-label="${attr(`عدّل بيانات ${name}`)}"><span aria-hidden="true">✎</span> عدّل</button>` : ''}</div>
+    ${sub ? `<p class="rs-role-l">${esc(sub)}</p>` : ''}${duplicate ? `<span class="rs-id">معرّف فرد · <bdi dir="ltr">${esc(r.id)}</bdi></span>` : ''}
+    <div class="rs-chips">${orgs}</div>
+    <div class="rs-where" data-where>${x.cards.length ? `<p><b>${esc(count(x.cards.length, ['بطاقة', 'بطاقتان', 'بطاقات', 'بطاقة']))}</b>: ${esc(shown.join('، '))}${more ? `، و${more === 1 ? 'واحدة أخرى' : `${more} غيرها`}` : ''}</p>` : ''}${x.rest.length ? `<p>${esc(x.rest.join(' · '))}</p>` : ''}${x.ambiguous ? '<p>تشابه أسماء يحتاج مراجعة</p>' : ''}${!x.cards.length && !x.rest.length && !x.ambiguous ? `<p>${isOwner(store) ? 'بلا بطاقة ولا مقعد ولا مهمة بعد.' : 'لا أعمال ظاهرة لك.'}</p>` : ''}</div>
+  </article>`;
+}
+
 function sectorOptions(sectors, cur) {
   return ['', ...new Set([...SECTORS, ...sectors, ...(cur ? [cur] : [])])].map(s => ({ value: s, label: s || '— اختياري —' }));
 }
 
 function addForm(store, k, sectors, after, here = null) {
   const ents = listOf(store.full, 'ent').sort((a, b) => String(a.name_ar).localeCompare(String(b.name_ar), 'ar'));
+  /* الكيان الحالي معروف فلا يُسأل عنه؛ وبلا كيان حالي يُسأل، فلا يبقى الفرد خارج كيانه */
+  const titled = sharingOn(store.full), orgs = titled && !here ? (store.orgs || []).filter(o => canAddInside(store, o.id)) : [];
   openForm({
     title: `＋ مورد`,
     ...(here && canAddInside(store, here.id) ? { intro: `<span data-here>الفرد يُضاف إلى «${esc(here.name)}» مباشرة.${here.council ? ' يظهر في الكيان؛ وليظهر في المجلس أعطه مقعداً.' : ''}</span>` } : {}),
     fields: [
       { name: 'kind', label: 'النوع', type: 'select', value: k, options: [{ value: 'ind', label: 'فرد' }, { value: 'ent', label: 'جهة' }] },
       { name: 'name_ar', label: 'الاسم', required: true },
-      { name: 'affiliation', label: 'الانتماء', type: 'select', value: 'external', options: [{ value: 'external', label: 'خارجي' }, { value: 'internal', label: 'داخلي' }] },
+      ...(titled ? [{ name: 'job_title', label: 'المسمى', placeholder: 'مثال: مدير برامج' }] : []),
+      { name: 'affiliation', label: 'الانتماء', type: 'select', value: titled ? '' : 'external', required: titled, options: [...(titled ? [{ value: '', label: 'اختر…' }] : []), { value: 'internal', label: 'داخلي' }, { value: 'external', label: 'خارجي' }] },
+      ...(orgs.length ? [{ name: 'org', label: 'الكيان الذي ينتمي إليه', type: 'select', value: '', options: [{ value: '', label: 'يُحدَّد لاحقاً' }, ...orgs.map(o => ({ value: String(o.id), label: nm(o.name_ar) }))] }] : []),
       { name: 'sector', label: 'القطاع', type: 'select', value: '', options: sectorOptions(sectors) },
-      { name: 'roles', label: 'أدوار الجهة (للجهة فقط)', type: 'checks', value: [], options: ROLE_KEYS.map(v => ({ value: v, label: ENTITY_ROLES[v].ar })) },
-      { name: 'entity_id', label: 'يمثل جهة (للفرد فقط)', type: 'select', value: '', options: [{ value: '', label: '— لا —' }, ...ents.map(e => ({ value: String(e.id), label: e.name_ar }))] },
+      { name: 'roles', label: 'أدوار الجهة', type: 'checks', value: [], options: ROLE_KEYS.map(v => ({ value: v, label: ENTITY_ROLES[v].ar })) },
+      { name: 'entity_id', label: 'الجهة التي يمثلها', type: 'select', value: '', options: [{ value: '', label: '— لا —' }, ...ents.map(e => ({ value: String(e.id), label: e.name_ar }))] },
       { name: 'notes', label: 'ملاحظات', type: 'textarea', ...(sharingOn(store.full) ? { help: NOTES_HELP } : {}) }
     ],
     confirmLabel: 'أضف',
@@ -176,10 +207,16 @@ function addForm(store, k, sectors, after, here = null) {
       const kk = kindKey(d.kind);
       const dup = dupsOf(listOf(store.full, kk), { name_ar: d.name_ar });
       if (dup.length) toastError(`تنبيه: يوجد «${dup[0].name_ar}» باسم مشابه؛ ادمجهما إن كانا واحداً`);
-      const row = await createResource(store, kk, { ...d, roles: kk === 'ent' ? d.roles : [], entity_id: kk === 'ind' ? d.entity_id : null }, { after, org: here });
+      if (String(d.job_title || '').length > 120) { fieldError('job_title', 'المسمى طويل. الحد 120 حرفاً'); return false; }
+      const picked = kk === 'ind' && orgs.find(o => String(o.id) === d.org);
+      const row = await createResource(store, kk, { ...d, roles: kk === 'ent' ? d.roles : [], entity_id: kk === 'ind' ? d.entity_id : null }, { after, org: here || (picked ? { id: String(picked.id), name: nm(picked.name_ar) } : null) });
       return row ? undefined : false;
     }
   });
+  /* حقول النوع المختار وحده */
+  const at = (sel) => document.querySelector(`#modal-body ${sel}`)?.closest('.field'), kind = at('[data-name="kind"]').querySelector('select');
+  const only = () => { for (const [x, sel] of [['ind', '[data-name="job_title"]'], ['ind', '[data-name="org"]'], ['ind', '[data-name="entity_id"]'], ['ent', '[data-checks="roles"]']]) { const f = at(sel); if (f) f.hidden = kindKey(kind.value) !== x; } };
+  kind.addEventListener('change', only); only();
 }
 
 function renderOne(root, store, router, k, rec0) {
@@ -221,7 +258,7 @@ function renderOne(root, store, router, k, rec0) {
       <div class="rs-roles" role="group" aria-label="أدوار الجهة">${ROLE_KEYS.map(v => `<button type="button" class="rs-role-t" data-role-t="${v}" aria-pressed="${roles.includes(v)}"${can ? '' : ' disabled'}>${roles.includes(v) ? '✓ ' : ''}${ENTITY_ROLES[v].ar}</button>`).join('')}</div>
     </section>
     <section class="rs-sec"><h3 class="rs-h3">الممثلون <span class="rs-n tnum">${reps.length}</span></h3>
-      ${reps.length ? `<ul class="rs-ul">${reps.map(p => `<li><a href="${attr(hrefOf({ rt: 'ind', rid: p.id }))}">${esc(nm(p.name_ar))}</a> ${affBadge(p.affiliation)}</li>`).join('')}</ul>` : '<p class="rs-empty">لا ممثلين بعد. اختر الجهة من صفحة الفرد («يمثل جهة»).</p>'}
+      ${reps.length ? `<ul class="rs-ul">${reps.map(p => `<li><a href="${attr(hrefOf({ rt: 'ind', rid: p.id }))}">${esc(nm(p.name_ar))}</a> ${affBadge(p.affiliation)}</li>`).join('')}</ul>` : `<p class="rs-empty">لا ممثلين بعد. ${sharingOn(full) ? 'اختر الجهة من «عدّل بياناته» في ملف الفرد.' : 'اختر الجهة من صفحة الفرد («يمثل جهة»).'}</p>`}
     </section>` : ''}
     ${k === 'ind' ? membershipPanel(store, rec, scope.orgId) : ''}
     <section class="rs-sec" data-where-sec><h3 class="rs-h3">أين يعمل</h3>
@@ -242,7 +279,7 @@ function renderOne(root, store, router, k, rec0) {
   bindActions(root, store, router, k, rec, draw);
 }
 
-/* أفعال المورد: الانتماء العام، والتعديل، وتمثيل الجهة وأدوارها، والدمج (الجهة هنا، والفرد في views/person.js) */
+/* أفعال المورد: الانتماء العام والدمج في كل الصفحات؛ والتعديل والتمثيل هنا للجهة، وللفرد ما لم تُفعَّل المشاركة (وبعدها components/person-form.js) */
 function bindActions(root, store, router, k, rec, draw) {
   const full = store.full, dups = dupsOf(listOf(full, k), rec), titled = k === 'ind' && sharingOn(full);
   root.querySelector('[data-aff-change]')?.addEventListener('click', () => {
@@ -259,18 +296,17 @@ function bindActions(root, store, router, k, rec, draw) {
   });
   root.querySelector('[data-edit]')?.addEventListener('click', () => openForm({ title: `تعديل «${rec.name_ar}»`, edit: true,
     fields: [{ name: 'name_ar', label: 'الاسم', value: rec.name_ar || '', required: true },
-      ...(titled ? [{ name: 'job_title', label: 'المسمى (اختياري)', value: rec.job_title || '', placeholder: 'مستشار حوكمة' }] : []),
       { name: 'sector', label: 'القطاع', type: 'select', value: rec.sector || '', options: sectorOptions(sectorsOf(listOf(full, k)), rec.sector) },
-      { name: 'notes', label: 'ملاحظات', type: 'textarea', value: rec.notes || '', ...(titled ? { help: NOTES_HELP } : {}) }],
+      { name: 'notes', label: 'ملاحظات', type: 'textarea', value: rec.notes || '' }],
     confirm: async (d) => {
       if (!String(d.name_ar || '').trim()) { toastError('اكتب الاسم'); return false; }
-      return (await updateResource(store, k, rec, { name_ar: d.name_ar.trim(), ...(titled ? { job_title: d.job_title || null } : {}), sector: d.sector || null, notes: d.notes || null }, { after: draw })) ? undefined : false;
+      return (await updateResource(store, k, rec, { name_ar: d.name_ar.trim(), sector: d.sector || null, notes: d.notes || null }, { after: draw })) ? undefined : false;
     } }));
   root.querySelector('[data-rep]')?.addEventListener('click', () => {
     const ents = listOf(full, 'ent').sort((a, b) => String(a.name_ar).localeCompare(String(b.name_ar), 'ar'));
-    openForm({ title: titled ? `جهة «${rec.name_ar}»` : `«${rec.name_ar}» يمثل جهة`,
-      fields: [{ name: 'entity_id', label: 'الجهة', type: 'select', value: String(rec.entity_id || ''), options: [{ value: '', label: titled ? '— بلا جهة —' : '— لا يمثل جهة —' }, ...ents.map(e => ({ value: String(e.id), label: e.name_ar }))] }],
-      confirm: async (d) => (await updateResource(store, 'ind', rec, { entity_id: d.entity_id || null }, { after: draw, label: titled ? `جهة «${rec.name_ar}»: ${ents.find(e => String(e.id) === d.entity_id)?.name_ar || 'بلا جهة'}` : d.entity_id ? `«${rec.name_ar}» يمثل «${ents.find(e => String(e.id) === d.entity_id)?.name_ar || ''}»` : `«${rec.name_ar}» لا يمثل جهة` })) ? undefined : false });
+    openForm({ title: `«${rec.name_ar}» يمثل جهة`,
+      fields: [{ name: 'entity_id', label: 'الجهة', type: 'select', value: String(rec.entity_id || ''), options: [{ value: '', label: '— لا يمثل جهة —' }, ...ents.map(e => ({ value: String(e.id), label: e.name_ar }))] }],
+      confirm: async (d) => (await updateResource(store, 'ind', rec, { entity_id: d.entity_id || null }, { after: draw, label: d.entity_id ? `«${rec.name_ar}» يمثل «${ents.find(e => String(e.id) === d.entity_id)?.name_ar || ''}»` : `«${rec.name_ar}» لا يمثل جهة` })) ? undefined : false });
   });
   root.querySelectorAll('[data-role-t]').forEach(b => b.addEventListener('click', () => toggleRole(store, rec, b.dataset.roleT, { after: draw })));
   root.querySelector('[data-merge]')?.addEventListener('click', () => {
