@@ -510,6 +510,7 @@ export class SupabaseAdapter extends DataAdapter {
     }
     const dbTbl = TBL[table];
     if (!dbTbl) throw new Error('Unknown table: ' + table);
+    if (table === 'portfolios' && record.key == null) record = { ...record, key: record.id };   /* العمود key إلزامي في القاعدة الحية، والنموذج لا يسأل عنه */
     const { data, error } = await this.client.from(dbTbl).insert(record).select().single();
     if (error) throw error;
     return data;
