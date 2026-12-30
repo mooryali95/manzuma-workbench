@@ -105,7 +105,7 @@ async function list(browser, w, h) {
   const cardOf = (id) => page.locator(`.rs-card[data-rid="${id}"]`), txt = async (id) => (await cardOf(id).innerText()).replace(/\s+/g, ' ');
   const n = await txt('ind1'); check(/مستشارة حوكمة · الحوكمة · يمثل شركة أفق/.test(n) && /منظومة داخلي مقعدان من 3/.test(n) && /مكتب المشاريع خارجي/.test(n) && /3 مقاعد/.test(n) && /مسؤول عن عملين/.test(n), 'المسمى والقطاع والجهة، والكيانات بشكل واحد، ثم العمل', n);
   check(/3 بطاقات: ملكة الكلمة، حيوي، وواحدة أخرى/.test(await txt(SA)) && /داخلي لم يُحدَّد كيانه/.test(await txt(OM)), 'البطاقات بأسمائها، ومن لا كيان له يُقال', await txt(OM));
-  const s = await small(page, '#app-root .rs-grid, #app-root .rs-hero'); check(!s.filter(x => !/rs-name/.test(x)).length && await over(page) <= 0, 'أهداف اللمس 44 بلا تمرير أفقي', s.join(' ؛ ')); await axe(page, '#app-root', 'القائمة');
+  const s = await small(page, '#app-root .rs-grid, #app-root .rs-hero'); check(!s.length && await over(page) <= 0, 'أهداف اللمس 44 بلا تمرير أفقي', s.join(' ؛ ')); await axe(page, '#app-root', 'القائمة');
   await openF(page, `[data-card-edit="${OM}"]`); await put(page, 'job_title', 'منسق لجان'); await aff(page, 0, 'internal'); await save(page); check(/منسق لجان/.test(await txt(OM)) && /منظومة داخلي/.test(await txt(OM)), '«✎ عدّل» من القائمة يظهر فيها', await txt(OM));
   await page.locator('[data-f=rq]').fill('منسق'); await page.waitForTimeout(400); check(await has(page, '.rs-card') === 1, 'والبحث بالمسمى'); await page.locator('[data-f=rq]').fill(''); await page.waitForTimeout(400);
   await go(page, '#resources?rt=ind&f_o=o1'); check(await cardOf(OM).count() === 1, 'وبعد تحديد كيانه يظهر تحت منظومة'); await go(page, '#resources?rt=ind&f_o=');

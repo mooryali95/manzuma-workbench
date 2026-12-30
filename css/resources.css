@@ -235,7 +235,7 @@ a.psn-all{ min-height:44px; color:var(--gold-ink); font-weight:700; }
 /* بطاقة القائمة: الاسم رابط يغطيها، والقلم فوقه */
 .rs-person{ position:relative; gap:10px; }
 .rs-person p{ margin:0; }
-.rs-person .rs-name{ color:var(--ink-1); text-decoration:none; font-size:17px; }
+.rs-person .rs-name{ flex:1; min-width:44px; min-height:44px; margin-block:-8px; display:flex; align-items:center; color:var(--ink-1); text-decoration:none; font-size:17px; }
 .rs-person .rs-name::after{ content:''; position:absolute; inset:0; border-radius:inherit; }
 .rs-person:focus-within:has(.rs-name:focus-visible){ outline:3px solid var(--gold-icon); outline-offset:2px; }
 .rs-person .rs-name:focus-visible{ outline:none; }
