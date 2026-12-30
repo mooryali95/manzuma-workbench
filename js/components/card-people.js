@@ -22,7 +22,22 @@ const hidden = (name, value = '') => `<input type="hidden" data-name="${name}" v
 /* النافذة تعرف أنها تغيّرت من حقولها المخفية */
 const put = (root, name, value) => { const h = root.querySelector(`input[data-name="${name}"]`); if (h.value !== value) { h.value = value; h.dispatchEvent(new Event('change', { bubbles: true })); } };
 const LIVE_NOTE = 'رابطه يعمل، فستظهر له البطاقة وما كُتب فيها الآن';
-const isLive = (id) => linkOf(id)?.state === 'live';
+const LIVE_WAIT = 'الرابط: جارٍ التحميل…', LIVE_UNKNOWN = 'تعذّر معرفة هل رابطه يعمل';
+/* ما يُقال عن رابط من يُضاف. المالك تصله الروابط كلها؛ وغيره، أو إن تعذّرت قراءتها، يُسأل الخادم عنه وحده (ties).
+   تعيد النص الآن، وتنادي told(المعرّف، النص) حين يصل الجواب */
+function liveNote(store, told) {
+  const got = new Map();
+  return (id) => {
+    const l = linkOf(id);
+    if (l || (links.rows && isCardOwner(store))) return l?.state === 'live' ? LIVE_NOTE : '';
+    if (!got.has(id)) {
+      got.set(id, LIVE_WAIT);
+      (async () => (await store.adapter.cardCall('ties', { p_person: id }))?.link)().catch((e) => { console.warn('card ties:', e?.message || e); })
+        .then((live) => { got.set(id, live === true ? LIVE_NOTE : live === false ? '' : LIVE_UNKNOWN); told(id, got.get(id)); });
+    }
+    return got.get(id);
+  };
+}
 const HALF = 'اختر الاسم من النتائج، أو امسح ما كتبته';
 /* تنبيه «رابطه يعمل» يحتاج حال الروابط: تُقرأ مرة إن لم تُقرأ بعد */
 const ready = async (store) => { if (!links.rows && !links.off) await loadLinks(store); };
@@ -31,12 +46,13 @@ const ready = async (store) => { if (!links.rows && !links.off) await loadLinks(
 export function personDialog(store, { title, q = '', confirmLabel, confirm }) {
   let id = '', pick = null;
   openForm({ title, intro: `<div class="plk" data-picker="person"><div data-pk></div>${hidden('person')}</div>`, confirmLabel, confirm: () => {
-    if (pick?.typed() && !id) { toastError(HALF); pick.focus(true); return false; }
+    if (pick?.typed()) { toastError(HALF); pick.focus(true); return false; }
     if (!id) { toastError('اختر شخصاً من القائمة'); return false; }
     return confirm(id);
   } });
   const root = document.querySelector('#modal-body [data-picker]'), box = root.querySelector('[data-pk]');
-  const open = (text) => { pick = personPicker(box, store, { id: 'plk-q-person', q: text, onPick: (x) => { id = x; show(); }, onBack: id ? show : null }); };
+  /* «غيّره»: من اختير يبقى ظاهراً فوق القائمة حتى يُختار غيره */
+  const open = (text) => { box.innerHTML = `${id ? `<div class="plk-one">${chosenHtml(store, id)}</div>` : ''}<div data-list></div>`; pick = personPicker(box.querySelector('[data-list]'), store, { id: 'plk-q-person', q: text, onPick: (x) => { id = x; show(); }, onBack: id ? show : null }); };
   const show = () => { pick = null; put(root, 'person', id); box.innerHTML = `<div class="plk-one">${chosenHtml(store, id)}<div class="plc-acts">${k('again', 'غيّره', 'plc-link')}</div></div>`; box.querySelector('button').focus(); };
   box.addEventListener('click', (e) => { if (e.target.closest('[data-k="again"]')) { open(''); pick.focus(); } });
   open(q); setTimeout(() => pick?.focus(), 100);
@@ -47,7 +63,12 @@ export async function peopleDialog(store, card, after) {
   await ready(store);
   const was = { main: S(card.main?.id), helpers: card.contributors.map(p => S(p.id)) }, mine = [was.main, ...was.helpers].filter(Boolean);
   /* open: المنتقي المفتوح · ask: ضغط «أزله» ولم يؤكد */
-  const st = { main: was.main, helpers: [...was.helpers], open: was.main ? '' : 'main', ask: false };
+  /* lifted: مكانه بين المساعدين قبل أن يُختار مسؤولاً، يعود إليه إن اختير غيره */
+  const st = { main: was.main, helpers: [...was.helpers], open: was.main ? '' : 'main', ask: false, lifted: -1 };
+  const setMain = (id) => {
+    if (st.lifted >= 0) st.helpers.splice(st.lifted, 0, st.main);
+    st.lifted = st.helpers.indexOf(id); st.helpers = st.helpers.filter(x => x !== id); st.main = id;
+  };
   let pick = null;
   openForm({ title: `من يحدّث ${card.name}؟`, edit: !!was.main, confirm: save,
     intro: `<div class="plk" data-who>${hidden('main', was.main)}${hidden('helpers', was.helpers.join())}${hidden('half')}
@@ -55,14 +76,15 @@ export async function peopleDialog(store, card, after) {
   const root = document.querySelector('#modal-body [data-who]'), at = (key) => root.querySelector(`[data-w="${key}"]`), ok = document.getElementById('modal-confirm');
   const say = (t) => { at('err').textContent = t; at('err').hidden = !t; if (t) at('err').scrollIntoView({ block: 'nearest' }); };
   const main = () => (st.ask ? '' : st.main);
-  const live = (id) => (!mine.includes(id) && isLive(id) ? `<p class="plk-live">${LIVE_NOTE}</p>` : '');
+  const note = liveNote(store, (id, t) => { for (const p of root.querySelectorAll('[data-live]')) if (p.dataset.live === id) { p.textContent = t; p.hidden = !t; } });
+  const live = (id) => { const t = mine.includes(id) ? '' : note(id); return t ? `<p class="plk-live" data-live="${attr(id)}" role="status">${t}</p>` : ''; };
   const tag = (id) => { const now = mine.includes(id) ? ' الآن' : ''; return id === st.main ? `يحدّثها${now}` : st.helpers.includes(id) ? `يساعد فيها${now}` : ''; };
   const picker = (which) => {
     pick = personPicker(at(which).querySelector('[data-pk]'), store, { id: `plk-q-${which}`, label: which === 'main' ? 'من يحدّثها؟' : 'من يساعد فيها؟', tag,
       off: (id) => id === st.main || (which === 'add' && st.helpers.includes(id)),   /* من يساعد فيها يصير هو من يحدّثها، ولا يُكتب مرتين */
       onType: (t) => { say(''); put(root, 'half', t ? '1' : ''); },
       onBack: which === 'add' || st.main ? () => { st.open = ''; draw(which === 'main' ? 'change' : 'add'); } : null,
-      onPick: (id) => { st.helpers = st.helpers.filter(x => x !== id); if (which === 'main') st.main = id; else st.helpers.push(id); st.open = ''; draw(which === 'main' ? 'change' : 'add'); } });
+      onPick: (id) => { if (which === 'main') setMain(id); else st.helpers.push(id); st.open = ''; draw(which === 'main' ? 'change' : 'add'); } });
   };
   function draw(focus) {
     pick = null; say('');
@@ -83,7 +105,7 @@ export async function peopleDialog(store, card, after) {
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-k]'), id = b?.dataset.id; if (!b) return;
     const act = { change: () => { st.open = 'main'; draw('change'); }, add: () => { st.open = 'add'; draw('add'); }, stay: () => { st.ask = false; draw('drop'); },
-      drop: () => { st.open = ''; if (was.main) st.ask = true; else { st.main = ''; st.open = 'main'; } draw('stay'); },
+      drop: () => { st.open = ''; if (was.main) st.ask = true; else { setMain(''); st.open = 'main'; } draw('stay'); },
       keep: () => { st.helpers.push(id); draw('change'); }, out: () => { st.helpers = st.helpers.filter(x => x !== id); draw('add'); } }[b.dataset.k];
     act?.();
   });
@@ -112,7 +134,7 @@ export async function cardsDialog(store, person, after) {
     return { card: c, was: { main: S(c.main?.id), helpers: on.filter(r => r.role !== 'main').map(r => S(r.individual_id)) }, mine: c.role, role: c.role, keep: true };
   }), outside = all.length - rows.length;
   openForm({ title: `بطاقات ${name}`, edit: true, confirm: save,
-    intro: `<div class="plk" data-his>${hidden('picks')}<p class="plk-live" data-h="live" hidden>${LIVE_NOTE}</p><div data-h="cards"></div>${outside ? `<p class="plc-soft" data-h="outside">${count(outside, 'بطاقة واحدة', 'بطاقتان', 'بطاقات', 'بطاقة')} خارج صلاحيتك، فلا تُعدَّل هنا.</p>` : ''}<p class="plc-err" role="alert" data-h="err" hidden></p></div>` });
+    intro: `<div class="plk" data-his>${hidden('picks')}<p class="plk-live" data-h="live" role="status" hidden></p><div data-h="cards"></div>${outside ? `<p class="plc-soft" data-h="outside">${count(outside, 'بطاقة واحدة', 'بطاقتان', 'بطاقات', 'بطاقة')} خارج صلاحيتك، فلا تُعدَّل هنا.</p>` : ''}<p class="plc-err" role="alert" data-h="err" hidden></p></div>` });
   const root = document.querySelector('#modal-body [data-his]'), at = (key) => root.querySelector(`[data-h="${key}"]`);
   const say = (t) => { at('err').textContent = t; at('err').hidden = !t; if (t) at('err').scrollIntoView({ block: 'nearest' }); };
   const line = (r, i) => {
@@ -126,10 +148,12 @@ export async function cardsDialog(store, person, after) {
       ${warn ? `<p class="plk-warn">${warn}</p>` : ''}</div>`;
   };
   const changed = () => rows.filter(r => r.role !== r.mine);
+  const note = liveNote(store, () => showLive());
+  function showLive() { const t = rows.some(r => r.role && !r.mine) ? note(id) : ''; at('live').textContent = t; at('live').hidden = !t; }
   const draw = (focus) => {
     const his = rows.filter(r => r.mine), part = (title, l) => (l.length ? `<fieldset class="plk-cards"><legend>${title}</legend>${l.map(r => line(r, rows.indexOf(r))).join('')}</fieldset>` : '');
     at('cards').innerHTML = part('بطاقاته الآن', his) + part(his.length ? 'بطاقات أخرى' : 'البطاقات', rows.filter(r => !r.mine)) || '<p class="plc-soft">لا بطاقة تملك تعديلها.</p>';
-    at('live').hidden = !(isLive(id) && rows.some(r => r.role && !r.mine));
+    showLive();
     put(root, 'picks', changed().map(r => `${r.card.id}:${r.role || ''}:${r.role === 'main' && r.keep ? 1 : ''}`).join());
     if (focus) root.querySelector(`[data-k="${focus[0]}"][data-i="${focus[1]}"]`)?.focus();
   };
