@@ -190,6 +190,9 @@ jobs:
       - name: "خطة العام وزرع نموذج المحفظة (المرحلة 1)"
         if: matrix.group == 'planning'
         run: node tests/e2e/plan-deck.e2e.mjs
+      - name: "السحب بين المحافظ (e2e): الفأرة واللمس ولوحة المفاتيح، والمعاينة والتراجع والصلاحية"
+        if: matrix.group == 'planning'
+        run: node tests/e2e/deck-move.e2e.mjs
       - name: "فحص لوحة المجلس (S3)"
         if: matrix.group == 'planning'
         run: node tests/e2e/board.e2e.mjs
