@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterAction, cardsSig, installCardsLive, page } from '../js/cards-live.js';
+import { OutboxAdapter } from '../js/data/outbox-adapter.js';
+import { Store } from '../js/store.js';
 import { connState } from '../js/conn-state.js';
 import { newRealtimeTables } from '../js/data/realtime-tables.js';
 
@@ -59,6 +61,39 @@ test('قراءة فشلت أو خرج صاحبها أثناءها لا تمس ش
   }
 });
 test('محوّل بلا loadCards: التحميل الكامل كما كان', async () => { const { store } = rig(); delete store.adapter.loadCards; await afterAction(store); assert.equal(store.reloads, 1); });
+
+test('تحميل كامل بدأ قبل الفعل ووصل بعده لا يعيد القديم، من reload ومن حدث غير مفهوم', async () => {
+  for (const by of ['reload', 'event']) {
+    const db = fullOf(); db.projects.push({ id: 'w8' }); let land, fire;
+    const s = new Store({ loadAll: () => { const x = structuredClone(db); return new Promise(r => { land = () => r(x); }); }, loadCards: async () => { const x = structuredClone(db); return { ...x, project_phases: x.project_phases.filter(p => p.item_id === 'w1') }; }, subscribe: async (cb) => { fire = cb; return true; } });
+    s.full = structuredClone(db); const doc = globalThis.document; globalThis.document = Object.assign(new EventTarget(), { hidden: false });
+    try {
+      let p; if (by === 'reload') p = s.reload(); else { await s.startRealtime(); fire({ table: 'wb_x', eventType: 'INSERT', new: { id: 1 } }); await tick(300); }
+      db.project_phases = [ph('g1', 'w1', { status: 'completed' }), ph('z1', 'w9')]; db.card_updates.push({ id: 'u2', item_id: 'w1' }); await afterAction(s);
+      land(); await p; await tick(5);
+    } finally { globalThis.document = doc; }
+    assert.equal(s.full.project_phases.find(x => x.id === 'g1').status, 'completed', by); assert.equal(s.full.card_updates.length, 2, by); assert.equal(s.full.project_phases.length, 2);
+    /* وتحميل بدأ بعد الفعل هو الأحدث */
+    db.card_updates.push({ id: 'u3', item_id: 'w1' }); const q = s.reload(); land(); await q; assert.equal(s.full.card_updates.length, 3);
+  }
+});
+test('قراءة خلفية فشلت لا تعلن الانقطاع، وقراءة نجحت تنهيه، والفعل وحده يعلنه', async () => {
+  let down = true; const net = async () => { if (down) throw new TypeError('Failed to fetch'); return []; };
+  const a = new OutboxAdapter({ cardCall: net, loadCards: net, loadAll: net }); let reads = 0; a.addEventListener('read', () => reads++);
+  await assert.rejects(a.cardCall('links_state', {})); await assert.rejects(a.loadCards([])); assert.equal(a.online, true); assert.equal(reads, 0);
+  for (const read of [() => a.cardCall('links_state', {}), () => a.loadCards([]), () => a.loadAll()]) {
+    down = true; await assert.rejects(a.cardCall('review', {})); assert.equal(a.online, false); down = false; await read(); assert.equal(a.online, true);
+  }
+  assert.equal(reads, 3);
+});
+test('loadCards: الجلسة لصاحب التبويب قبل القراءة وبعدها، وإلا فلا تغيير', async () => {
+  const { SupabaseAdapter } = await import('../js/data/supabase-adapter.js');
+  const run = async (...ids) => { let n = 0, sent = 0; const a = new SupabaseAdapter(); a.featureFlags = { councilSeats: true };
+    const q = new Proxy({}, { get: (_t, k) => (k === 'then' ? (ok) => { sent++; ok({ data: [], error: null }); } : () => q) });
+    a.client = { auth: { getSession: async () => { const id = ids[Math.min(n++, ids.length - 1)]; return { data: { session: id ? { user: { id } } : null } }; } }, from: () => q };
+    const { store } = rig(), was = JSON.stringify(store.full); store.adapter = a; await quiet(() => afterAction(store, false)); return { same: JSON.stringify(store.full) === was, sent }; };
+  assert.equal((await run('me')).same, false, 'صاحبه: تُعتمد'); assert.deepEqual(await run('other'), { same: true, sent: 0 }); assert.equal((await run('me', 'other')).same, true); assert.equal((await run(null)).same, true);
+});
 
 test('متى يقرأ: ثبوت القناة مرة لكل عودة، والتبويب، وواحدة في كل مرة وبينها مهلة', async () => {
   const { store, reads } = rig(); let t = 1e6;

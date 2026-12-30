@@ -31,6 +31,7 @@ import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, 
 import * as pm from './pm-model.js';
 import { inOneOp } from './one-op.js';
 import { own } from './own-action.js';
+import { loadFull } from './cards-live.js';
 import { sharingOn, writtenTasks } from './task-core.js';
 import { linkWas, linkBack } from './task-share.js';
 import { setSharing } from './outbox-model.js';
@@ -414,9 +415,8 @@ export class Store {
   }
 
   async reload() {
-    const members = readItemMembers(this.adapter), raw = await this.adapter.loadAll();
-    this.full = migrate(raw);
-    this._reapply();   /* ما في الطابور يبقى ظاهراً بعد إعادة القراءة */
+    const members = readItemMembers(this.adapter);
+    await loadFull(this);   /* ما في الطابور يبقى ظاهراً بعد إعادة القراءة */
     this._itemMembers = await members;
     this.emit();
     return this.state;
@@ -1505,7 +1505,7 @@ export class Store {
       this._rtTimer = setTimeout(async () => {
         const full = this._rtFull; this._rtFull = false;
         if (full) {                   /* حدث غير معروف: تحميل كامل احتياطي */
-          try { const raw = await this.adapter.loadAll(); this.full = migrate(raw); this._reapply(); }
+          try { await loadFull(this); }
           catch (e) { console.warn('realtime reload failed:', e.message); return; }
         }
         flush();

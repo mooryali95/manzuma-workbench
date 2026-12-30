@@ -243,6 +243,11 @@ for (const width of [390, 360]) {
     await pg.goBack(); await has(/براند ثالث/); await has(/فيها ما لم يُرسل/);
     S.w.cards = S.w.cards.slice(1); await L.back(61); await has(/فسقط من مسودتك سطر واحد/); assert.ok(!(await main()).includes('براند ثالث'));
   });
+  await fresh(null, async ({ S, pg, T, tap, main, has }) => {   /* «عدّل ما أرسلت» بلا تغيير، والمكتب أكد البوابة */
+    const L = later(pg); await L.on(); await tap('اكتب تحديث براند النخلة'); await T('#done').fill('تم اليوم'); await tap(/أُغلقت بوابة/); await tap('أرسل التحديث'); await has(/وصل تحديثك/); await tap(/عدّل ما أرسلت/); const n = S.bodies.length;
+    S.w.cards[0].gates[0].status = 'completed'; await L.back(61); await pg.clock.runFor(500); assert.ok(!(await main()).includes('فسقط من مسودتك')); assert.equal(await T('#done').inputValue(), 'تم اليوم'); assert.equal(await T('#gate_on').count(), 0, 'القراءة وصلت');
+    await tap('أرسل التحديث'); await has(/لم تكتب شيئاً بعد/); assert.equal(S.bodies.length, n, 'لا يُرسل مرتين'); await pg.goBack(); await tap('عُد إلى بطاقاتي'); await has(/سالم التجريبي/); assert.ok(!(await main()).includes('فيها ما لم يُرسل'));
+  });
   await fresh(null, async ({ S, pg, T, tap, main, has, net }) => {   /* أُوقف الرابط وفي الصفحة ما لم يُرسل */
     const L = later(pg); await L.on(); net.quiet = true; await tap('اكتب تحديث براند النخلة'); await T('#done').fill('لا يضيع'); S.mode = 'link'; await L.back(61); await has(/هذا الرابط لم يعد يعمل/); assert.equal(await T('#done').inputValue(), 'لا يضيع'); assert.equal(await pg.evaluate(() => document.activeElement.id), 'done');
     await T('#done').fill(''); await L.back(61); await has(/هذا الرابط لم يعد يعمل/); assert.equal(await T('#done').count(), 0); assert.ok(!/النخلة/.test(await main()));

@@ -173,15 +173,17 @@ export class SupabaseAdapter extends DataAdapter {
   _seatRead(P) { return fetchAll(() => this.client.from('wb_council_seats').select('*').is('deleted_at', null), P?.('council_seats')); }   /* U3 (v6_100) */
 
   /* البطاقات وحدها (cards-live.js): جداولها والمقاعد ومراحل أعمالها. كلها أو لا شيء: أي خطأ أو قطع يرمي، فيبقى ما في الشاشة.
-     وبلا جلسة لا قراءة: القاعدة تعيد لغير المسجَّل صفر صفوف بلا خطأ، فتبدو البطاقات كأنها حُذفت */
-  async loadCards(itemIds = []) {
+     والجلسة لصاحب هذا التبويب (userId) قبل القراءة وبعدها: الدخول من تبويب آخر يبدّلها بلا خروج، والقاعدة تعيد لغيره صفر صفوف بلا خطأ، فتبدو البطاقات كأنها حُذفت */
+  async loadCards(itemIds = [], userId = null) {
     const c = this.client, parts = [];
-    if (c.auth?.getSession && !(await c.auth.getSession()).data?.session) throw new Error('انتهت الجلسة');
+    const mine = async () => { const id = (await c.auth.getSession()).data?.session?.user?.id; if (!id || String(id) !== String(userId)) throw new Error('الجلسة ليست لصاحب هذا التبويب'); };
+    await mine();
     for (let i = 0; i < itemIds.length; i += 100) parts.push(itemIds.slice(i, i + 100));
     const [cards, seats, ...phases] = await Promise.all([this._cardReads(), this.featureFlags?.councilSeats ? this._seatRead() : null,
       ...parts.map(ids => fetchAll(() => c.from('wb_project_phases').select('*').in('item_id', ids).order('sort_order')))]);
     const bad = [...cards.map(([, r]) => r), seats, ...phases].find(r => r?.error || r?.truncated);
     if (bad) throw bad.error || new Error('قراءة البطاقات ناقصة');
+    await mine();
     return { ...Object.fromEntries(cards.map(([t, r]) => [t, r.data || []])), ...(seats ? { council_seats: seats.data || [] } : {}), project_phases: phases.flatMap(r => r.data || []) };
   }
 

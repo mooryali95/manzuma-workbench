@@ -1548,8 +1548,10 @@ async function boot() {
   stampFooter();
   /* «الكتابة دون اتصال»: الطابور حول المحوّل في الوضعين */
   const userId = auth?.user?.id || (BACKEND === 'local' ? 'local' : null);
+  const tellRead = () => { if (conn.trouble?.[0] === 'error' && navigator.onLine) { conn.trouble = null; showConn(); } };   /* نجحت قراءة بعد «تعذّر التحديث» */
   adapter = await wrapOutbox(BACKEND === 'local' ? remoteSim(adapter) : adapter, userId,
     auth ? async () => { const { data, error } = await auth.client.auth.refreshSession(); return !error && data?.session?.user?.id === userId; } : null);
+  adapter.addEventListener('read', tellRead);
   watchNetwork(adapter, { chip: BACKEND === 'supabase' });
   store = new Store(adapter);
   if (BACKEND === 'local') window.__mw = { store, outbox, adapter,

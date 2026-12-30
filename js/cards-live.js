@@ -5,6 +5,7 @@
  *  - بعد فعل المكتب: afterAction تبدأ قراءة جديدة فوراً، فقراءة بدأت قبل الحفظ لا تكفي.
  *  - ما قُرئ لا يغلب ما هو أحدث منه: إن تغيّرت الأسطر أو أُعيد التحميل والقراءة في الطريق، تُترك وتُعاد مرة واحدة.
  */
+import { migrate } from './schema.js';
 import { cardItems, cardsOn } from './cards-model.js';
 import { own } from './own-action.js';
 import { dropToast, toastSticky } from './components/toast.js';
@@ -30,17 +31,27 @@ function merge(full, got, ids) {
   if (Array.isArray(got.project_phases)) full.project_phases = [...(full.project_phases || []).filter(p => !ids.has(S(p.item_id))), ...got.project_phases];
 }
 
+/* ترتيب القراءات لكل متجر: n عدّاد البدء، وdone بدء أحدث قراءة للبطاقات اعتُمدت */
+const order = new WeakMap(), orderOf = (store) => order.get(store) || (order.set(store, { n: 0, done: 0 }), order.get(store));
+/* التحميل الكامل (Store.reload وبث _rtFull): إن اعتُمدت أثناءه قراءة بطاقات بدأت بعده فهي الأحدث، فتبقى بطاقاتها ومراحلها فوق ما جاء به */
+export async function loadFull(store) {
+  const o = orderOf(store), from = ++o.n, next = migrate(await store.adapter.loadAll()), was = store.full;
+  if (o.done > from && was?.features?.cards && next.features?.cards) { const ids = cardIds(was); merge(next, { ...was, project_phases: (was.project_phases || []).filter(p => ids.has(S(p.item_id))) }, ids); }
+  o.done = Math.max(o.done, from);
+  store.full = next; store._reapply();
+}
+
 const newest = new WeakMap();   /* المتجر ← { p }: آخر قراءة بدأت بعد فعل */
 /* يعيد true إن تغيّر شيء، و false إن لم يتغيّر أو تُركت القراءة. يرمي إن فشلت */
 async function read(store) {
   const who = () => S(store.auth?.user?.id), me = who();
   for (let i = 0; i < 2; i++) {
-    const full = store.full, was = cardsSig(full), ids = cardIds(full), before = newest.get(store);
-    const got = await store.adapter.loadCards([...ids]);
+    const full = store.full, was = cardsSig(full), ids = cardIds(full), before = newest.get(store), o = orderOf(store), from = ++o.n;
+    const got = await store.adapter.loadCards([...ids], me);
     if (who() !== me) return false;                            /* خرج المستخدم أو تغيّر */
     if (newest.get(store) !== before) return newest.get(store).p;   /* بدأت بعدها قراءة فعلٍ أحدث */
     if (store.full !== full || cardsSig(full) !== was) continue;
-    merge(full, got, ids);
+    merge(full, got, ids); o.done = from;
     store._reapply();
     if (cardsSig(full) === was) return false;
     store.emit();
@@ -84,7 +95,7 @@ export function installCardsLive(store, { onNews = null, doc = globalThis.docume
   const onShow = () => { if (!doc.hidden) request(); }, onNet = () => request(), onHash = () => { if (!here()) away = true; };
   doc.addEventListener('visibilitychange', onShow); win.addEventListener('online', onNet); win.addEventListener('hashchange', onHash);
   const poll = setInterval(() => { if (!sure && !doc.hidden && onCardsPage(doc)) request(); }, POLL);
-  page.enter = () => { if (away) { away = false; request(); } };
+  page.enter = () => { const was = away; if (was) { away = false; request(); } return was; };   /* هل فتحها الآن، أم أُعيد رسمها؟ */
   return {
     request, cardEvent: () => request(AFTER_EVENT),
     /* حال قناة البطاقات: كل ثبوت بعد انقطاع قراءة واحدة تسد ما فات. والمؤقت يتوقف حين يؤكد الخادم القائمة لا حين تُفتح القناة */

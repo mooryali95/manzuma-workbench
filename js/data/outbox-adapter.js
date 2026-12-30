@@ -21,8 +21,9 @@ const face = (self) => new Proxy(self, {
     if (p in t) { const own = Reflect.get(t, p); return typeof own === 'function' ? own.bind(t) : own; }
     const v = t.remote?.[p];
     if (typeof v !== 'function') return v;
+    if (p === 'cardCall') return (fn, args) => (fn === 'links_state' ? t._read(() => v.call(t.remote, fn, args)) : t._sensitive('cards', () => v.call(t.remote, fn, args)));   /* حال الروابط قراءة */
     const kind = SENSITIVE_METHODS[p];
-    if (kind) return (...a) => { if (!t.online) throw offlineError(kind); return t._direct(() => v.apply(t.remote, a)); };
+    if (kind) return (...a) => t._sensitive(kind, () => v.apply(t.remote, a));
     return v.bind(t.remote);
   },
   has: (t, p) => p in t || (t.remote != null && p in t.remote)
@@ -67,7 +68,11 @@ export class OutboxAdapter extends EventTarget {
   get entries() { return this.outbox.list(); }
 
   async init() { return this.remote.init ? this.remote.init() : true; }
-  async loadAll() { return this.remote.loadAll(); }
+  async loadAll() { return this._read(() => this.remote.loadAll()); }
+  async loadCards(...a) { return this._read(() => this.remote.loadCards(...a)); }
+  /* القراءة لا تُعلن الانقطاع (تفشل وحدها لحظة العودة من النوم فتوقف كل فعل)، ونجاحها ينهيه */
+  async _read(fn) { const r = await fn(); this.setNetDown(false); this.dispatchEvent(new Event('read')); return r; }
+  _sensitive(kind, fn) { if (!this.online) throw offlineError(kind); return this._direct(fn); }
 
   /* بعد كل تحميل: إسقاط ما في الطابور على البيانات كي لا تختفي التعديلات المحلية */
   reapply(full) {

@@ -334,9 +334,11 @@ const moved = (n) => n ? `تغيّرت بطاقاتك عند المكتب، فس
 function adopt(res) {
   page = res; askedAt = Date.now(); let n = 0;
   for (const [id, d] of Object.entries(st.drafts)) {
-    const c = cardOf(id); if (!c) { if (!isEmptyCard(d)) n++; delete st.drafts[id]; continue; }
+    const c = cardOf(id), told = d.from && (c ? !dirty(c) : d.from === JSON.stringify(cardBody(id, d))), had = n;   /* «عدّل ما أرسلت» بلا تغيير: كله وصل من قبل */
+    if (!c) { if (!told && !isEmptyCard(d)) n++; delete st.drafts[id]; continue; }
     if (d.gate && !(gateBy(c, d.gate.id) && gateBy(c, d.gate.id).status !== 'completed')) { d.gate = null; n++; }
     for (const [eid, e] of Object.entries(d.entries || {})) if (!c.reqs.some(r => r.id === e.req)) { delete d.entries[eid]; n++; }
+    if (told) { n = had; d.from = JSON.stringify(cardBody(id, pruned(c))); }   /* فلا يُقال إن شيئاً سقط، ولا يصير مسودة تُرسل ثانية */
   }
   const reqs = new Set(page.cards.flatMap(c => c.reqs.map(r => r.id)));   /* اسم كُتب ولم يُضف، ومطلوبه حُذف */
   for (const [id, f] of Object.entries(st.forms)) if (!reqs.has(id)) { if (cleanText(f.name)) n++; delete st.forms[id]; }

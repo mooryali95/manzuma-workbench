@@ -582,6 +582,7 @@ async function served({ live = true } = {}) {
     const q = r.request(), u = new URL(q.url()), H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*, authorization, apikey, x-client-info, content-type, accept-profile, content-profile, prefer, range', 'access-control-allow-methods': '*', 'content-type': 'application/json' };
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: H });
     const [, rpc, name] = u.pathname.match(/^\/rest\/v1\/(rpc\/)?(\w+)/) || []; X.calls.push(name); await new Promise(z => setTimeout(z, 30));
+    if (X.down?.(name)) return r.abort('internetdisconnected');
     if (!name) return r.fulfill({ headers: H, body: '{}' });
     if (name === 'wb_card_review') { DB.wb_project_phases = DB.wb_project_phases.map(p => (p.id === 'g1' ? { ...p, status: 'completed', reported_on: null, done_on: '2027-01-08' } : p)); return r.fulfill({ headers: H, body: '{}' }); }
     if (rpc) return r.fulfill({ headers: H, body: name === 'wb_has_finance' ? 'true' : /count/.test(name) ? '0' : '[]' });
@@ -617,7 +618,14 @@ steps['2'] = async () => {
   check(await seesSoon(page.locator('.toast', { hasText: 'وصل تحديث جديد' })) && await page.locator('.toast', { hasText: 'من جهاز آخر' }).count() === 0, 'يُقال إن الجديد وصل، بلا الرسالة العامة');
   await page.waitForTimeout(900); check(await ta.evaluate(e => document.activeElement === e && e.selectionStart === 5 && e.value === 'أكتب نيابة عنه الآن') && !(await text(card(page, 'w3'))).includes('وصل بحدث'), 'والمؤشر والنص في مكانهما');
   await ta.evaluate(e => e.blur()); check(await seesSoon(card(page, 'w3').getByText('وصل بحدث')) && await page.locator('[data-form="w3"] textarea').first().inputValue() === 'أكتب نيابة عنه الآن', 'وبعد الخروج من الحقل تتحدث البطاقة، والنص باقٍ');
-  await page.waitForTimeout(400); check(await page.locator('.toast', { hasText: 'وصل تحديث جديد' }).count() === 0, 'والرسالة تذهب مع الرسم'); await ctx.close();
+  await page.waitForTimeout(400); check(await page.locator('.toast', { hasText: 'وصل تحديث جديد' }).count() === 0, 'والرسالة تذهب مع الرسم');
+  /* العودة من النوم: قراءة الروابط تسقط مرة. تبقى الروابط بأزرارها، والأفعال تعمل */
+  await page.waitForTimeout(5200); const bar = page.locator('[data-a="link-new"]'), n = await bar.count(); X.down = (t) => /links_state/.test(t); X.calls.length = 0; await comeBack(page); for (let i = 0; i < 80 && !X.calls.some(t => /links_state/.test(t)); i++) await page.waitForTimeout(100); await page.waitForTimeout(500);
+  check(X.calls.some(t => /links_state/.test(t)) && n > 0 && await bar.count() === n && await page.locator('[data-links-off]').count() === 0, 'تعذّرت قراءة الروابط في الخلفية: تبقى كما قُرئت', `${n} ${await bar.count()} ${X.calls.join(' ')}`);
+  check(await page.evaluate(() => window.__manzuma.store.online), 'ولا يُعلن الانقطاع'); X.down = null;
+  /* عادت الشبكة وسقط التحميل، ثم نجحت قراءة بعده */
+  X.down = () => true; await page.evaluate(() => { dispatchEvent(new Event('offline')); dispatchEvent(new Event('online')); }); await page.waitForFunction(() => document.querySelector('#conn-text').textContent === 'تعذّر التحديث', null, { timeout: 30000 }).catch(() => {}); check(await chip() === 'تعذّر التحديث', 'سقط التحميل: يُقال', await chip());
+  X.down = null; await comeBack(page); for (let i = 0; i < 120 && !/^متصل/.test(await chip()); i++) await page.waitForTimeout(100); check(/^متصل/.test(await chip()), 'وتذهب مع أول قراءة تنجح', await chip()); await ctx.close();
 };
 for (const [k, fn] of Object.entries(steps)) { if (only && !only.includes(k)) continue; TAG = `(${k})`; console.log(TAG); try { await fn(); } catch (e) { check(false, 'توقف الفحص', e.message.split('\n').slice(0, 3).join(' ')); } }
 check(!errors.length, 'لا أخطاء JavaScript', errors.slice(0, 4).join(' | '));

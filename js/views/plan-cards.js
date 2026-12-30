@@ -234,14 +234,17 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     const say = b?.textContent; ui.busy = true; lock(); if (b) b.textContent = SAVES.has(b.dataset.a) ? 'جارٍ الحفظ…' : 'لحظة…';
     try { return await r; } finally { ui.busy = false; if (ui.at) ui.at.until = performance.now() + 3000; if (b?.isConnected) b.textContent = say; unlock(); refocus(); }   /* وقد يُعاد بناء الصفحة كلها بعد الحفظ بلحظة */
   };
-  const loadLinks = async () => {
-    if (!await readLinks(store) || linksWait) return;
+  /* auto: قراءة في الخلفية أو بعد إعادة رسم، لا عند فتح الصفحة. إن تعذّرت بقي ما قُرئ من قبل بأزراره */
+  const loadLinks = async (auto = false) => {
+    const had = { ...links }, changed = await readLinks(store);
+    if (auto && links.off && had.rows) { Object.assign(links, had); return; }
+    if (!changed || linksWait) return;
     if (!inField()) { draw(); return; }
     linksWait = setInterval(() => { if (!inField()) { clearInterval(linksWait); linksWait = null; draw(); } }, 300);
   };
-  page.links = loadLinks;
+  page.links = () => loadLinks(true);
   const tell = (label, send) => async (t) => { const bad = textError(t, label, LIMITS.text); if (bad) { toastError(bad); return false; } return !!await send(t); };   /* رُفض: تبقى النافذة بما كُتب */
-  if (!body._pcLinks) { body._pcLinks = true; if (!ui.busy && !(ui.at?.until > performance.now())) ui.at = null; loadLinks(); page.enter?.(); setTimeout(refocus, 0); }
+  if (!body._pcLinks) { body._pcLinks = true; if (!ui.busy && !(ui.at?.until > performance.now())) ui.at = null; loadLinks(!page.enter?.()); setTimeout(refocus, 0); }
   const loadAll = async () => { await readLinks(store); draw(); };
   const cardOf = (id) => m.cards.find(c => c.id === id), personOf = (id) => (full.individuals || []).find(p => S(p.id) === id);
   const setForm = (id, patch) => Object.assign(ui.forms.get(id), patch);
@@ -275,8 +278,8 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     'form-close': (c) => { const go = () => { ui.forms.delete(c.id); draw(); }; if (isEmptyCard(ui.forms.get(c.id).draft)) go(); else confirmDialog({ title: 'ترك التحديث', message: 'ما كتبته لم يُحفظ بعد. تركه؟', confirmLabel: 'اتركه', onConfirm: go }); },
     'f-add': (c, d) => { const f = ui.forms.get(c.id), id = crypto.randomUUID(); f.draft.entries[id] = { req: d.r, ...Object.fromEntries(formOf(c.reqs.find(q => q.id === d.r).kind).f.map(([k]) => [k, k === 'stage' ? 'named' : ''])) }; draw(); body.querySelector(`[data-e="${id}"][data-f]`)?.focus(); },
     'f-del': (c, d) => { const f = ui.forms.get(c.id), old = c.reqs.flatMap(r => r.entries).some(x => x.id === d.e); if (old) f.draft.entries[d.e] = { req: d.r, remove: true }; else delete f.draft.entries[d.e]; draw(); },
-    people: (c) => peopleDialog(store, c, draw), 'link-any': () => linkFlow(store, loadAll), 'links-retry': () => retryLinks(loadLinks),
-    ...Object.fromEntries(['copy', 'copy-link', 'link-new', 'link-stop'].map(k => [k, (_c, d) => linkActs(store, personOf(d.p), loadLinks)[k]()]))
+    people: (c) => peopleDialog(store, c, draw), 'link-any': () => linkFlow(store, loadAll), 'links-retry': () => retryLinks(() => loadLinks()),
+    ...Object.fromEntries(['copy', 'copy-link', 'link-new', 'link-stop'].map(k => [k, (_c, d) => linkActs(store, personOf(d.p), () => loadLinks())[k]()]))
   };
   body.onclick = async (ev) => {
     const go = ev.target.closest('[data-go]');
