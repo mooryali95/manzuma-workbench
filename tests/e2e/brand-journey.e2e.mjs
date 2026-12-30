@@ -108,13 +108,17 @@ async function jc(page) {
 async function jd(page) {
   console.log(`${TAG} (d) النقل مع الأعمال، والتراجع، ثم سجل المراحل بالتاريخين`);
   await openMove(page, 'pf_b', 'انتقال كامل');
+  const was = JSON.stringify([await work(page, 'w_ini'), await work(page, 'w_origin')].map(w => [w.parent_id ?? null, w.portfolio_override_id ?? null, w.parent_item_id ?? null]));
   await page.locator('[data-bj-with]').check(); await page.waitForTimeout(100);
   check(await page.locator('[data-bj-work]:disabled').count() === 0, '«انقل أعماله أيضاً» يفعّل الاختيار');
   await confirmModal(page);
-  check((await work(page, 'w_ini')).portfolio_override_id === 'pf_b' && (await work(page, 'w_origin')).portfolio_override_id === 'pf_b', 'الأعمال نُقلت بالموطن الفعلي');
+  const at = (id) => page.evaluate(async (id) => { const { resolveHome } = await import('/js/hierarchy-model.js'); const f = window.__manzuma.store.full; const w = [...f.products, ...f.initiatives, ...f.projects].find(x => x.id === id); return [w.parent_id ?? null, w.portfolio_override_id ?? null, resolveHome(w, f).portfolioId, f.concepts.find(c => c.id === w.parent_id)?.council_id ?? null]; }, id);
+  const now = [await at('w_ini'), await at('w_origin')];
+  check(now.every(x => x[2] === 'pf_b'), 'الأعمال نُقلت بالموطن الفعلي', JSON.stringify(now));
+  check(now.every(x => x[3] === 'council_b'), 'ومفهومها في مجلس الوجهة: لا خط لها في المجلس القديم', JSON.stringify(now));
   check((await work(page, 'w_out')).portfolio_override_id === 'pf_b', 'العمل خارج الموطن لم يُمس');
   await undo(page);
-  check(!(await work(page, 'w_ini')).portfolio_override_id && !(await work(page, 'w_origin')).portfolio_override_id && !(await brand(page)).portfolio_id, 'التراجع يعيد الأعمال والبراند');
+  check(JSON.stringify([await work(page, 'w_ini'), await work(page, 'w_origin')].map(w => [w.parent_id ?? null, w.portfolio_override_id ?? null, w.parent_item_id ?? null])) === was && !(await brand(page)).portfolio_id, 'التراجع يعيد الأعمال والبراند');
   await openMove(page, 'pf_b', 'نضج البراند');
   await confirmModal(page);
   const li = page.locator('[data-stage]');
