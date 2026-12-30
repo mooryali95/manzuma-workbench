@@ -86,6 +86,7 @@
     "v6_114_activity_log.sql": "c7cfb487f932e262332a6d90a2720377d8ebb4b57493b9ee71a35f6e2e4c987b",
     "v6_115_people_sharing.sql": "1f30cff9a2f0c0413d0a4ef66d2595da5f555f48136ec99f7c98a567a4c35836",
     "v6_116_person_names.sql": "da77ddd2c2dc79325e3550640ae24dc85233584f1b3a00d07561894cecf8ff22",
-    "v6_117_mi_workshops_owner.sql": "f7738b3fbcf92b2ab93bd37e43e3eeffadada70e099385c415a99347a2738edd"
+    "v6_117_mi_workshops_owner.sql": "f7738b3fbcf92b2ab93bd37e43e3eeffadada70e099385c415a99347a2738edd",
+    "v6_118_plan_cards.sql": "6b54c7783fbcd6e0e72c99360cd2e92b5344ac3ea0e8c048b817c2e1827f754e"
   }
 }
