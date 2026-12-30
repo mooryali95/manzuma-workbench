@@ -38,7 +38,7 @@ function leadPlanSummary(store, params) {
 let planObserver = null;
 export function renderPlanPage(root, store, router, params = {}, opts = {}) {
   const m = planHeadModel(store, params);
-  const lead = isLeadView(opts);
+  const lead = isLeadView(opts), held = root.querySelector('[data-pu-body]')?.offsetHeight || 0;   /* إعادة الرسم لا تقفز: الجسم الكسول يحفظ ارتفاعه حتى يُرسم */
   root.innerHTML = `<div class="pu${lead ? ' lead-page' : ''}" data-pu="${m.pv}"${m.ys ? ` data-pu-ys="${m.ys}"` : ''}${lead ? ' data-lead-page="plan"' : ''}>
     ${planHeadHtml(m)}
     ${lead ? leadPlanSummary(store, params) : ''}
@@ -46,16 +46,16 @@ export function renderPlanPage(root, store, router, params = {}, opts = {}) {
     <div class="pu-body" data-pu-body></div>
   </div>`;
   bindPlanHead(root, router);
-  const body = root.querySelector('[data-pu-body]');
+  const body = root.querySelector('[data-pu-body]'); if (held) body.style.minHeight = held + 'px';
   if (planObserver) { planObserver.disconnect(); planObserver = null; }   /* R2: رسم جديد يفصل مراقب الرسم السابق */
   if (lead) planObserver = observeLeadReadOnly(body);   /* R2: أجسام الخطة بلا أدوات تشغيل في «القيادة» */
   /* الأجسام كسولة: «السنة» لا تحمّل الجانت ولا اللوحة. تُرسم إن بقيت الصفحة نفسها معروضة */
-  const draw = (load, fn, ...extra) => load().then(mod => { if (body.isConnected) mod[fn](body, store, txRouter(router), params, ...extra); });
+  const draw = (load, fn, ...extra) => load().then(mod => { if (body.isConnected) { mod[fn](body, store, txRouter(router), params, ...extra); body.style.minHeight = ''; } });
   const mo = { mode: lead ? 'lead' : 'ops' };
   if (m.pv === 'board') return draw(() => import('./council-board.js'), 'renderCouncilBoard');
   if (m.pv === 'cards') return draw(() => import('./plan-cards.js'), 'renderPlanCards', mo);
   if (m.pv === 'gantt') return draw(() => import('./roadmap.js'), 'renderRoadmap');
   if (m.ys === 'formation') return draw(() => import('./foundation.js'), 'renderFoundation', mo);
   if (m.ys === 'annual') return draw(() => import('./annual.js'), 'renderAnnual', mo);
-  return draw(() => import('./plan-deck.js'), 'renderPlanDeck', { embedded: true });
+  return draw(() => import('./plan-deck.js'), 'renderPlanDeck', { embedded: true, ...mo });
 }

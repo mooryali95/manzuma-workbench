@@ -1,7 +1,7 @@
 /* خطة النقل (move-model): الشيء حيث قالت المعاينة ومعه ما تحته، والعكس يعيد كل سجل، والباقي لا يتحرك */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { movePlan, destinations, afterSteps, movingText, UNCAT } from '../js/move-model.js';
+import { movePlan, destinations, afterSteps, movingText, UNCAT, followersOf } from '../js/move-model.js';
 import { resolveHome } from '../js/hierarchy-model.js';
 
 const base = () => ({
@@ -113,4 +113,24 @@ test('رفض أي خطوة يعيد ما نُفِّذ كما كان', async () =
     const e = await runUnits(p.steps.map(s => ({ run: async () => { if (n++ === bad) throw new Error('مرفوض'); put(s, s.patch); }, undo: async () => put(s, s.before) }))).catch(x => x);
     assert.match(e.message, /مرفوض/); same(f, g); assert.equal(!!e.reverted, bad > 0, 'وتُقال الإعادة إن وُجدت');
   }
+});
+
+/* ما تركه المستخدم يبقى ولو انتقل أبوه، وما يتبع ولم يُختر يُسمّى */
+const family = () => {
+  const c = (pf) => ({ id: 'cn_' + pf, name: 'عام', is_default_line: true, portfolio_id: pf, council_id: 'c1', is_active: true });
+  const w = (id, up, x = {}) => ({ id, name: id, parent_id: 'cn_F', parent_item_id: up, is_active: true, status: 'active', ...x });
+  return { orgs: [], councils: [{ id: 'c1', name_ar: 'م' }], portfolios: ['F', 'G'].map(id => ({ id, name_ar: id, council_id: 'c1', status: 'active' })), concepts: [c('F'), c('G')],
+    products: [w('P', null)], initiatives: [], projects: [w('A', 'P'), w('B', 'P', { portfolio_override_id: 'F' }), w('B1', 'B'), w('C', 'P')] };
+};
+const pfOf = (f, id) => resolveHome([...f.products, ...f.projects].find(x => x.id === id), f).portfolioId;
+test('keep: المتروك يبقى في محفظته ومعه ما تحته، ويُذكر باقياً', () => {
+  const f = family(), p = movePlan(f, { kind: 'work', id: 'P', dest: 'G' }, { keep: ['B'] }), g = afterSteps(f, p.steps);
+  assert.deepEqual(['P', 'A', 'B', 'B1', 'C'].map(id => pfOf(g, id)), ['G', 'G', 'F', 'F', 'G']);
+  assert.deepEqual([p.moving.map(x => x.id), p.staying.map(x => x.id)], [['A', 'C'], ['B', 'B1']]);
+  assert.equal(g.projects.find(x => x.id === 'B').parent_item_id, 'P', 'ارتباطه بأبيه باقٍ');
+});
+test('followersOf: ما يتبع ولم يُختر، منسوباً إلى أقرب مختار', () => {
+  const f = family();
+  assert.deepEqual(followersOf(f, ['P', 'B'], 'G').map(x => [x.id, x.with]), [['B1', 'B'], ['A', 'P'], ['C', 'P']]);
+  assert.deepEqual(followersOf(f, ['P'], 'G', ['B', 'C']).map(x => x.id), ['A']);
 });

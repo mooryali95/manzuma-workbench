@@ -20,7 +20,7 @@ const S = (v) => (v == null ? '' : String(v));
 const names = (list) => list.slice(0, 6).map(x => `«${esc(x.name)}»`).join('، ') + (list.length > 6 ? ` و${list.length - 6} غيرها` : '');
 
 /* كل خطوة تدخل مجلسها قبل أن تكتب: المصدر تنفيذاً والوجهة تراجعاً. وcheck: لا تراجع عمّا نُقل ثانية بعدها */
-function units(store, plan, label) {
+export function units(store, plan, label) {
   const enter = (at) => { if (!writeIn(store, at.councilId)) throw new Error('لا تملك صلاحية الكتابة في هذا المجلس'); };
   return plan.steps.map(s => (s.op === 'create'
     ? { run: () => { enter(plan.from); return store.actCreate(s.table, s.row, 'خط افتراضي للمحفظة'); }, undo: async () => {} }   /* الخط الافتراضي مخفي وواحد لكل محفظة: يبقى للنقل التالي */
@@ -28,7 +28,7 @@ function units(store, plan, label) {
       undo: () => { enter(plan.dest); return store.actUpdate(s.table, s.id, s.before, 'تراجع: ' + label); } }));
 }
 
-const failed = (e, done) => {
+export const failed = (e, done) => {
   if (e?.code === 'PROPOSAL_SUBMITTED') return;
   const why = friendlyError(e?.message || e);   /* السبب وحده يُترجم، فلا يبتلع ما بعده */
   if (e?.undo) offerUndo(`لم يكتمل النقل، وبقي منه ${e.partial}: ${why}. «تراجع» يعيد الباقي`, e.undo, done, { stay: true });
