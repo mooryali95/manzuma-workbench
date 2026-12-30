@@ -179,14 +179,23 @@ export function peopleDiff(full, cardId, was, now) {
   return want;
 }
 export const PEOPLE_MOVED = 'تغيّر من يحدّث البطاقة وأنت هنا. أغلق النافذة وراجعها';
-export function chooseMain(store, card, personId, after) {
-  const person = (store.full.individuals || []).find(p => S(p.id) === S(personId) && !p.deleted_at);
-  if (!person) { toastError('اختر شخصاً من الموارد'); return false; }
-  const helpers = (card.contributors || []).map(p => S(p.id)), want = peopleDiff(store.full, card.id, { main: S(card.main?.id), helpers }, { main: S(personId), helpers });
-  if (!want) { toastError(PEOPLE_MOVED); return false; }   /* اختار زميل غيره وهذه النافذة مفتوحة */
-  return setPeople(store, [{ card, want }], `من يحدّث ${card.name}: ${nm(person.name_ar)}`, { after });
+/* «بطاقات {الاسم}»: وظيفة لكل بطاقة تغيّر فيها، فرقاً عمّن كان عليها حين فُتحت النافذة.
+   rows: [{ card, was: { main, helpers }, role: 'main' | 'contributor' | null, keep }]. keep: من كان يحدّثها يبقى مساعداً.
+   moved: بطاقات غيّرها زميل، فلا يُحفظ شيء */
+export function personJobs(full, personId, rows) {
+  const id = S(personId), jobs = [], moved = [];
+  for (const { card, was, role, keep } of rows) {
+    const mine = was.main === id ? 'main' : was.helpers.includes(id) ? 'contributor' : null;
+    if (role === mine) continue;
+    const main = role === 'main' ? id : mine === 'main' ? '' : was.main, helpers = was.helpers.filter(x => x !== id);
+    if (role === 'contributor') helpers.push(id);
+    if (role === 'main' && was.main && keep) helpers.push(was.main);
+    const want = peopleDiff(full, card.id, was, { main, helpers });
+    if (want) jobs.push({ card, want }); else moved.push(card);
+  }
+  return { jobs, moved };
 }
-/* من على البطاقة الآن ومعهم هذا الشخص بدوره. الأساس الجديد يحل محل القديم، ومن ليس في الموارد يُرفع */
+/* من على البطاقة الآن ومعهم هذا الشخص بدوره. من يحدّثها الجديد يحل محل القديم، ومن ليس في الموارد يُرفع */
 export function wantOf(full, cardId, personId, role) {
   const want = new Map(peopleRows(full, cardId).filter(r => (full.individuals || []).some(p => S(p.id) === S(r.individual_id) && !p.deleted_at)).map(r => [S(r.individual_id), r.role]));
   if (role === 'main') for (const [id, r] of want) if (r === 'main') want.delete(id);

@@ -17,7 +17,7 @@ const said = () => toasts.map(t => t.textContent || t.querySelector('.tu-msg').t
 const undoBtn = () => toasts.filter(t => /toast-undo/.test(t.className)).at(-1).querySelector('.tu-btn');
 const press = async (b = undoBtn()) => { const n = said().length; await b.click(); return said().slice(n).join(' | '); };
 
-const { peopleDiff, sendLink, setPeople, chooseCouncil, chooseMain, newFlow, flowKept, undoFlow, stopLink } = await import('../js/cards-actions.js');
+const { peopleDiff, personJobs, sendLink, setPeople, chooseCouncil, newFlow, flowKept, undoFlow, stopLink } = await import('../js/cards-actions.js');
 const { membersPanel, cardView, officeModel, reqCouncil, reportedOpen, updaterOf } = await import('../js/cards-model.js');
 const { runCard, reqLock } = await import('../js/cards-local.js');
 const { cardTies, TIES_UNKNOWN } = await import('../js/resources-actions.js');
@@ -68,10 +68,25 @@ test('نافذة «من يحدّثها» تطبّق ما غيّرته أنت ف�
   s.card_people[0].role = 'contributor'; s.card_people[2].role = 'main';   /* وغيّر الزميل الأساس */
   assert.equal(got({ main: 'p2', helpers: ['p2'] }), null, 'غيّر الاثنان الأساس'); assert.match(got({ main: 'p1', helpers: ['p2', 'p4'] }), /p3:main/, 'ومن لم يلمسه لا يعيده');
 });
-test('«اختر من يحدّث» لا يرفع من وضعه زميل والنافذة مفتوحة', async () => {
-  const s = base(), st = shop(s), c = { ...card(s, 'x'), main: null, contributors: [] }; s.card_people.push({ id: 'c9', item_id: 'x', individual_id: 'p3', role: 'main' }); const n = said().length;
-  assert.equal(await chooseMain(st, c, 'p4', null), false); assert.equal(live(s, 'x'), 'p3:main'); assert.match(said().slice(n).join(), /تغيّر من يحدّث البطاقة/);
-  s.card_people.pop(); assert.equal(await chooseMain(st, c, 'p4', null), true); assert.equal(live(s, 'x'), 'p4:main');
+test('«بطاقات {الاسم}»: إضافة ورفع واستبدال مع إبقاء القديم، في حفظ واحد و«تراجع» واحد', async () => {
+  const s = base(); s.projects.push({ ...s.projects[1], id: 'y', name: 'عمل y' }); s.card_people.push({ id: 'c3', item_id: 'y', individual_id: 'p4', role: 'main' });
+  const st = shop(s), W = (main, ...helpers) => ({ main, helpers }), before = ['w', 'x', 'y'].map(id => live(s, id));
+  /* p4: يُضاف إلى x، ويُرفع من y، ويحل محل p1 في w ويبقى p1 مساعداً */
+  const { jobs, moved } = personJobs(s, 'p4', [{ card: card(s, 'w'), was: W('p1', 'p2'), role: 'main', keep: true }, { card: card(s, 'x'), was: W(''), role: 'main' }, { card: card(s, 'y'), was: W('p4'), role: null }]);
+  assert.deepEqual([jobs.length, moved.length], [3, 0]); const n = toasts.length; assert.equal(await setPeople(st, jobs, 'بطاقات نورة'), true); assert.equal(toasts.length - n, 1, 'رسالة واحدة');
+  assert.deepEqual(['w', 'x', 'y'].map(id => live(s, id)), ['p1:contributor p2:contributor p4:main', 'p4:main', '']);
+  assert.match(await press(), /تم التراجع/); assert.deepEqual(['w', 'x', 'y'].map(id => live(s, id)), before);
+  const out = personJobs(s, 'p4', [{ card: card(s), was: W('p1', 'p2'), role: 'main', keep: false }]).jobs[0].want; assert.deepEqual([...out].sort(), [['p2', 'contributor'], ['p4', 'main']], '«ترتفع من رابطه»');
+  assert.deepEqual([...personJobs(s, 'p2', [{ card: card(s), was: W('p1', 'p2'), role: null }]).jobs[0].want], [['p1', 'main']]);
+  assert.equal(personJobs(s, 'p2', [{ card: card(s), was: W('p1', 'p2'), role: 'contributor' }]).jobs.length, 0, 'ما لم يتغيّر لا يُكتب');
+});
+test('«بطاقات {الاسم}»: محرران على بطاقة واحدة: من غيّر بعد فتح النافذة لا يُمحى اختياره، وما أضافه يبقى', () => {
+  const s = base(), row = (role, more = {}) => ({ card: card(s), was: { main: 'p1', helpers: ['p2'] }, role, keep: true, ...more });
+  s.card_people.push({ id: 'c3', item_id: 'w', individual_id: 'p3', role: 'contributor' });
+  assert.deepEqual([...personJobs(s, 'p4', [row('contributor')]).jobs[0].want].sort(), [['p1', 'main'], ['p2', 'contributor'], ['p3', 'contributor'], ['p4', 'contributor']]);
+  s.card_people[0].deleted_at = AT; s.card_people[2].role = 'main';   /* وضع الزميل p3 مكان p1 */
+  const r = personJobs(s, 'p4', [row('main'), { card: card(s, 'x'), was: { main: '', helpers: [] }, role: 'main' }]); assert.deepEqual(r.moved.map(c => c.name), ['عمل w']);
+  assert.equal(personJobs(s, 'p1', [row(null)]).moved.length, 1, 'ورفع من رفعه الزميل واستبدله: يُقال');
 });
 test('«رابط لشخص»: «تراجع» واحد يعيد البطاقات، ويوقف رابطه، ويزيل من أضافه إن لم يُستعمل', async () => {
   const s = base(), st = shop(s), spec = { name: 'زياد المضاف', picks: [{ card: card(s), role: 'main' }, { card: card(s, 'x'), role: 'main' }], until: '2027-03-31', today };

@@ -189,7 +189,7 @@ const VIEWS = {
     const cards = page.cards.map(c => {
       const n = cardNow(c, day()), wait = c.reqs.filter(r => !reqOpen(r) && !reqComplete(r));
       return `<article class="box card"><div class="row"><h2>${t(c.name)}</h2>${pill('p-ok', CARD_TYPES[c.type] || '')}</div>
-        <p class="quiet">${[c.portfolio && (/^محفظة/.test(c.portfolio) ? c.portfolio : 'محفظة ' + c.portfolio), c.role === 'main' ? 'أنت الأساس' : 'أنت المساهم', c.owner ? 'المالك ' + c.owner : 'المالك يُسمّى'].filter(Boolean).map(t).join(' · ')}</p>
+        <p class="quiet">${[c.portfolio && (/^محفظة/.test(c.portfolio) ? c.portfolio : 'محفظة ' + c.portfolio), c.role === 'main' ? 'أنت من يحدّثها' : 'أنت تساعد فيها', c.owner ? 'المالك ' + c.owner : 'المالك يُسمّى'].filter(Boolean).map(t).join(' · ')}</p>
         ${officeNote(c)}${strip(c)}
         ${n.gate ? `<p class="gate"><b>${t(n.gate.name)}</b> · ${t(gateWhen(n.gate, c.reqs))} · <span class="s-${n.state.key}">${n.state.ar}</span></p>` : c.gates.length ? '<p class="gate"><b>أُغلقت كل البوابات</b></p>' : ''}
         ${n.due.length ? `<div class="sand"><p class="lab">عليك هذا الأسبوع</p>${n.due.map(r => reqButton(c, r)).join('')}</div>` : '<p class="soft">لا مطلوب عليك هذا الأسبوع.</p>'}
