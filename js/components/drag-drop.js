@@ -7,6 +7,8 @@
  *   - Call wireDropZone(el, acceptedTypes, onDrop) on each drop zone
  *   - payload is an object { type, id, source } available in onDrop
  *
+ * خيار onPick(payload, el): الضغط المطوّل يستدعيه بدل «الالتقاط» (كورقة «انقل إلى…»)، ويُعطَّل السحب الأصلي أثناء اللمس.
+ *
  * v6.16.1: اللمس. السحب الأصلي لا يعمل على الجوال، فالضغط المطوّل على أي
  * عنصر قابل للسحب «يلتقطه»، فتتوهج الوجهات المقبولة، والنقر على إحداها يُفلته
  * فيها. النقر في أي مكان آخر أو Esc يلغي. النقرة القصيرة تبقى كما هي.
@@ -59,7 +61,7 @@ if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
 }, true);
 if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked) clearPick(); });
 
-export function wireDraggable(el, payload) {
+export function wireDraggable(el, payload, { onPick = null } = {}) {
   el.draggable = true;
   /* ضغط مطوّل باللمس = التقاط */
   let timer = null, sx = 0, sy = 0;
@@ -67,18 +69,20 @@ export function wireDraggable(el, payload) {
   el.addEventListener('touchstart', (e) => {
     const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
     cancel();
-    timer = setTimeout(() => { timer = null; el.dataset.ddJustPicked = '1'; pick(el, payload); }, LONG_PRESS_MS);
+    if (onPick) el.draggable = false;   /* بعض أجهزة اللمس تبدأ سحباً أصلياً مع الضغط المطوّل فوق القائمة */
+    timer = setTimeout(() => { timer = null; el.dataset.ddJustPicked = '1'; if (onPick) onPick(payload, el); else pick(el, payload); }, LONG_PRESS_MS);
   }, { passive: true });
   el.addEventListener('touchmove', (e) => {
     const t = e.touches[0];
     if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) cancel();
   }, { passive: true });
+  el.addEventListener('touchcancel', () => { cancel(); el.draggable = true; delete el.dataset.ddJustPicked; });
   el.addEventListener('touchend', (e) => {
-    cancel();
+    cancel(); el.draggable = true;
     /* النقرة التي تلي الالتقاط لا تُحتسب إفلاتاً ولا فتحاً */
     if (el.dataset.ddJustPicked) { e.preventDefault(); delete el.dataset.ddJustPicked; }
   });
-  el.addEventListener('contextmenu', (e) => { if (picked?.el === el) e.preventDefault(); });
+  el.addEventListener('contextmenu', (e) => { if (picked?.el === el || el.dataset.ddJustPicked) e.preventDefault(); });
   el.addEventListener('dragstart', (e) => {
     currentDrag = payload;
     el.classList.add('dragging');

@@ -9,6 +9,7 @@
  */
 
 import { measurement } from './annual-model.js';
+import { inPlan } from './council-board-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 
@@ -90,22 +91,39 @@ export function designLoad(track = [], limit = DESIGN_LIMIT) {
 }
 
 /**
- * panorama(groups, kindOf) ← أعمدة المحافظ بترتيب ثابت (تأسيس ← نمو ← رؤية ← ما سواها)
- *   [{ kind, portfolios:[{ id, name, council, rows }], count }]
+ * panorama(groups, kindOf, portfolios) ← أعمدة المحافظ بترتيب ثابت (تأسيس ← نمو ← رؤية ← كل محفظة بلا نوع في عمودها ← «بلا محفظة»)
+ *   [{ key, kind, portfolios:[{ id, name, council, councilId, rows }], count }]؛ ولعمود «بلا محفظة» (kind: 'none') صفوفه في rows
  */
 const KIND_ORDER = ['founding', 'growth', 'vision'];
 export const KIND_TITLE = { founding: 'محفظة التأسيس', growth: 'محفظة النمو', vision: 'محفظة الرؤية', other: 'محافظ أخرى' };
-export function panorama(groups = [], kindOf = () => null) {
-  const cols = new Map(KIND_ORDER.map(k => [k, { kind: k, portfolios: [], count: 0 }]));
+export function panorama(groups = [], kindOf = () => null, portfolios = null) {
+  const cols = new Map(KIND_ORDER.map(k => [k, { key: k, kind: k, portfolios: [], count: 0 }]));
+  const by = new Map((portfolios || []).map(p => [S(p.id), { portfolio: p, council: '', rows: [] }]));   /* محافظ النطاق كلها: الفارغة وجهة أيضاً */
+  const loose = { key: 'none', kind: 'none', portfolios: [], count: 0, rows: [] };
   for (const g of groups) {
-    if (!g.portfolio) continue;
-    const k = KIND_ORDER.includes(kindOf(g.portfolio)) ? kindOf(g.portfolio) : 'other';
-    if (!cols.has(k)) cols.set(k, { kind: k, portfolios: [], count: 0 });
+    if (!g.portfolio) { loose.rows.push(...g.rows); loose.count += g.rows.length; continue; }
+    const id = S(g.portfolio.id); if (by.has(id)) { by.get(id).rows.push(...g.rows); by.get(id).council ||= g.council; } else by.set(id, { ...g, rows: [...g.rows] });
+  }
+  for (const g of by.values()) {
+    const kind = kindOf(g.portfolio), known = KIND_ORDER.includes(kind), k = known ? kind : 'pf:' + S(g.portfolio.id);
+    if (!cols.has(k)) cols.set(k, { key: k, kind: 'other', portfolios: [], count: 0 });
     const col = cols.get(k);
-    col.portfolios.push({ id: S(g.portfolio.id), name: g.portfolio.name_ar || g.portfolio.name || '', council: g.council || '', rows: g.rows });
+    col.portfolios.push({ id: S(g.portfolio.id), name: g.portfolio.name_ar || g.portfolio.name || '', council: g.council || '', councilId: S(g.portfolio.council_id), rows: g.rows });
     col.count += g.rows.length;
   }
+  if (loose.count) cols.set('none', loose);
   return [...cols.values()];
+}
+/**
+ * planStateOf(row, phases) ← 'approved' | 'proposed' | 'unset' | 'outside'
+ * مصدر واحد لحالة الاعتماد، تقرؤه شارة البطاقة ومعاينة النقل معاً: المكتوبة على العمل، وإلا من مراحله وبواباته الحية
+ * (بوابة مقترحة واحدة تُبقيه مقترحاً)، وما ليس في الخطة «خارج الخطة» لا «غير محدد».
+ */
+export function planStateOf(row, phases = []) {
+  if (row?.plan_state === 'approved' || row?.plan_state === 'proposed') return row.plan_state;
+  if (!inPlan(row)) return 'outside';
+  const st = phases.filter(p => !p.deleted_at).map(p => p.plan_state).filter(Boolean);
+  return st.includes('proposed') ? 'proposed' : st.length ? 'approved' : 'unset';
 }
 
 /* خطة المستوى الأعلى في النطاق: خطة الكيان المختار، وإلا خطة المجموعة، وإلا أول خطة كيان لها مستهدفات */
