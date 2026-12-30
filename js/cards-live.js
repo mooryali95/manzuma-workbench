@@ -4,6 +4,7 @@
  *    واحدة في كل مرة وبينها 5 ثوانٍ. ومؤقت كل 45 ثانية ما دامت القناة غير ثابتة وصفحة البطاقات أمام المستخدم.
  *  - بعد فعل المكتب: afterAction تبدأ قراءة جديدة فوراً، فقراءة بدأت قبل الحفظ لا تكفي.
  *  - ما قُرئ لا يغلب ما هو أحدث منه: إن تغيّرت الأسطر أو أُعيد التحميل والقراءة في الطريق، تُترك وتُعاد مرة واحدة.
+ *    والتحميل الكامل مثلها لكل الجداول: countWrites تعدّ كل كتابة، وloadFull يترك قراءة حُفظ شيء أثناءها.
  */
 import { migrate } from './schema.js';
 import { cardItems, cardsOn } from './cards-model.js';
@@ -31,14 +32,55 @@ function merge(full, got, ids) {
   if (Array.isArray(got.project_phases)) full.project_phases = [...(full.project_phases || []).filter(p => !ids.has(S(p.item_id))), ...got.project_phases];
 }
 
-/* ترتيب القراءات لكل متجر: n عدّاد البدء، وdone بدء أحدث قراءة للبطاقات اعتُمدت */
-const order = new WeakMap(), orderOf = (store) => order.get(store) || (order.set(store, { n: 0, done: 0 }), order.get(store));
-/* التحميل الكامل (Store.reload وبث _rtFull): إن اعتُمدت أثناءه قراءة بطاقات بدأت بعده فهي الأحدث، فتبقى بطاقاتها ومراحلها فوق ما جاء به */
+/* ترتيب القراءات لكل متجر: n عدّاد البدء، وdone بدء أحدث قراءة للبطاقات اعتُمدت، وfull بدء أحدث تحميل كامل اعتُمد،
+   وwrites عدد ما بدأ وما انتهى من الكتابات */
+const order = new WeakMap(), orderOf = (store) => order.get(store) || (order.set(store, { n: 0, done: 0, full: 0, writes: 0, later: null }), order.get(store));
+
+/* ما لا يغيّر شيئاً يقرؤه loadAll. وكل اسم غيره كتابة، فما يُضاف إلى المحوّل يُعدّ من نفسه. replay ينتظر قراءة كاملة بعده فلا يُعدّ هو؛ يُعدّ حدث replayed */
+const READS = /^(_|(get|list|load|fetch|find|preview|snapshot|verify|local|explain|audit|subscribe|unsubscribe)([A-Z_]|$)|(init|reapply|attachStore|schedule|replay|constructor|addEventListener|removeEventListener|dispatchEvent|diffSnapshots|homeHistory|latestAssessments|assignableUsers|personContact|personNames|miRows|reportsOpenCount|pendingCount|captureUrl|workshopFileUrl|logAudit|scoped)$)/;
+export const isWrite = (name, args = []) => !READS.test(String(name)) && !(name === 'cardCall' && ['links_state', 'ties'].includes(args[0]));
+/* المحوّل كما يراه المتجر وكل من يكتب بـstore.adapter: كل كتابة تُعدّ حين تبدأ وحين تنتهي، نجحت أو فشلت. القراءة والخصائص تمر كما هي */
+export function countWrites(store, adapter) {
+  if (!adapter || typeof adapter !== 'object') return adapter;
+  const o = orderOf(store), made = new WeakMap(), bump = () => { o.writes++; };
+  const wrap = (raw) => new Proxy(raw, { get: (t, p) => {
+    const v = Reflect.get(t, p);
+    if (typeof v !== 'function' || typeof p !== 'string' || p === 'constructor') return v;
+    if (made.get(v)?.on === t) return made.get(v).fn;
+    const fn = p === 'scoped' ? (...a) => { const s = v.apply(t, a); return s && typeof s === 'object' ? wrap(s) : s; }
+      : (...a) => {
+        if (!isWrite(p, a)) return v.apply(t, a);
+        bump(); let r;
+        try { r = v.apply(t, a); } catch (e) { bump(); throw e; }
+        if (typeof r?.then !== 'function') { bump(); return r; }
+        return r.then((x) => { bump(); return x; }, (e) => { bump(); throw e; });
+      };
+    made.set(v, { on: t, fn }); return fn;
+  }, set: (t, p, v) => Reflect.set(t, p, v) });
+  adapter.addEventListener?.('replayed', bump);
+  return wrap(adapter);
+}
+
+const TRIES = 4, LATER = 1000;
+/* التحميل الكامل (Store.reload وبث _rtFull). ما حُفظ والقراءة في الطريق قد لا يكون فيها، فتُترك وتُعاد، حتى أربع مرات.
+   إن بقيت الكتابة جارية بقي ما على الشاشة، وأُعيدت القراءة بعد ثانية. وإن اعتُمدت أثناءه قراءة بطاقات بدأت بعده فهي الأحدث، فتبقى بطاقاتها ومراحلها فوق ما جاء به */
 export async function loadFull(store) {
-  const o = orderOf(store), from = ++o.n, next = migrate(await store.adapter.loadAll()), was = store.full;
-  if (o.done > from && was?.features?.cards && next.features?.cards) { const ids = cardIds(was); merge(next, { ...was, project_phases: (was.project_phases || []).filter(p => ids.has(S(p.item_id))) }, ids); }
-  o.done = Math.max(o.done, from);
-  store.full = next; store._reapply();
+  const o = orderOf(store);
+  for (let i = 1; i <= TRIES; i++) {
+    const from = ++o.n, writes = o.writes, got = await store.adapter.loadAll();
+    if (o.full > from) return;   /* اعتُمد بعده تحميل أحدث */
+    if (o.writes !== writes && store.full) { if (i < TRIES) continue; return retryLater(store, o); }
+    const next = migrate(got), was = store.full;
+    if (o.done > from && was?.features?.cards && next.features?.cards) { const ids = cardIds(was); merge(next, { ...was, project_phases: (was.project_phases || []).filter(p => ids.has(S(p.item_id))) }, ids); }
+    o.done = Math.max(o.done, from); o.full = from;
+    store.full = next; store._reapply();
+    return;
+  }
+}
+function retryLater(store, o) {
+  if (o.later) return;
+  o.later = setTimeout(() => { o.later = null; Promise.resolve(store.reload()).catch(e => console.warn('reload:', e?.message || e)); }, LATER);
+  o.later.unref?.();
 }
 
 const newest = new WeakMap();   /* المتجر ← { p }: آخر قراءة بدأت بعد فعل */

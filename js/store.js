@@ -31,7 +31,7 @@ import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, 
 import * as pm from './pm-model.js';
 import { inOneOp } from './one-op.js';
 import { own } from './own-action.js';
-import { loadFull } from './cards-live.js';
+import { loadFull, countWrites } from './cards-live.js';
 import { sharingOn, writtenTasks } from './task-core.js';
 import { linkWas, linkBack } from './task-share.js';
 import { setSharing } from './outbox-model.js';
@@ -98,7 +98,7 @@ const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [
 export class Store {
 
   constructor(adapter) {
-    this.adapter = adapter;
+    this.adapter = countWrites(this, adapter);   /* كل كتابة تُعدّ، فلا تمحوها قراءة بدأت قبلها (loadFull) */
     this.state = null;        /* v6.1: إسقاط المجلس الحالي (ما تقرؤه الواجهات) */
     this.full = null;         /* v6.1: كل البيانات عبر كل المجالس (مصدر الحقيقة) */
     this.councilId = DEFAULT_COUNCIL;
@@ -968,6 +968,9 @@ export class Store {
       if (patchRows.length > 1) this.reload().catch(softFail('store:907'));
       throw e;
     }
+    /* تحميل كامل اعتُمد والحفظ جارٍ: الترتيب الجديد يعود فوقه */
+    const now = this._arr(table);
+    if (now !== arr) { for (const p of patchRows) { const r = now.find(x => keyOf(x) === String(p.key)); if (r) r.sort_order = p.sort_order; } this.emit(); }
     if (audit) await this.logAudit({ action: 'reorder', entity_type: table, entity_id: patchRows.length === 1 ? String(patchRows[0].key) : null,
       summary_ar: auditSum.reorderSummary(patchRows.length) }).catch(softFail('store:911'));
     return patchRows.length;

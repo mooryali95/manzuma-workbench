@@ -2,9 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { afterAction, cardsSig, installCardsLive, page } from '../js/cards-live.js';
+import { afterAction, cardsSig, installCardsLive, isWrite, page } from '../js/cards-live.js';
 import { OutboxAdapter } from '../js/data/outbox-adapter.js';
 import { Store } from '../js/store.js';
+import { inOneOp } from '../js/one-op.js';
 import { connState } from '../js/conn-state.js';
 import { newRealtimeTables } from '../js/data/realtime-tables.js';
 
@@ -155,4 +156,58 @@ test('كل جدول في «wb-cards» له أمر نشر في الترحيلات
   const dir = new URL('../supabase/migrations/', import.meta.url), sql = readdirSync(dir).filter(f => f.endsWith('.sql')).map(f => readFileSync(new URL(f, dir), 'utf8')).filter(t => /supabase_realtime/.test(t) && /ADD TABLE/i.test(t));
   const tables = newRealtimeTables({ cards: true, councilSeats: true }); assert.equal(tables.length, 5);
   for (const t of tables) assert.ok(sql.some(x => new RegExp(`'${t}'|ADD TABLE[^;]*\\b${t}\\b`, 'i').test(x)), t);
+});
+
+/* ─── حارس التحميل الكامل: ما حُفظ والقراءة في الطريق لا تمحوه قراءة أقدم (R1، 6.3) ─── */
+/* كل قراءة لقطة من db حين بدأت، ولا تصل إلا بـ reads[i]() */
+function slow(extra = {}) {
+  const db = { features: {}, individuals: [{ id: 'p', name_ar: 'عادل', job_title: null }], projects: [], initiatives: [], products: [] }, reads = [];
+  const s = new Store({ loadAll: () => { const x = structuredClone(db); return new Promise(ok => reads.push(() => ok(x))); },
+    update: async (t, id, patch) => Object.assign(db[t].find(r => r.id === id), patch) && structuredClone(db[t].find(r => r.id === id)), logAudit: async () => {}, ...extra });
+  s.full = structuredClone(db); return { db, reads, s, title: () => s.full.individuals[0].job_title };
+}
+test('حفظ أثناء تحميل كامل: القراءة الأقدم تُترك وتُعاد، ولا تمحو المسمى', async () => {
+  const { reads, s, title } = slow(), p = s.reload(); await tick();
+  await s.actUpdate('individuals', 'p', { job_title: 'مدير برامج' }); assert.equal(title(), 'مدير برامج');
+  reads[0](); await tick(); assert.equal(title(), 'مدير برامج'); assert.equal(reads.length, 2, 'قراءة ثانية'); reads[1](); await p; assert.equal(title(), 'مدير برامج');
+});
+test('والكتابة من أي طريق تُعدّ: ما تكتبه الملفات عبر store.adapter، ونسخة العملية الواحدة، والفاشلة', async () => {
+  for (const [name, write] of Object.entries({ startTerm: (s) => s.adapter.startTerm('c'), addPersonIn: (s) => s.adapter.addPersonIn('o', {}), 'cardCall review': (s) => s.adapter.cardCall('review', {}),
+    scoped: (s) => inOneOp(s, (x) => x.adapter.startTerm('c')), fails: (s) => s.adapter.linkAccount('p', 'u').catch(() => {}) })) {
+    const put = (db) => { db.individuals[0].job_title = 'جديد'; }, a = { startTerm: async () => put(a.db), addPersonIn: async () => put(a.db), cardCall: async () => put(a.db), linkAccount: async () => { put(a.db); throw new Error('انقطع'); } };
+    a.scoped = () => ({ startTerm: a.startTerm });
+    const { db, reads, s, title } = slow(a); a.db = db; const p = s.reload(); await tick(); await write(s);
+    reads[0](); await tick(); assert.equal(reads.length, 2, name); reads[1](); await p; assert.equal(title(), 'جديد', name);
+  }
+});
+test('كتابة بدأت قبل القراءة وانتهت أثناءها تُعدّ أيضاً، والقراءات لا تُعدّ', async () => {
+  let done; const { db, reads, s, title } = slow({ startTerm: () => new Promise(ok => { done = ok; }), personContact: async () => ({}), listUsers: async () => [], cardCall: async () => [] });
+  const w = s.adapter.startTerm('c'), p = s.reload(); await tick(); db.individuals[0].job_title = 'جديد'; done(); await w; reads[0](); await tick(); assert.equal(reads.length, 2);
+  await s.adapter.personContact('p'); await s.adapter.listUsers(); await s.adapter.cardCall('links_state', {}); reads[1](); await p; assert.equal(reads.length, 2); assert.equal(title(), 'جديد');
+});
+test('كتابات متلاحقة: أربع قراءات ثم يبقى ما على الشاشة، وقراءة لاحقة واحدة', async () => {
+  const { reads, s, title } = slow(), p = s.reload(); let emits = 0; s.subscribe?.(() => emits++);
+  for (let i = 0; i < 4; i++) { await tick(); await s.actUpdate('individuals', 'p', { job_title: `م${i}` }); reads[i](); }
+  await p; assert.equal(reads.length, 4); assert.equal(title(), 'م3');
+  await tick(1100); assert.equal(reads.length, 5, 'القراءة اللاحقة'); reads[4](); await tick(); assert.equal(title(), 'م3');
+});
+test('تحميلان معاً: الأقدم إن وصل متأخراً لا يغلب الأحدث', async () => {
+  const { db, reads, s, title } = slow(), a = s.reload(); db.individuals[0].job_title = 'من جهاز آخر'; const b = s.reload(); await tick();
+  reads[1](); await b; assert.equal(title(), 'من جهاز آخر'); reads[0](); await a; assert.equal(title(), 'من جهاز آخر');
+});
+test('ترتيب بالسحب يبقى فوق تحميل اعتُمد وحفظه جارٍ', async () => {
+  let done; const { db, reads, s } = slow({ upsertOrder: () => new Promise(ok => { done = ok; }) }); db.individuals[0].sort_order = 1; s.full.individuals[0].sort_order = 1;
+  s.assertWrite = () => {}; const w = s.actReorder('individuals', [{ key: 'p', sort_order: 9 }]); await tick(); const p = s.reload(); await tick(); reads[0](); await p; done(); await w;
+  assert.equal(s.full.individuals[0].sort_order, 9);
+});
+test('كل ما في المحوّلات مصنّف: القراءات بأسمائها هنا، وما عداها يُعدّ كتابة', async () => {
+  const [{ LocalAdapter }, { SupabaseAdapter }] = await Promise.all([import('../js/data/local-adapter.js'), import('../js/data/supabase-adapter.js')]);
+  const names = [...new Set([LocalAdapter, SupabaseAdapter, OutboxAdapter].flatMap(c => Object.getOwnPropertyNames(c.prototype)))].filter(n => !n.startsWith('_') && n !== 'constructor');
+  for (const n of ['create', 'update', 'remove', 'purge', 'upsertOrder', 'addMember', 'removeMember', 'addFormationEntity', 'removeFormationEntity', 'setSetting', 'mergeCouncils', 'recordDecision', 'recordChangeDecision', 'saveFinance', 'setFinanceLink', 'setItemMember',
+    'savePersonContact', 'savePersonNames', 'removePersonNames', 'linkAccount', 'unlinkAccount', 'addPersonIn', 'startTerm', 'seatUndo', 'miCall', 'miPatch', 'importSnapshot', 'createProposal', 'approveProposal', 'syncPlans', 'linkPlan', 'ruyaSync', 'captureSnapshot', 'approveBaseline', 'keepMine', 'takeTheirs'])
+    assert.ok(names.includes(n) && isWrite(n), n);
+  /* قائمة ما لا يُعدّ كما هي: اسم جديد يدخلها يُراجَع هنا */
+  const reads = names.filter(n => !isWrite(n)).sort();
+  assert.deepEqual(reads.filter(n => /^(save|set|create|add|remove|delete|update|move|link|unlink|approve|reject|send|import|record|merge|purge|start|sync|invoke|propose|revoke)/.test(n)), []);
+  assert.ok(isWrite('cardCall', ['review']) && !isWrite('cardCall', ['links_state']) && !isWrite('cardCall', ['ties']));
 });
