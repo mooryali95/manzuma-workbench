@@ -8,6 +8,7 @@
  *  (f) الروابط للمالك وحده، و«القيادة» والقارئ بلا أزرار ولا أسماء، ودون اتصال، وقبل الترحيل.
  *  (h) «رابط لشخص»: موجود أو جديد، أساس أو مساهم، والمشابه يُسأل عنه، والحافظة إن رُفضت؛ وتغيير من يحدّث بطاقة و«تراجع» وإيقاف رابط بلا بطاقات.
  *  (i) «بطاقاته» في ملف الفرد، والشخص المضاف يظهر في «الموارد» داخل كيانه، والمطلوبات ليست مهاماً.
+ *  (1) البطاقات تتحدث وحدها بلا حدث وبلا تحميل كامل، و(2) بخادم وبث مزيفين: شارة الاتصال، والحدث لا يسرق المؤشر.
  *   node tests/e2e/cards.e2e.mjs      (يحتاج playwright)
  */
 import { createServer } from 'node:http';
@@ -537,6 +538,86 @@ steps.q = async () => {
     await sum.click(); await p.waitForTimeout(900); const y = await p.locator('#plc-side').evaluate(e => e.getBoundingClientRect().top); check(y >= 0 && y < 300 && (await at(p)) === 'plc-side', 'ويقفز إلى الملخص', String(y)); await shot(p, `summary-${w}`); await m.ctx.close();
   }
   TAG = '(q)'; const wide = await open(); check(!(await wide.page.locator('.plc-sum').isVisible()), 'وعلى الشاشة الواسعة الملخص بجانبها'); await wide.ctx.close();
+};
+
+/* ─── (1) البطاقات تتحدث وحدها: سطر جديد بلا حدث، والفعل بلا تحميل كامل، وتعذّر القراءة، وما وصل متأخراً ─── */
+const comeBack = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+const seesSoon = async (loc, ms = 8000) => { try { await loc.first().waitFor({ timeout: ms }); return true; } catch { return false; } };
+const addUpdate = (page, id, done) => page.evaluate(([i, d]) => { const x = JSON.parse(localStorage.getItem('manzuma_wb_v4')); x.card_updates.push({ id: i, item_id: 'w3', person_id: 'p2', channel: 'link', at: `2027-01-11T07:0${i.slice(1)}:00.000Z`, done: d, recs: [] }); localStorage.setItem('manzuma_wb_v4', JSON.stringify(x)); }, [id, done]);
+/* غلاف حول المحوّل: يعدّ التحميل الكامل، ويُسقط القراءة الصغيرة أو يحبسها عند الطلب */
+const spy = (page) => page.evaluate(() => { const S = window.__manzuma.store, a = S.adapter, X = window.__x = { full: 0, small: 0, fail: false, hold: null };
+  S.adapter = new Proxy(a, { get: (t, k) => (k === 'loadAll' ? (...p) => { X.full++; return t.loadAll(...p); } : k === 'loadCards' ? async (...p) => { X.small++; if (X.fail) throw new Error('سقط جدول'); const r = await t.loadCards(...p); if (X.hold) await X.hold; return r; } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) }); });
+steps['1'] = async () => {
+  const { page, ctx } = await open();
+  await page.waitForTimeout(5200);   /* مهلة ما بين قراءتين */
+  await addUpdate(page, 'n1', 'وصل بلا حدث'); await page.waitForTimeout(400); check(!(await text(card(page, 'w3'))).includes('وصل بلا حدث'), 'قبل العودة: كما كانت');
+  await comeBack(page); check(await seesSoon(card(page, 'w3').getByText('وصل بلا حدث')), 'سطر بلا حدث يظهر بعد العودة إلى التبويب');
+  await go(page, '#councils'); await addUpdate(page, 'n2', 'وصل وهو في صفحة أخرى'); await go(page, PV); check(await seesSoon(card(page, 'w3').getByText('وصل وهو في صفحة أخرى')), 'وبعد فتح صفحة البطاقات');
+  check(await page.evaluate(() => (window.__manzuma.store.full.project_phases || []).length) === FIXTURE.project_phases.length, 'والمراحل كلها باقية');
+
+  await spy(page);
+  const before = await page.evaluate(() => JSON.stringify(window.__manzuma.store.full.card_updates)); await page.waitForTimeout(5200);
+  await page.evaluate(() => { window.__x.fail = true; }); await addUpdate(page, 'n3', 'لا يصل'); await comeBack(page); await page.waitForTimeout(600);
+  check(await page.evaluate(b => window.__x.small === 1 && JSON.stringify(window.__manzuma.store.full.card_updates) === b, before), 'قراءة سقط فيها جدول لا تغيّر شيئاً');
+  await page.evaluate(() => { window.__x.fail = false; });
+
+  /* قراءة طويلة بدأت قبل التأكيد، ووصلت بعده */
+  await page.waitForTimeout(5200); await page.evaluate(() => { let go; window.__x.hold = new Promise(r => { go = r; }); window.__x.go = go; }); await comeBack(page); await page.waitForTimeout(300); await page.evaluate(() => { window.__x.hold = null; });
+  const b = card(page, 'w1').locator('[data-a="gate"]'); await b.click(); check(await seesSoon(page.locator('.toast', { hasText: 'أُكدت «تجهيز»' })) && await b.count() === 0, 'تأكيد البوابة يُرى');
+  await page.evaluate(() => window.__x.go()); await page.waitForTimeout(500); check(await b.count() === 0 && await page.evaluate(() => window.__manzuma.store.full.project_phases.find(p => p.id === 'g1').status) === 'completed', 'وقراءة بدأت قبله لا تعيد القديم');
+  check(await page.evaluate(() => window.__x.full) === 0, 'بلا تحميل كامل'); await undo(page); check(await b.count() === 1 && await page.evaluate(() => window.__x.full) === 0, 'و«تراجع» كذلك');
+  await page.evaluate(() => { window.__x.fail = true; }); await b.click(); const t = page.locator('.toast', { hasText: 'حُفظ، ولم تتحدث الصفحة بعد' }); check(await seesSoon(t) && await b.count() === 1, 'حُفظ وتعذّرت القراءة: يُقال');
+  await page.evaluate(() => { window.__x.fail = false; }); await t.getByRole('button', { name: 'حدّث الآن' }).click(); await page.waitForTimeout(600); check(await b.count() === 0 && await t.count() === 0, '«حدّث الآن» يحدّثها');
+  await ctx.close();
+};
+
+/* ─── (2) بخادم وبث مزيفين: الشارة تقول الحال، والحدث لا يسرق المؤشر ─── */
+async function served({ live = true } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', locale: 'ar-SA' }), uid = '00000000-0000-4000-8000-000000000001', F = structuredClone(FIXTURE);
+  const DB = { wb_user_roles: [{ user_id: uid, role: 'owner', can_finance: true }], wb_items: [...F.projects, ...F.initiatives].map(r => ({ deleted_at: null, ...r })) }, X = { calls: [], sock: null, ch: {} };
+  for (const [k, v] of Object.entries(F)) if (!['projects', 'initiatives', 'products', 'card_links'].includes(k)) DB['wb_' + k] = v;
+  await ctx.clock.setFixedTime(new Date(NOW));
+  await ctx.route('**/config.js', async r => r.fulfill({ contentType: 'text/javascript', body: String(await readFile(join(ROOT, 'config.js'))).replace(/https:\/\/[a-z]+\.supabase\.co/, 'https://mock.invalid') }));
+  await ctx.route('https://mock.invalid/**', async r => {
+    const q = r.request(), u = new URL(q.url()), H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*, authorization, apikey, x-client-info, content-type, accept-profile, content-profile, prefer, range', 'access-control-allow-methods': '*', 'content-type': 'application/json' };
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: H });
+    const [, rpc, name] = u.pathname.match(/^\/rest\/v1\/(rpc\/)?(\w+)/) || []; X.calls.push(name); await new Promise(z => setTimeout(z, 30));
+    if (!name) return r.fulfill({ headers: H, body: '{}' });
+    if (name === 'wb_card_review') { DB.wb_project_phases = DB.wb_project_phases.map(p => (p.id === 'g1' ? { ...p, status: 'completed', reported_on: null, done_on: '2027-01-08' } : p)); return r.fulfill({ headers: H, body: '{}' }); }
+    if (rpc) return r.fulfill({ headers: H, body: name === 'wb_has_finance' ? 'true' : /count/.test(name) ? '0' : '[]' });
+    let rows = DB[name] || [];
+    for (const [k, v] of u.searchParams) rows = v.startsWith('eq.') ? rows.filter(z => String(z[k]) === v.slice(3)) : v === 'is.null' ? rows.filter(z => z[k] == null) : v === 'not.is.null' ? rows.filter(z => z[k] != null) : rows;
+    const n = u.searchParams.get('limit'); if (n) rows = rows.slice(Number(u.searchParams.get('offset') || 0)).slice(0, Number(n));
+    return r.fulfill({ headers: H, body: J(/pgrst.object/.test(q.headers().accept || '') ? rows[0] ?? null : rows) });
+  });
+  await ctx.routeWebSocket(/mock\.invalid/, ws => {
+    if (!live) { ws.close(); return; }
+    ws.onMessage(d => {
+      const m = JSON.parse(d), arr = Array.isArray(m), [jr, ref, topic, ev, p] = arr ? m : [m.join_ref, m.ref, m.topic, m.event, m.payload];
+      const out = (e, pl, r = null) => ws.send(J(arr ? [jr, r, topic, e, pl] : { join_ref: jr, ref: r, topic, event: e, payload: pl }));
+      if (ev !== 'phx_join') { out('phx_reply', { status: 'ok', response: {} }, ref); return; }
+      const pc = p.config.postgres_changes || []; X.ch[topic.replace('realtime:', '')] = (table, record) => out('postgres_changes', { ids: [pc.findIndex(x => x.table === table) + 1], data: { schema: 'public', table, type: 'INSERT', commit_timestamp: 'x', columns: Object.keys(record).map(k => ({ name: k, type: Array.isArray(record[k]) ? 'jsonb' : 'text' })), record, errors: null } });
+      out('phx_reply', { status: 'ok', response: { postgres_changes: pc.map((x, i) => ({ id: i + 1, ...x })) } }, ref); out('system', { extension: 'postgres_changes', status: 'ok', message: 'Subscribed to PostgreSQL', channel: topic });
+    });
+  });
+  const jwt = [{ alg: 'none', typ: 'JWT' }, { sub: uid, exp: 4102444800, role: 'authenticated' }, 'x'].map(x => Buffer.from(J(x)).toString('base64url')).join('.');
+  await ctx.addInitScript(s => { if (!localStorage.getItem('sb-mock-auth-token')) localStorage.setItem('sb-mock-auth-token', s); }, J({ access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 9e6, expires_at: 4102444800, user: { id: uid, email: 'owner@example.test', aud: 'authenticated' } }));
+  const page = await ctx.newPage(); page.on('pageerror', e => errors.push(`${TAG} ${e.message}`));
+  await page.goto(`${base}/index.html${PV}`); await page.waitForSelector('[data-card]', { timeout: 20000 }); await page.evaluate(() => import('/js/components/hub-tabs.js').then(x => x.setNavMode('ops'))); await go(page, '#councils'); await go(page, PV); await page.waitForTimeout(800);
+  return { page, ctx, DB, X, chip: () => page.locator('#conn-text').textContent() };
+}
+steps['2'] = async () => {
+  const off = await served({ live: false }); check(await off.chip() === 'متصل', 'بلا بث: «متصل» وحدها', await off.chip());
+  const b = card(off.page, 'w1').locator('[data-a="gate"]'); off.X.calls.length = 0; await b.click(); check(await seesSoon(off.page.locator('.toast', { hasText: 'أُكدت «تجهيز»' })) && await b.count() === 0, 'تأكيد البوابة');
+  check(!off.X.calls.includes('wb_items') && off.X.calls.includes('wb_card_updates'), 'والمقروء بعده البطاقات وحدها', off.X.calls.join(' ')); await off.page.evaluate(() => window.__manzuma.store.reload()); check(await off.chip() === 'متصل', 'وبعد الفعل والتحميل الكامل لا «تحميل»', await off.chip()); await off.ctx.close();
+
+  const { page, ctx, DB, X, chip } = await served(); check(await chip() === 'متصل · مزامنة حية', 'أكد الخادم القناتين: «مزامنة حية»', await chip());
+  await card(page, 'w3').locator('[data-a="form"]').click(); const ta = page.locator('[data-form="w3"] textarea').first(); await ta.fill('أكتب نيابة عنه الآن'); await ta.evaluate(e => e.setSelectionRange(5, 5)); await page.waitForTimeout(2700);
+  const row = { id: 'ev1', item_id: 'w3', person_id: 'p2', channel: 'link', at: '2027-01-11T07:30:00.000Z', done: 'وصل بحدث', recs: [] }; DB.wb_card_updates.push(row); X.ch['wb-cards']('wb_card_updates', row);
+  check(await seesSoon(page.locator('.toast', { hasText: 'وصل تحديث جديد' })) && await page.locator('.toast', { hasText: 'من جهاز آخر' }).count() === 0, 'يُقال إن الجديد وصل، بلا الرسالة العامة');
+  await page.waitForTimeout(900); check(await ta.evaluate(e => document.activeElement === e && e.selectionStart === 5 && e.value === 'أكتب نيابة عنه الآن') && !(await text(card(page, 'w3'))).includes('وصل بحدث'), 'والمؤشر والنص في مكانهما');
+  await ta.evaluate(e => e.blur()); check(await seesSoon(card(page, 'w3').getByText('وصل بحدث')) && await page.locator('[data-form="w3"] textarea').first().inputValue() === 'أكتب نيابة عنه الآن', 'وبعد الخروج من الحقل تتحدث البطاقة، والنص باقٍ');
+  await page.waitForTimeout(400); check(await page.locator('.toast', { hasText: 'وصل تحديث جديد' }).count() === 0, 'والرسالة تذهب مع الرسم'); await ctx.close();
 };
 for (const [k, fn] of Object.entries(steps)) { if (only && !only.includes(k)) continue; TAG = `(${k})`; console.log(TAG); try { await fn(); } catch (e) { check(false, 'توقف الفحص', e.message.split('\n').slice(0, 3).join(' ')); } }
 check(!errors.length, 'لا أخطاء JavaScript', errors.slice(0, 4).join(' | '));

@@ -125,11 +125,11 @@ export const toastFail = (context, err) =>
 
 /* v6.48: إشعار بزر «تراجع» (أفضل من سؤال إضافي للفعل القابل للعكس). يبقى 8 ثوانٍ، ويتوقف عدّه عند المرور عليه */
 /* G: خطأ دائم: لا يختفي بمؤقت، يُغلق بزر «إغلاق» (role=alert). لتنبيه لا يجوز أن يفوت (تغيير حُفظ بلا سطر سجله) */
-export function toastSticky(message, { key, retry } = {}) {   /* retry: زر «أعد المحاولة» قبل الإغلاق */
+export function toastSticky(message, { key, retry, retryLabel = 'أعد المحاولة', kind = 'danger' } = {}) {   /* retry: زر «أعد المحاولة» قبل الإغلاق */
   const c = ensureContainer();
   if (key) c.querySelectorAll(`.toast[data-key="${CSS.escape(key)}"]`).forEach(x => x.remove());
   const t = document.createElement('div');
-  t.className = 'toast danger toast-undo toast-sticky';
+  t.className = `toast ${kind} toast-undo toast-sticky`;
   t.setAttribute('role', 'alert');
   t.dataset.sticky = '1';
   if (key) t.dataset.key = key;
@@ -137,13 +137,15 @@ export function toastSticky(message, { key, retry } = {}) {   /* retry: زر «�
   t.querySelector('.tu-msg').textContent = message;
   t.querySelector('.tu-btn').addEventListener('click', () => t.remove());
   if (retry) {
-    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'tu-btn', textContent: 'أعد المحاولة' });
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'tu-btn', textContent: retryLabel });
     b.addEventListener('click', () => { t.remove(); retry(); });
     t.querySelector('.tu-msg').after(b);
   }
   c.appendChild(t);
   return t;
 }
+
+export const dropToast = (key) => globalThis.document?.querySelectorAll?.(`.toast[data-key="${key}"]`).forEach(x => x.remove());
 
 /* G: إن تغيّر الرابط بين عرض التنبيه والضغط، تُعاد رسم الصفحة الحالية بعد التراجع (فوق أي رسم قديم من after) */
 let undoRepaint = null;

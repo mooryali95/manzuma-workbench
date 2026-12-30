@@ -10,6 +10,8 @@ import { writeIn } from './queue-actions.js';
 import { resolveHome } from './hierarchy-model.js';
 import { completionNote, syncCompletion } from './completion-sync.js';
 import { inOneOp } from './one-op.js';
+import { own } from './own-action.js';
+import { afterAction } from './cards-live.js';
 import { uid } from './models.js';
 import { count, dayText, sendBody } from './card-rules.js';
 import { linkMessage, linkUrl, reqCouncil, withoutCards } from './cards-model.js';
@@ -29,18 +31,19 @@ const why = (e) => S(e?.message || e) || 'خطأ غير معروف';
 async function call(store, fn, args = {}) {
   store.markLocalWrite();            /* بوابة «القيادة» ترفض هنا */
   store.assertOnline('cards');
-  return store.adapter.cardCall(fn, args);
+  return own.during(() => store.adapter.cardCall(fn, args));
 }
-const fresh = (store) => store.reload().catch(() => {});   /* الفعل حُفظ؛ وفشل القراءة لا يعني فشله */
+const fresh = (store) => own.during(() => store.reload().catch(() => {}));   /* الفعل حُفظ؛ وفشل القراءة لا يعني فشله */
+const freshCards = (store, saved = true) => own.during(() => afterAction(store, saved));   /* البوابة والرد والأيام والتحديث: البطاقات وحدها تُقرأ */
 /* ينفّذ ويعيد القراءة ويعرض «تراجع». يعيد جواب الخادم، أو null إن رُفض */
 async function act(store, fn, args, message, after, fail = 'لم يُحفظ') {
   try {
     const undo = await call(store, fn, args);
-    await fresh(store);
-    offerUndo(message, async () => { await call(store, 'undo', { p: undo }); await fresh(store); }, after);
+    await freshCards(store);
+    offerUndo(message, async () => { await call(store, 'undo', { p: undo }); await freshCards(store); }, after);
     after?.();
     return undo;
-  } catch (e) { toastError(`${fail}: ${why(e)}`); await fresh(store); after?.(); return null; }
+  } catch (e) { toastError(`${fail}: ${why(e)}`); await freshCards(store, false); after?.(); return null; }
 }
 
 /* حالة الروابط بلا الرمز. تعذّرها لا يوقف الصفحة */
@@ -59,12 +62,12 @@ const DAY_SAY = { fixed: '، وثُبّت في الخطة', outside: '. خارج
 async function days(store, args, message, after) {
   try {
     const r = await call(store, 'dates', args);
-    await fresh(store);
+    await freshCards(store, !!r?.ok);
     if (!r?.ok) { toastError(r?.error || 'لم يُحفظ'); after?.(); return null; }
-    offerUndo(message(r), async () => { await call(store, 'undo', { p: r.undo }); await fresh(store); }, after);
+    offerUndo(message(r), async () => { await call(store, 'undo', { p: r.undo }); await freshCards(store); }, after);
     after?.();
     return r;
-  } catch (e) { toastError(`لم يُحفظ: ${why(e)}`); await fresh(store); after?.(); return null; }
+  } catch (e) { toastError(`لم يُحفظ: ${why(e)}`); await freshCards(store, false); after?.(); return null; }
 }
 export const chooseDay = (store, req, seen, entry, after) => days(store, { p_req: req.id, p_seen: seen, p_pick: entry.id, p_reason: null }, (r) => `اختير ${dayText(r.on)}${DAY_SAY[r.why] || ''}`, after);
 export const returnDays = (store, req, seen, reason, after) => days(store, { p_req: req.id, p_seen: seen, p_pick: null, p_reason: reason }, () => 'أُعيدت الأيام المقترحة. السبب يظهر لصاحب البطاقة', after);
@@ -99,7 +102,7 @@ export async function officeSend(store, card, draft, last, after) {
   const s = sendBody([{ id: card.id, draft }], last);
   try {
     const r = await call(store, 'office_send', { p_item: card.id, p_person: card.main ? S(card.main.id) : null, p_key: s.key, p_card: s.body.cards[0] });
-    await fresh(store);
+    await freshCards(store);
     const n = (r?.skipped || []).length;
     toastSuccess(`حُفظ تحديث ${card.name}` + (n ? `. ${count(n, 'سطر واحد لم يتغير', 'سطران لم يتغيرا', 'أسطر لم تتغير', 'سطراً لم يتغير')} لأنه أُكد من قبل` : ''));
     after?.();

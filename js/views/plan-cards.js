@@ -17,6 +17,8 @@ import { editInOpsHtml, isLeadView } from '../components/hub-tabs.js';
 import { reasonDialog, confirm as confirmDialog } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
 import { parseScoped } from '../filters.js';
+import { inField } from '../auto-refresh.js';
+import { page } from '../cards-live.js';
 import { btn, chip, LINKS_OFF, linkActs, linkBarHtml, linkFlow, links, loadLinks as readLinks, peopleDialog, personDialog, retryLinks } from '../components/card-links.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -190,6 +192,7 @@ function refocus(tries = 8) {
   const same = ui.at.data && [...live.body.querySelectorAll('button[data-a]')].find(b => !b.disabled && Object.entries(ui.at.data).every(([k, v]) => b.dataset[k] === v));
   (same || document.getElementById(ui.at.card))?.focus({ preventScroll: true });
 }
+let linksWait = null;   /* حال الروابط وصلت والمؤشر في حقل: تُرسم بعد أن يخرج منه */
 const SAVES = new Set(['gate', 'day', 'mem', 'mem-all', 'ahead']);
 let live = null;
 export function renderPlanCards(body, store, router, params = {}, opts = {}) {
@@ -228,12 +231,17 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
   const during = async (fn, b = null) => {
     if (ui.busy) return;
     const r = fn(); if (!r?.then) return r;
-    const say = b?.textContent; ui.busy = true; lock(); if (b && SAVES.has(b.dataset.a)) b.textContent = 'جارٍ الحفظ…';
+    const say = b?.textContent; ui.busy = true; lock(); if (b) b.textContent = SAVES.has(b.dataset.a) ? 'جارٍ الحفظ…' : 'لحظة…';
     try { return await r; } finally { ui.busy = false; if (ui.at) ui.at.until = performance.now() + 3000; if (b?.isConnected) b.textContent = say; unlock(); refocus(); }   /* وقد يُعاد بناء الصفحة كلها بعد الحفظ بلحظة */
   };
-  const loadLinks = async () => { if (await readLinks(store)) draw(); };
+  const loadLinks = async () => {
+    if (!await readLinks(store) || linksWait) return;
+    if (!inField()) { draw(); return; }
+    linksWait = setInterval(() => { if (!inField()) { clearInterval(linksWait); linksWait = null; draw(); } }, 300);
+  };
+  page.links = loadLinks;
   const tell = (label, send) => async (t) => { const bad = textError(t, label, LIMITS.text); if (bad) { toastError(bad); return false; } return !!await send(t); };   /* رُفض: تبقى النافذة بما كُتب */
-  if (!body._pcLinks) { body._pcLinks = true; if (!ui.busy && !(ui.at?.until > performance.now())) ui.at = null; loadLinks(); setTimeout(refocus, 0); }
+  if (!body._pcLinks) { body._pcLinks = true; if (!ui.busy && !(ui.at?.until > performance.now())) ui.at = null; loadLinks(); page.enter?.(); setTimeout(refocus, 0); }
   const loadAll = async () => { await readLinks(store); draw(); };
   const cardOf = (id) => m.cards.find(c => c.id === id), personOf = (id) => (full.individuals || []).find(p => S(p.id) === id);
   const setForm = (id, patch) => Object.assign(ui.forms.get(id), patch);

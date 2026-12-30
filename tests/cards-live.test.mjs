@@ -1,0 +1,123 @@
+/* قارئ البطاقات (A4) وقناتاها (A5) وشارة الاتصال (A3): ما قُرئ متأخراً لا يغلب الأحدث، ورفض قناة لا يُسكت الأخرى */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { afterAction, cardsSig, installCardsLive, page } from '../js/cards-live.js';
+import { connState } from '../js/conn-state.js';
+import { newRealtimeTables } from '../js/data/realtime-tables.js';
+
+const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
+const quiet = async (fn) => { const w = console.warn; console.warn = () => {}; try { return await fn(); } finally { console.warn = w; } };
+const ph = (id, item, extra = {}) => ({ id, item_id: item, status: 'not_started', ...extra });
+const fullOf = () => ({ features: { cards: true }, projects: [{ id: 'w1', card_type: 'brand' }, { id: 'w9' }], initiatives: [], products: [],
+  card_people: [], card_reqs: [], card_updates: [{ id: 'u1', item_id: 'w1' }], card_entries: [], council_seats: [{ id: 's1' }], project_phases: [ph('g1', 'w1'), ph('z1', 'w9')] });
+/* متجر صغير: كل قراءة تعيد لقطة من db كما كانت حين بدأت، ولا تصل إلا بـ go() */
+function rig({ auto = true } = {}) {
+  const db = fullOf(), reads = [];
+  const store = { full: fullOf(), auth: { user: { id: 'me' } }, emits: 0, reloads: 0, _reapply() {}, emit() { this.emits++; }, async reload() { this.reloads++; },
+    adapter: { loadCards: (ids) => {
+      const { projects, initiatives, products, features, ...rows } = structuredClone(db); void projects; void initiatives; void products; void features;
+      rows.project_phases = rows.project_phases.filter(p => ids.includes(p.item_id));
+      return new Promise((ok, no) => { const r = { ok: () => ok(rows), no: () => no(new Error('سقطت')) }; reads.push(r); if (auto) r.ok(); });
+    } } };
+  return { db, store, reads };
+}
+
+test('سطر جديد في القاعدة يصل، ومراحل بقية الأعمال تبقى، وبلا جديد لا رسم', async () => {
+  const { db, store } = rig();
+  db.card_updates.push({ id: 'u2', item_id: 'w1' }); db.project_phases = [ph('g1', 'w1', { status: 'completed' })];
+  await afterAction(store);
+  assert.equal(store.full.card_updates.length, 2); assert.equal(store.emits, 1); assert.equal(store.reloads, 0);
+  assert.deepEqual(store.full.project_phases.map(p => [p.id, p.status]).sort(), [['g1', 'completed'], ['z1', 'not_started']]);
+  await afterAction(store); assert.equal(store.emits, 1);
+});
+test('المقارنة لا تعد ترتيب الأسطر ولا الحقول ولا الفارغ تغييراً', () => {
+  const a = fullOf(), b = fullOf(); a.card_updates = [{ id: 'u1', item_id: 'w1' }, { id: 'u2', item_id: 'w1', done: null }]; b.card_updates = [{ item_id: 'w1', id: 'u2' }, { id: 'u1', item_id: 'w1' }];
+  b.card_people = [{ id: 'cp', deleted_at: 'x' }]; assert.equal(cardsSig(a), cardsSig(b));
+  b.project_phases[1].status = 'completed'; assert.equal(cardsSig(a), cardsSig(b), 'مرحلة ليست لبطاقة'); b.project_phases[0].status = 'completed'; assert.notEqual(cardsSig(a), cardsSig(b));
+});
+test('قراءة وصلت بعد حفظ أو حدث لا تغلبه: تُعاد مرة', async () => {
+  for (const change of [(s) => s.full.council_seats.push({ id: 's2' }), (s) => { s.full = fullOf(); s.full.council_seats.push({ id: 's2' }); }]) {
+    const { db, store, reads } = rig({ auto: false }), p = afterAction(store);
+    db.council_seats.push({ id: 's2' }); change(store); reads[0].ok(); await tick();
+    assert.equal(reads.length, 2, 'قراءة ثانية'); reads[1].ok(); await p;
+    assert.deepEqual(store.full.council_seats.map(s => s.id), ['s1', 's2']);
+  }
+});
+test('قراءة بدأت قبل الفعل ووصلت بعد قراءته لا تعيد القديم', async () => {
+  const { db, store, reads } = rig({ auto: false }), doc = Object.assign(new EventTarget(), { hidden: false, querySelector: () => null }), win = new EventTarget();
+  const live = installCardsLive(store, { doc, win }); live.request(); await tick(5); assert.equal(reads.length, 1);
+  db.card_updates.push({ id: 'u2', item_id: 'w1' }); const p = afterAction(store); reads[1].ok(); await p;
+  assert.equal(store.full.card_updates.length, 2); reads[0].ok(); await tick(5);
+  assert.equal(store.full.card_updates.length, 2); assert.equal(reads.length, 2); live.stop();
+});
+test('قراءة فشلت أو خرج صاحبها أثناءها لا تمس شيئاً', async () => {
+  for (const out of [false, true]) {
+    const { db, store, reads } = rig({ auto: false }), was = JSON.stringify(store.full); db.card_updates = [];
+    const p = quiet(() => afterAction(store, false)); if (out) { store.auth.user = null; reads[0].ok(); } else reads[0].no();
+    await p; assert.equal(JSON.stringify(store.full), was); assert.equal(store.emits, 0);
+  }
+});
+test('محوّل بلا loadCards: التحميل الكامل كما كان', async () => { const { store } = rig(); delete store.adapter.loadCards; await afterAction(store); assert.equal(store.reloads, 1); });
+
+test('متى يقرأ: ثبوت القناة مرة لكل عودة، والتبويب، وواحدة في كل مرة وبينها مهلة', async () => {
+  const { store, reads } = rig(); let t = 1e6;
+  const doc = Object.assign(new EventTarget(), { hidden: false, querySelector: () => ({}) }), win = Object.assign(new EventTarget(), { location: { hash: '#today' } });
+  let links = 0; page.links = () => links++;
+  const live = installCardsLive(store, { doc, win, now: () => t });
+  live.channel({ joined: true, ok: null }); live.channel({ joined: true, ok: true }); await tick(5); assert.equal(reads.length, 1); assert.equal(links, 1);
+  live.channel({ joined: false, ok: null }); t += 6000; live.channel({ joined: true, ok: null }); await tick(5); assert.equal(reads.length, 2);
+  t += 6000; doc.hidden = true; doc.dispatchEvent(new Event('visibilitychange')); await tick(5); assert.equal(reads.length, 2);
+  doc.hidden = false; doc.dispatchEvent(new Event('visibilitychange')); await tick(5); assert.equal(reads.length, 3);
+  live.request(); await tick(20); assert.equal(reads.length, 3, 'المهلة لم تنقضِ');
+  live.stop(); page.links = null; t += 9000; live.request(); await tick(5); assert.equal(reads.length, 3);
+  const b = installCardsLive(store, { doc, win, now: () => t }); page.enter(); await tick(5); assert.equal(reads.length, 4, 'فتح الصفحة'); t += 9000; page.enter(); await tick(5); assert.equal(reads.length, 4, 'إعادة رسمها ليست فتحاً'); b.stop();
+});
+
+test('شارة الاتصال: «مزامنة حية» بتأكيد كل القنوات وحده', () => {
+  const on = { joined: true, ok: true }, no = { joined: true, ok: false }, na = { joined: true, ok: null };
+  assert.equal(connState({ rt: {} })[1], 'متصل'); assert.equal(connState({ rt: { cards: on, rest: na } })[1], 'متصل'); assert.equal(connState({ rt: { cards: on, rest: no } })[1], 'متصل');
+  assert.equal(connState({ rt: { cards: on, rest: on } })[1], 'متصل · مزامنة حية'); assert.equal(connState({ booting: true })[0], 'loading');
+  assert.deepEqual(connState({ trouble: ['error', 'غير متصل بالإنترنت'], rt: { cards: on } }), ['error', 'غير متصل بالإنترنت']); assert.equal(connState({ local: true })[0], 'local');
+});
+
+/* ─── القناتان بمقبس مزيف: الخادم يرفض القائمة كلها إن كان فيها جدول غير منشور، والعميل يرى SUBSCRIBED مع ذلك ─── */
+async function sockets(bad) {
+  const { SupabaseAdapter } = await import('../js/data/supabase-adapter.js'), { createClient } = await import('../js/vendor/supabase-js-2.117.2.js');
+  const chans = {}, live = { sock: null };
+  class WS { static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+    constructor() { this.readyState = 0; live.sock = this; setTimeout(() => { this.readyState = 1; this.onopen?.({}); }, 2); }
+    send(d) {
+      const m = JSON.parse(d), arr = Array.isArray(m), [jr, ref, topic, ev, p] = arr ? m : [m.join_ref, m.ref, m.topic, m.event, m.payload];
+      const out = (e, pl, r = null) => setTimeout(() => this.onmessage?.({ data: JSON.stringify(arr ? [jr, r, topic, e, pl] : { join_ref: jr, ref: r, topic, event: e, payload: pl }) }), 2);
+      if (ev !== 'phx_join') { out('phx_reply', { status: 'ok', response: {} }, ref); return; }
+      const pc = p.config.postgres_changes, ok = !pc.some(x => bad.has(x.table)); chans[topic.replace('realtime:', '')] = { tables: pc.map(x => x.table), ok, out };
+      out('phx_reply', { status: 'ok', response: { postgres_changes: pc.map((x, i) => ({ id: i + 1, ...x })) } }, ref);
+      setTimeout(() => out('system', { extension: 'postgres_changes', status: ok ? 'ok' : 'error', message: 'x', channel: topic }), 5);
+    }
+    close() { this.readyState = 3; this.onclose?.({ code: 1000 }); } }
+  const a = new SupabaseAdapter(), states = {}, joins = [], got = [];
+  a.client = createClient('http://x.invalid', 'k', { auth: { persistSession: false, autoRefreshToken: false }, realtime: { transport: WS, reconnectAfterMs: () => 30 } });
+  Object.assign(a, { hasCouncils: true, hasOrgs: true, hasBrands: true, featureFlags: { councilSeats: true, cards: true, councilReqs: true } });
+  const ok = await a.subscribe((e) => got.push(e.table), (n, s) => { states[n] = s; joins.push([n, s.joined]); }); await tick(40);
+  const send = (ch, table) => { const c = chans[ch]; if (c.ok) c.out('postgres_changes', { ids: [c.tables.indexOf(table) + 1], data: { schema: 'public', table, type: 'INSERT', commit_timestamp: 'x', columns: [{ name: 'id', type: 'text' }], record: { id: 'n' }, errors: null } }); return tick(20); };
+  return { a, ok, states, joins, got, chans, send, live, shut: () => { live.sock.close(); return a.client.realtime.disconnect(); } };
+}
+test('جدول غير منشور يُسقط «wb-realtime» وحدها، وأحداث البطاقات تصل، والشارة لا تدّعي', () => quiet(async () => {
+  const s = await sockets(new Set(['wb_orgs'])); assert.equal(s.ok, true);
+  assert.deepEqual(s.states, { cards: { joined: true, ok: true }, rest: { joined: true, ok: false } }); assert.equal(connState({ rt: s.states })[1], 'متصل');
+  await s.send('wb-cards', 'wb_card_updates'); await s.send('wb-realtime', 'wb_items'); assert.deepEqual(s.got, ['wb_card_updates']);
+  assert.ok(!s.chans['wb-realtime'].tables.some(t => s.chans['wb-cards'].tables.includes(t)), 'لا جدول في القناتين');
+  /* انقطاع ثم عودة: ثبوت واحد جديد، فقراءة واحدة تسد ما فات */
+  const { store, reads } = rig(), win = new EventTarget(), doc = Object.assign(new EventTarget(), { hidden: false, querySelector: () => null });
+  const live = installCardsLive(store, { doc, win, now: () => performance.now() * 1000 }); live.channel(s.states.cards); await tick(10); assert.equal(reads.length, 1);
+  s.joins.length = 0; s.live.sock.readyState = 3; s.live.sock.onclose?.({ code: 1006 });
+  for (let i = 0; i < 300 && !s.joins.some(([n, j]) => n === 'cards' && j); i++) await tick(20);
+  const seq = s.joins.filter(([n]) => n === 'cards').map(([, j]) => j); assert.ok(seq.includes(false), 'الانقطاع يُعرف'); for (const j of seq) live.channel({ joined: j, ok: null });
+  await tick(20); assert.equal(reads.length, 2); live.stop(); await s.a.unsubscribe(); assert.equal(s.a.rtChannels.length, 0); await s.shut();
+}));
+test('كل جدول في «wb-cards» له أمر نشر في الترحيلات', () => {
+  const dir = new URL('../supabase/migrations/', import.meta.url), sql = readdirSync(dir).filter(f => f.endsWith('.sql')).map(f => readFileSync(new URL(f, dir), 'utf8')).filter(t => /supabase_realtime/.test(t) && /ADD TABLE/i.test(t));
+  const tables = newRealtimeTables({ cards: true, councilSeats: true }); assert.equal(tables.length, 5);
+  for (const t of tables) assert.ok(sql.some(x => new RegExp(`'${t}'|ADD TABLE[^;]*\\b${t}\\b`, 'i').test(x)), t);
+});

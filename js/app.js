@@ -90,7 +90,7 @@ import { mountOutboxUI } from './components/outbox-ui.js';
 import { count as countAr } from './ar.js';
 import { autoSnapshot, persistStorage, stampAr, loadSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr, wipeDeviceData, reconcileSnapshot } from './offline.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
-import { toast, toastError, toastSuccess, toastInfo, toastUndo, friendlyError } from './components/toast.js';
+import { toast, dropToast, toastError, toastSuccess, toastInfo, toastUndo, friendlyError } from './components/toast.js';
 import { setWriteGate, systemWrite, LEAD_RO_MSG } from './write-gate.js';   /* T2: بوابة الكتابة الواحدة */
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
@@ -104,7 +104,10 @@ import { routeContext } from './route-context.js';
 import { renderLazy, nextToken, currentToken } from './lazy-view.js';   /* v6.74 */
 import { mountPlanBell } from './components/plan-bell.js';
 import { resetAiProbe } from './workshop-ai-actions.js';
-import { installAutoRefresh } from './auto-refresh.js';   /* G */
+import { installAutoRefresh, isBusy } from './auto-refresh.js';   /* G */
+import { connState } from './conn-state.js';
+import { installCardsLive, onCardsPage } from './cards-live.js';
+import { own } from './own-action.js';
 import { setUndoRefresh } from './components/undo.js';   /* G */
 import { isOpenTask, writtenTasks } from './task-core.js';
 import { arrived } from './task-share.js';
@@ -124,7 +127,7 @@ function startRoute() {
 }
 
 /* G: اشتراك عام واحد: إعادة رسم المسار الحالي (مجمّعة بإطار)، وتحديث شارة «المحذوفات»، وربط «تراجع» بإعادة الرسم */
-let consistencyWired = null;
+let consistencyWired = null, liveCards = null;
 function syncTrashBadge() {
   const el = document.getElementById('trash-badge');
   if (!el) return;
@@ -135,7 +138,7 @@ function syncTrashBadge() {
 function wireConsistency() {
   consistencyWired?.stop();
   setUndoRefresh(() => router?.softRefresh());
-  consistencyWired = installAutoRefresh({ store, refresh: () => router?.softRefresh(), root: document.getElementById('app-root') });
+  consistencyWired = installAutoRefresh({ store, refresh: () => { dropToast('news'); router?.softRefresh(); }, root: document.getElementById('app-root') });
   store.subscribe(() => syncTrashBadge());
   syncTrashBadge();
 }
@@ -1286,24 +1289,24 @@ function showFatal(appRoot, title, desc) {
 
 /* v6.7: انقطاع الشبكة يظهر فوراً، والعودة تُحدّث البيانات.
    «الكتابة دون اتصال»: التعديلات تُحفظ في الطابور، وعند العودة يُعاد الطابور أولاً ثم تُقرأ البيانات */
-function watchNetwork(adapter, { conn = true } = {}) {
+function watchNetwork(adapter, { chip = true } = {}) {
   let wasOffline = !navigator.onLine;
   window.addEventListener('offline', () => {
     wasOffline = true;
-    if (conn) setConn('error', 'غير متصل بالإنترنت');
+    if (chip) { conn.trouble = ['error', 'غير متصل بالإنترنت']; showConn(); }
     toast('انقطع الاتصال. تعديلاتك تُحفظ على هذا الجهاز وتُرسل عند عودته', 'warning', 2800, { key: 'conn' });
   });
   window.addEventListener('online', async () => {
     const queued = adapter?.pendingCount || 0;
     if (!wasOffline && !queued) return;
     wasOffline = false;
-    if (conn) setConn('loading', 'إعادة الاتصال…');
+    if (chip) { conn.trouble = ['loading', 'إعادة الاتصال…']; showConn(); }
     try {
       if (queued) await adapter.replay({ force: true }).catch(e => console.warn('outbox replay:', e?.message || e));
       await store?.reload(); router?.refresh();
-      if (conn) setConn('ok', 'متصل');
+      if (chip) { conn.trouble = null; showConn(); }
       toast(queued ? 'عاد الاتصال وأُرسلت تعديلاتك المحفوظة' : 'عاد الاتصال وحُدّثت البيانات', 'success', 2800, { key: 'conn' });
-    } catch { if (conn) setConn('error', 'تعذّر التحديث'); }
+    } catch { if (chip && navigator.onLine) { conn.trouble = ['error', 'تعذّر التحديث']; showConn(); } }
   });
   /* العودة للتبويب: محاولة إرسال ما بقي */
   document.addEventListener('visibilitychange', () => {
@@ -1336,6 +1339,9 @@ function syncTasksBadge() {
   b.textContent = n; b.hidden = n === 0;
 }
 
+/* الحال الحقيقية بعد الإقلاع (conn-state.js): تقدّم القراءة لا يغيّرها، والانقطاع يبقى حتى تنجح قراءة */
+const conn = { local: BACKEND === 'local', booting: true, trouble: null, rt: {} };
+const showConn = () => setConn(...connState(conn));
 function setConn(state, text) {
   const conn = document.getElementById('conn');
   if (!conn) return;
@@ -1373,7 +1379,7 @@ async function offlineBoot(appRoot, snap, reason = '') {
   wireConsistency();   /* G: إعادة رسم عامة، وشارة المحذوفات، وتراجع بعد التنقل */
   initCommandPalette(store, router);
   mountOutboxUI({ store, adapter: oa, onSynced: () => router?.refresh() });
-  watchNetwork(oa, { conn: false });
+  watchNetwork(oa, { chip: false });
   const canEdit = auth.canWrite;
   setConn('error', canEdit ? 'دون اتصال · تعديلاتك تُحفظ محلياً' : 'دون اتصال · للقراءة');
   stampFooter();
@@ -1471,7 +1477,7 @@ async function boot() {
   } else {
     adapter = new SupabaseAdapter();
     /* v6.74: تقدّم الجلب بصفحات في شريط الاتصال */
-    adapter.onLoadProgress = (n) => setConn('loading', progressText(n));
+    adapter.onLoadProgress = (n) => { if (conn.booting) setConn('loading', progressText(n)); };   /* بعد الإقلاع: الشارة تقول الحال لا القراءة */
   }
 
   /* v6.9: نتيجة رابط البريد تُقرأ قبل إنشاء العميل لأنه يمسح العنوان بعد قراءته */
@@ -1534,7 +1540,7 @@ async function boot() {
     setTimeout(() => maybeNudgePasskey(auth, { force: authLink?.kind === 'link' }), 1500);
     /* خروج من تبويب آخر → عودة لشاشة الدخول */
     /* v6.69 (SEC-1/T3): كل خروج (تبويب آخر، انتهاء الجلسة) يلغي اشتراك الإشعارات على هذا المتصفح أيضاً */
-    auth.onChange(async (event) => { resetAiProbe();   /* W2: فحص «حلّل» يتبع المستخدم */ if (event === 'SIGNED_OUT') { await pushUnsubscribe(auth.client).catch(() => {}); await wipeLocalData(); location.reload(); } });
+    auth.onChange(async (event) => { if (event === 'SIGNED_OUT') liveCards?.stop(); resetAiProbe();   /* W2: فحص «حلّل» يتبع المستخدم */ if (event === 'SIGNED_OUT') { await pushUnsubscribe(auth.client).catch(() => {}); await wipeLocalData(); location.reload(); } });
     /* اشتراك متصفح بقي من مستخدم سابق لا يرثه هذا المستخدم */
     if (auth.user?.id) pushReconcileOwner(auth.user.id).catch(() => {});
   }
@@ -1544,7 +1550,7 @@ async function boot() {
   const userId = auth?.user?.id || (BACKEND === 'local' ? 'local' : null);
   adapter = await wrapOutbox(BACKEND === 'local' ? remoteSim(adapter) : adapter, userId,
     auth ? async () => { const { data, error } = await auth.client.auth.refreshSession(); return !error && data?.session?.user?.id === userId; } : null);
-  watchNetwork(adapter, { conn: BACKEND === 'supabase' });
+  watchNetwork(adapter, { chip: BACKEND === 'supabase' });
   store = new Store(adapter);
   if (BACKEND === 'local') window.__mw = { store, outbox, adapter,
     get replayLog() { try { return JSON.parse(localStorage.getItem('mw-remote-log') || '[]'); } catch { return []; } } };
@@ -1584,6 +1590,8 @@ async function boot() {
     setConn('error', 'خطأ في التحميل');
     return;
   }
+
+  conn.booting = false; showConn();
 
   /* v4.8: ابدأ من أول صفحة مسموحة إن كان الافتراضي محجوباً */
   const ga = guardAuth();   /* V2 */
@@ -1653,14 +1661,18 @@ async function boot() {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPendingBadge(); });
   }
 
-  /* Realtime (v4.3) — تحديث حي بين الأجهزة */
+  /* البطاقات تُقرأ وحدها حين يلزم (cards-live.js). وما وصل والمستخدم يكتب ينتظر حتى يفرغ، ويُقال له إن الجديد وصل */
+  const waits = () => { if (!own.recent && onCardsPage() && isBusy()) toast('وصل تحديث جديد', 'info', 15000, { key: 'news' }); };
+  const cards = liveCards = installCardsLive(store, { onNews: waits });
+
+  /* Realtime (v4.3) — تحديث حي بين الأجهزة. emit() في المتجر يعيد الرسم ويؤجله أثناء الكتابة، فلا يُرسم من هنا */
   if (BACKEND === 'supabase' && adapter.subscribe) {
     store.startRealtime(() => {
-      toastSuccess('تم تحديث البيانات من جهاز آخر ⟳');
-      router.refresh();
-    }).then(ok => {
-      if (ok) setConn('ok', 'متصل · مزامنة حية');
-    }).catch(() => {});
+      if (onCardsPage()) waits(); else if (!own.recent) toastSuccess('تم تحديث البيانات من جهاز آخر ⟳');
+    }, {
+      onCards: cards.cardEvent,
+      onState: (name, st) => { conn.rt[name] = st; showConn(); if (name === 'cards') cards.channel(st); }
+    }).catch((e) => console.warn('realtime:', e?.message || e));
   }
 }
 
