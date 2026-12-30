@@ -17,7 +17,7 @@ const said = () => toasts.map(t => t.textContent || t.querySelector('.tu-msg').t
 const undoBtn = () => toasts.filter(t => /toast-undo/.test(t.className)).at(-1).querySelector('.tu-btn');
 const press = async (b = undoBtn()) => { const n = said().length; await b.click(); return said().slice(n).join(' | '); };
 
-const { peopleDiff, personJobs, sendLink, setPeople, chooseCouncil, newFlow, flowKept, undoFlow, stopLink } = await import('../js/cards-actions.js');
+const { peopleDiff, personJobs, sendLink, setPeople, chooseCouncil, endBlocker, newFlow, flowKept, undoFlow, stopLink } = await import('../js/cards-actions.js');
 const { membersPanel, cardView, officeModel, reqCouncil, reportedOpen, updaterOf } = await import('../js/cards-model.js');
 const { runCard, reqLock } = await import('../js/cards-local.js');
 const { cardTies, TIES_UNKNOWN } = await import('../js/resources-actions.js');
@@ -172,4 +172,17 @@ test('ما بانتظار تأكيدك لمن يكتب، وفي صفحة الع�
 });
 test('لا «تراجع» يفرّغ قائمته قبل أن ينجح', () => {
   for (const f of ['js/cards-actions.js', 'js/cards-local.js', 'js/cards-model.js', 'js/components/card-links.js', 'js/components/person-cards.js', 'js/views/plan-cards.js', 'js/resources-actions.js']) assert.doesNotMatch(readFileSync(new URL('../' + f, import.meta.url), 'utf8'), /splice\(0\)/, f);
+});
+
+test('«انتهى العائق»: باسم المكتب، والإعادة بالمفتاح نفسه، ولا يغيّر من حدّث، ولا يغلق عائقاً أحدث', async () => {
+  const s = base(), st = shop(s); Object.assign(s.card_updates[0], { blocker: 'لا مالك', blocker_with: 'office', at: '2026-01-09T09:00:00.000Z' });
+  const view = () => officeModel(s, { today }).cards.find(c => c.id === 'w'), c = view(), was = officeModel(s, { today }).blocks[0].updated; let n = 0;
+  st.adapter.cardCall = ((run) => async (fn, a) => { const r = await run(fn, a); if (fn === 'office_send' && !n++) throw new Error('انقطع'); return r; })(st.adapter.cardCall);
+  assert.equal(await endBlocker(st, c, null), false);
+  const stale = { ...st, full: { ...s, card_updates: s.card_updates.filter(u => !u.no_blocker) } }; assert.equal(await endBlocker(stale, c, null), true, 'ضاع الرد، والصفحة لم تعرف: المفتاح نفسه');
+  assert.equal(await endBlocker(st, c, null), true); assert.match(said().at(-1), /سُجّل «لا عائق»/, 'والصفحة عرفت: لا يُكتب مرتين');
+  const mine = s.card_updates.filter(u => u.no_blocker); assert.equal(mine.length, 1); assert.deepEqual([mine[0].person_id, mine[0].channel], [null, 'office']);
+  assert.equal(view().blocker, null); assert.equal(officeModel(s, { today }).blocks[0].updated, was);
+  s.card_updates.push({ ...s.card_updates[0], id: 'u9', at: '2099-01-30T09:00:00.000Z', blocker: 'عائق أحدث' }); const said0 = said().length;
+  await endBlocker(st, c, null); assert.match(said().slice(said0).join(), /تغيّر العائق/); assert.equal(s.card_updates.filter(u => u.no_blocker).length, 1);
 });

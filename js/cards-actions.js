@@ -11,7 +11,7 @@ import { resolveHome } from './hierarchy-model.js';
 import { completionNote, syncCompletion } from './completion-sync.js';
 import { inOneOp } from './one-op.js';
 import { uid } from './models.js';
-import { count, dayText, sendBody } from './card-rules.js';
+import { count, dayText, newDraft, sendBody } from './card-rules.js';
 import { linkMessage, linkUrl, reqCouncil, withoutCards } from './cards-model.js';
 import { createPerson } from './seats-actions.js';
 import { councilOrg } from './person-add.js';
@@ -95,16 +95,26 @@ export async function confirmMembers(store, req, rows, after) {
 
 /* ─── حدّث نيابة عنه ─── */
 /* last: آخر محاولة { key, body } تُحفظ عند المستدعي: المفتاح نفسه للنص نفسه وحده، فلا يتكرر التحديث */
-export async function officeSend(store, card, draft, last, after) {
+export async function officeSend(store, card, draft, last, after, say = `حُفظ تحديث ${card.name}`) {
   const s = sendBody([{ id: card.id, draft }], last);
   try {
     const r = await call(store, 'office_send', { p_item: card.id, p_person: card.main ? S(card.main.id) : null, p_key: s.key, p_card: s.body.cards[0] });
     await fresh(store);
     const n = (r?.skipped || []).length;
-    toastSuccess(`حُفظ تحديث ${card.name}` + (n ? `. ${count(n, 'سطر واحد لم يتغير', 'سطران لم يتغيرا', 'أسطر لم تتغير', 'سطراً لم يتغير')} لأنه أُكد من قبل` : ''));
+    toastSuccess(say + (n ? `. ${count(n, 'سطر واحد لم يتغير', 'سطران لم يتغيرا', 'أسطر لم تتغير', 'سطراً لم يتغير')} لأنه أُكد من قبل` : ''));
     after?.();
     return { ok: true, last: s };
   } catch (e) { toastError(`لم يُحفظ. ما كتبته باقٍ هنا: ${why(e)}`); return { ok: false, last: s }; }
+}
+/* «انتهى العائق»: تحديث من المكتب بلا شخص، فلا يغيّر من حدّث هذا الأسبوع. مفتاح واحد لكل عائق، فالإعادة لا تكرره. لا «تراجع»: السطر لا يُحذف */
+const ended = new Map();
+export async function endBlocker(store, card, after) {
+  const id = S(card.blockerRow.id), now = (store.full.card_updates || []).filter(u => S(u.item_id) === S(card.id) && (u.blocker || u.no_blocker)).sort((a, b) => S(b.at).localeCompare(S(a.at)))[0], say = `سُجّل «لا عائق» في ${card.name}`;
+  if (now?.no_blocker && now.send_key === ended.get(id)?.key) { toastSuccess(say); after?.(); return true; }   /* ضاع الرد ووصل التحديث */
+  if (S(now?.id) !== id) { toastError('تغيّر العائق وأنت هنا. راجعه ثم أعد المحاولة'); after?.(); return true; }
+  const r = await officeSend(store, { ...card, main: null }, { ...newDraft(), block: 'no' }, ended.get(id), after, say);
+  ended.set(id, r.last);
+  return r.ok;
 }
 
 /* ─── من يحدّث، والمجلس: كتابة عادية عبر المتجر ─── */

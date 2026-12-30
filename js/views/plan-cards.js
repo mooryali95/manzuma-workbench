@@ -10,7 +10,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nameText as nm } from '../terms.js';
 import { BLOCKER_WITH, LIMITS, STAGES, count, dayText, draftError, gateWhen, isEmptyCard, kindOf, newDraft, planNext, reqComplete, reqRows, reqStatus, staleDay, textError } from '../card-rules.js';
 import { MIGRATION_NOTE, cardsOn, councilChoices, daysPanel, daysSeen, meetingText, memberRow, membersPanel, officeModel, waitingOf, whenText } from '../cards-model.js';
-import { CODE_TEXT, canWriteCard, chooseCouncil, chooseDay, confirmGate, confirmMembers, fullText, isCardOwner, officeSend, replyTo, returnDays, returnEntry, returnGate } from '../cards-actions.js';
+import { CODE_TEXT, canWriteCard, chooseCouncil, chooseDay, confirmGate, confirmMembers, endBlocker, fullText, isCardOwner, officeSend, replyTo, returnDays, returnEntry, returnGate } from '../cards-actions.js';
 import { canWriteCouncil } from '../council-gate.js';
 import { canEditSeats, setSeatStatus } from '../seats-actions.js';
 import { editInOpsHtml, isLeadView } from '../components/hub-tabs.js';
@@ -155,7 +155,7 @@ function cardHtml(c, ctx) {
       <div class="plc-gate">${g ? `<b>${esc(g.name)}</b> <span data-gate-when>${esc(gateWhen(g, c.reqs))}</span> <span data-gate-state="${c.now.state.key}">${chip(GATE_TONE[c.now.state.key], c.now.state.ar)}</span>${c.now.state.note ? `<small>${esc(c.now.state.note)}</small>` : ''}` : c.gates.length ? `<span data-gate-state="done">${chip('good', 'أُغلقت البوابات كلها')}</span>` : '<span class="plc-soft">لا بوابات بعد</span>'}</div>
       ${act && !open ? `<div class="plc-acts">${btn('people', c.main ? 'من يحدّثها' : 'اختر من يحدّثها', { cls: c.main ? 'plc-link' : 'primary', data: { c: c.id } })}${btn('form', c.main ? 'حدّث نيابة عنه' : 'حدّث', { data: { c: c.id } })}</div>` : ''}</div>
     <p class="plc-last">${last}</p>
-    ${c.blocker ? `<p class="plc-blk"><b>عائق${c.blocker.withAr ? ` عند ${esc(c.blocker.withAr)}` : ''}:</b> ${esc(c.blocker.text)} ${act ? btn('reply', c.blockerRow.reply ? 'عدّل الرد' : 'رد', { cls: 'plc-link', data: { c: c.id } }) : ''}${c.blockerRow.reply ? `<small>رد المكتب: ${esc(c.blockerRow.reply)}</small>` : ''}</p>` : ''}
+    ${c.blocker ? `<p class="plc-blk"><b>عائق${c.blocker.withAr ? ` عند ${esc(c.blocker.withAr)}` : ''}:</b> ${esc(c.blocker.text)} ${act ? btn('reply', c.blockerRow.reply ? 'عدّل الرد' : 'رد', { cls: 'plc-link', data: { c: c.id } }) + btn('unblock', 'انتهى العائق', { cls: 'plc-link', data: { c: c.id } }) : ''}${c.blockerRow.reply ? `<small>رد المكتب: ${esc(c.blockerRow.reply)}</small>` : ''}</p>` : ''}
     ${u ? `<div class="plc-ok"><p>أُبلغ بإغلاق «<b>${esc(u.gate_name)}</b>» بتاريخ ${esc(dayText(u.gate_on))}${u.evidence ? ` · الدليل: ${linkify(u.evidence)}` : ''}</p>${act ? `<div class="plc-acts">${btn('gate', `أكّد «${u.gate_name}»`, { cls: 'primary', data: { c: c.id } })}${btn('gate-back', 'أعِدها', { data: { c: c.id } })}</div>` : ''}</div>` : ''}
     ${open ? formHtml(c, ctx) : now.map(x => x.html).join('')}
     ${!open && later.length ? `<p class="plc-soft">لاحقاً: ${esc(later.map(x => x.r.title).join(' · '))}</p>` : ''}
@@ -253,6 +253,7 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     gate: (c) => confirmGate(store, c, c.pending, draw),
     'gate-back': (c) => reasonDialog({ title: `إعادة «${c.pending.gate_name}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِدها', danger: false, onConfirm: tell('السبب', (t) => returnGate(store, c, c.pending, t, draw)) }),
     reply: (c) => reasonDialog({ title: 'رد على العائق', message: 'يظهر لصاحب البطاقة.', label: 'الرد', confirmLabel: 'أرسل الرد', minLength: 2, danger: false, onConfirm: tell('الرد', (t) => replyTo(store, c.blockerRow, t, draw)) }),
+    unblock: (c) => confirmDialog({ title: 'انتهى العائق', message: `«${c.blocker.text}»\nيُسجَّل «لا عائق» باسم المكتب ويظهر لصاحب البطاقة. لا تراجع عنه.`, confirmLabel: 'سجّل «لا عائق»', onConfirm: () => endBlocker(store, c, draw) }),
     back: (c, d) => { const e = c.reqs.flatMap(r => r.entries).find(x => x.id === d.e); reasonDialog({ title: `إعادة «${e.name || e.text || (e.on ? dayText(e.on) : 'تم')}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِد', danger: false, onConfirm: tell('السبب', (t) => returnEntry(store, e, t, draw)) }); },
     day: (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); return chooseDay(store, r, daysSeen(p), p.options.find(e => e.id === d.e), draw); },
     'days-back': (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); reasonDialog({ title: `إعادة أيام «${r.title}»`, message: 'تُعاد الأيام كلها، والسبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِد الأيام', danger: false, onConfirm: tell('السبب', (t) => returnDays(store, r, daysSeen(p), t, draw)) }); },

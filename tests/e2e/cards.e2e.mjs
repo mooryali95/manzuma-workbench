@@ -7,7 +7,7 @@
  *  (e) القائمة والنص، والرد على العائق، و«حدّث نيابة عنه» بكل الأنواع، ونوع غير معروف.
  *  (f) الروابط للمالك وحده، و«القيادة» والقارئ بلا أزرار ولا أسماء، ودون اتصال، وقبل الترحيل.
  *  (h) «رابط لشخص»: موجود أو جديد، يحدّثها أو يساعد فيها، والمشابه يُسأل عنه، والحافظة إن رُفضت؛ وتغيير من يحدّث بطاقة و«تراجع» وإيقاف رابط بلا بطاقات.
- *  (2) اختيار شخص والقائمة ظاهرة، و«من يحدّثها» بالإزالة في خطوتين، و«بطاقات {الاسم}».
+ *  (2) اختيار شخص والقائمة ظاهرة، و«من يحدّثها» بالإزالة في خطوتين، و«بطاقات {الاسم}»، و«انتهى العائق».
  *  (i) «بطاقاته» في ملف الفرد، والشخص المضاف يظهر في «الموارد» داخل كيانه، والمطلوبات ليست مهاماً.
  *   node tests/e2e/cards.e2e.mjs      (يحتاج playwright)
  */
@@ -445,7 +445,7 @@ steps.t = async () => {
     await typed('add', ''); await page.locator('.modal [data-k="out"][data-id="p2"]').click(); await typed('add', 'نورة'); await pressOk(page, 500); check(await modalOpen(page) === 1 && await peopleOf(page, 'w1') === 'p1:main p2:contributor', 'ومعه تغيير آخر: لا يُحفظ أحدهما ويضيع الآخر');
     await typed('add', ''); await pressOk(page); check(await peopleOf(page, 'w1') === 'p1:main', 'مسح ما كتبه: يُحفظ الباقي'); await ctx.close(); }
 };
-/* اختيار شخص: القائمة ظاهرة، ولوحة المفاتيح تكفي · «من يحدّثها»: الإزالة بخطوتين · «بطاقات {الاسم}» */
+/* اختيار شخص: القائمة ظاهرة، ولوحة المفاتيح تكفي · «من يحدّثها»: الإزالة بخطوتين · «بطاقات {الاسم}» · «انتهى العائق» */
 const MANY = { ...ORG, individuals: [...FIXTURE.individuals.map(p => (p.id === 'p2' ? { ...p, job_title: 'مديرة برنامج' } : p)), ...Array.from({ length: 30 }, (_, i) => ({ ...P('x' + i, `ضيف تجريبي ${i + 1}`), ...(i % 3 ? {} : { job_title: 'مستشار' }) }))], resource_orgs: [{ id: 'ro1', individual_id: 'p2', org_id: 'o1' }, { id: 'ro2', individual_id: 'p4', org_id: 'o2' }],
   card_links: [{ id: 'L4', person_id: 'p4', token: 'y'.repeat(40), until: '2027-03-31', created_at: '2027-01-05T08:00:00.000Z' }] };
 steps['2'] = async () => {
@@ -492,6 +492,10 @@ steps['2'] = async () => {
     check(await peopleOf(page, 'w2') === 'p1:main' && await peopleOf(page, 'w3') === 'p2:main' && await peopleOf(page, 'w4') === '', 'و«تراجع» واحد يعيدها');
     await page.locator('[data-person="p2"] > header [data-a="his"]').click(); await row('w4').locator('input').check(); await page.evaluate(() => window.__manzuma.store.actCreate('card_people', { id: 'zz2', item_id: 'w4', individual_id: 'p3', role: 'main' })); await page.waitForTimeout(500); await pressOk(page, 500);
     check((await text(page.locator('.modal [data-h="err"]'))).includes('مبادرة بلا مسؤول') && await peopleOf(page, 'w4') === 'p3:main', 'زميل سبقك: لا يُحفظ شيء، وتُسمّى البطاقة'); await page.locator('#modal-cancel').click(); if (await modalOpen(page)) await page.locator('#modal-cancel').click(); await page.waitForTimeout(300);
+    /* «انتهى العائق» */
+    const side = await text(page.locator('.plc-side')); await card(page, 'w1').locator('[data-a="unblock"]').click(); await page.waitForTimeout(200); check((await text(box)).includes('يُسجَّل «لا عائق» باسم المكتب ويظهر لصاحب البطاقة. لا تراجع عنه.'), '«انتهى العائق» يسأل أولاً');
+    const toastsWas = await page.locator('.toast-undo').count(); await pressOk(page); const u = (await LS(page)).card_updates.at(-1); check(await card(page, 'w1').locator('.plc-blk').count() === 0 && u.no_blocker && u.person_id == null && u.channel === 'office' && await page.locator('.toast-undo').count() <= toastsWas, 'زال العائق، باسم المكتب، بلا «تراجع»', J(u));
+    check((await text(page.locator('.plc-side'))).slice(0, 60) === side.slice(0, 60), 'ومن حدّث هذا الأسبوع كما هو');
     await go(page, '#resources?rt=ind&rid=p2'); await page.locator('[data-card="cards"] [data-a="his"]').click(); await page.waitForTimeout(300); check((await text(page.locator('#modal-title'))) === 'بطاقات هند النموذج', 'والزر نفسه في ملف الفرد'); await row('w4').locator('input').check(); await pressOk(page); check(await page.locator('[data-pcard="w4"]').count() === 1, 'والملف يتحدث بعد الحفظ'); await ctx.close();
     const ed = await open({ data: { ...MANY, projects: MANY.projects.map(p => (p.id === 'w3' ? { ...p, council_id: 'co2', portfolio_id: 'pf2', portfolio_override_id: 'pf2' } : p)), portfolios: [...MANY.portfolios, { ...MANY.portfolios[0], id: 'pf2', key: 'b', council_id: 'co2' }] }, w, touch, access: { role: 'editor', rows: [{ council_id: 'co1', role: 'editor' }, { council_id: 'co2', role: 'viewer' }], all_councils: false } });
     await card(ed.page, 'w4').locator('[data-a="people"]').click(); await ed.page.waitForTimeout(300); const et = await text(ed.page.locator('.modal')); check(et.includes('على البطاقات') && !/بطاقتان|بلا بطاقة|\(\d+\)/.test(et), 'غير المالك: الأسماء بلا أعداد', et.slice(0, 200)); await ed.page.locator('#modal-cancel').click(); await ed.page.waitForTimeout(300);
