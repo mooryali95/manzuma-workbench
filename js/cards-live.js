@@ -63,17 +63,18 @@ export function countWrites(store, adapter) {
 
 const TRIES = 4, LATER = 1000;
 /* التحميل الكامل (Store.reload وبث _rtFull). ما حُفظ والقراءة في الطريق قد لا يكون فيها، فتُترك وتُعاد، حتى أربع مرات.
-   إن بقيت الكتابة جارية بقي ما على الشاشة، وأُعيدت القراءة بعد ثانية. وإن اعتُمدت أثناءه قراءة بطاقات بدأت بعده فهي الأحدث، فتبقى بطاقاتها ومراحلها فوق ما جاء به */
-export async function loadFull(store) {
+   إن بقيت الكتابة جارية بقي ما على الشاشة، وأُعيدت القراءة بعد ثانية. وإن اعتُمدت أثناءه قراءة بطاقات بدأت بعده فهي الأحدث، فتبقى بطاقاتها ومراحلها فوق ما جاء به.
+   beside: { read, keep } ما يُقرأ مع كل محاولة خارج loadAll، ولا يُحفظ إلا مع ما اعتُمد */
+export async function loadFull(store, beside = null) {
   const o = orderOf(store);
   for (let i = 1; i <= TRIES; i++) {
-    const from = ++o.n, writes = o.writes, got = await store.adapter.loadAll();
+    const from = ++o.n, writes = o.writes, [got, also] = await Promise.all([store.adapter.loadAll(), beside?.read()]);
     if (o.full > from) return;   /* اعتُمد بعده تحميل أحدث */
     if (o.writes !== writes && store.full) { if (i < TRIES) continue; return retryLater(store, o); }
     const next = migrate(got), was = store.full;
     if (o.done > from && was?.features?.cards && next.features?.cards) { const ids = cardIds(was); merge(next, { ...was, project_phases: (was.project_phases || []).filter(p => ids.has(S(p.item_id))) }, ids); }
     o.done = Math.max(o.done, from); o.full = from;
-    store.full = next; store._reapply();
+    store.full = next; beside?.keep(also); store._reapply();
     return;
   }
 }

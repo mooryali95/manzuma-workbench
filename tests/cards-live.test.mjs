@@ -200,10 +200,28 @@ test('ترتيب بالسحب يبقى فوق تحميل اعتُمد وحفظه
   s.assertWrite = () => {}; const w = s.actReorder('individuals', [{ key: 'p', sort_order: 9 }]); await tick(); const p = s.reload(); await tick(); reads[0](); await p; done(); await w;
   assert.equal(s.full.individuals[0].sort_order, 9);
 });
+test('قرار بمسؤول مرتبط وتصحيحه وإبطاله يُعدّ كلٌّ منها: قراءة بدأت قبله لا تمحوه', async () => {
+  const [{ SupabaseAdapter }, { voidDecision }] = await Promise.all([import('../js/data/supabase-adapter.js'), import('../js/components/decisions-ui.js')]);
+  for (const [name, act] of Object.entries({ owner: (s) => s.recordDecision('projects', { id: 'w' }, { outcome: 'نعم', owner_id: 'u2' }), fix: (s) => s.recordDecision('projects', { id: 'w' }, { outcome: 'نعم', supersedes: 'd0' }), void: (s) => voidDecision(s, 'd0', 'خطأ') })) {
+    const db = { features: {}, individuals: [], projects: [{ id: 'w', name: 'ع', orbit_decision: 'نبدأ؟' }], initiatives: [], products: [], decisions: [{ id: 'd0', item_id: 'w', outcome: 'لا' }] }, reads = [], a = new SupabaseAdapter();
+    a.loadAll = () => { const x = structuredClone(db); return new Promise(ok => reads.push(() => ok(x))); }; a.listItemMembers = async () => [];
+    a.client = { rpc: async (fn, p) => { if (fn === 'wb_void_decision') { Object.assign(db.decisions[0], { voided_at: 'x' }); return { data: { voided_at: 'x' } }; } const r = { id: 'd1', item_id: 'w', outcome: p.p_outcome, owner_id: p.p_owner_id }; db.decisions.unshift(r); return { data: [r] }; } };
+    const s = new Store(a); s.full = structuredClone(db); s.assertWrite = s.assertOnline = () => {};
+    const p = s.reload(); await tick(); await act(s); reads[0](); await tick(); assert.equal(reads.length, 2, name); reads[1](); await p;
+    if (name === 'void') assert.equal(s.full.decisions[0].voided_at, 'x'); else assert.equal(s.full.decisions[0].id, 'd1', name);
+  }
+});
+test('مديرو المشاريع يُقرؤون مع كل محاولة، ولا يُحفظون إلا مع ما اعتُمد', async () => {
+  const srv = []; const { reads, s } = slow({ listItemMembers: async () => structuredClone(srv), setItemMember: async (item_id, user_id, role) => { srv.push({ item_id, user_id, role }); } }); s.assertWrite = s.assertOnline = () => {};
+  const p = s.reload(); await tick(); await s.setItemMember('w', 'u2', 'pm'); assert.equal(s.itemMembers.length, 1);
+  reads[0](); await tick(); assert.equal(s.itemMembers.length, 1, 'المتروكة لا تمس القائمة'); reads[1](); await p; assert.equal(s.itemMembers.length, 1);
+  /* تحميلان معاً: الأقدم إن وصل متأخراً لا يعيد قائمته */
+  const a = s.reload(); await tick(); srv.push({ item_id: 'w9', user_id: 'u3', role: 'pm' }); const b = s.reload(); await tick(); reads[3](); await b; assert.equal(s.itemMembers.length, 2); reads[2](); await a; assert.equal(s.itemMembers.length, 2);
+});
 test('كل ما في المحوّلات مصنّف: القراءات بأسمائها هنا، وما عداها يُعدّ كتابة', async () => {
   const [{ LocalAdapter }, { SupabaseAdapter }] = await Promise.all([import('../js/data/local-adapter.js'), import('../js/data/supabase-adapter.js')]);
   const names = [...new Set([LocalAdapter, SupabaseAdapter, OutboxAdapter].flatMap(c => Object.getOwnPropertyNames(c.prototype)))].filter(n => !n.startsWith('_') && n !== 'constructor');
-  for (const n of ['create', 'update', 'remove', 'purge', 'upsertOrder', 'addMember', 'removeMember', 'addFormationEntity', 'removeFormationEntity', 'setSetting', 'mergeCouncils', 'recordDecision', 'recordChangeDecision', 'saveFinance', 'setFinanceLink', 'setItemMember',
+  for (const n of ['create', 'update', 'remove', 'purge', 'upsertOrder', 'addMember', 'removeMember', 'addFormationEntity', 'removeFormationEntity', 'setSetting', 'mergeCouncils', 'recordDecision', 'recordDecisionLinked', 'voidDecision', 'recordChangeDecision', 'saveFinance', 'setFinanceLink', 'setItemMember',
     'savePersonContact', 'savePersonNames', 'removePersonNames', 'linkAccount', 'unlinkAccount', 'addPersonIn', 'startTerm', 'seatUndo', 'miCall', 'miPatch', 'importSnapshot', 'createProposal', 'approveProposal', 'syncPlans', 'linkPlan', 'ruyaSync', 'captureSnapshot', 'approveBaseline', 'keepMine', 'takeTheirs'])
     assert.ok(names.includes(n) && isWrite(n), n);
   /* قائمة ما لا يُعدّ كما هي: اسم جديد يدخلها يُراجَع هنا */

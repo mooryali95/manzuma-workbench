@@ -415,9 +415,7 @@ export class Store {
   }
 
   async reload() {
-    const members = readItemMembers(this.adapter);
-    await loadFull(this);   /* ما في الطابور يبقى ظاهراً بعد إعادة القراءة */
-    this._itemMembers = await members;
+    await loadFull(this, { read: () => readItemMembers(this.adapter), keep: (rows) => { this._itemMembers = rows; } });   /* ما في الطابور يبقى ظاهراً بعد إعادة القراءة */
     this.emit();
     return this.state;
   }
@@ -732,18 +730,9 @@ export class Store {
     let row;
     /* التصحيح والمسؤول المرتبط بمستخدم: نداء القاعدة الذري، لا يُطابَر */
     if (input.supersedes) this.assertOnline('void');
-    else if (input.owner_id && this.adapter.client?.rpc) this.assertOnline('decision');
-    if ((input.owner_id || input.supersedes) && this.adapter.client?.rpc) {
-      const { data, error } = await this.adapter.client.rpc('wb_record_decision', {
-        p_item: String(item.id), p_outcome: input.outcome,
-        p_action: input.action || null, p_owner: input.owner || null, p_due: input.due || null,
-        p_owner_id: input.owner_id || null, p_supersedes: input.supersedes || null
-      });
-      if (error) throw error;
-      row = Array.isArray(data) ? data[0] : data;
-    } else {
-      row = await this.adapter.recordDecision(tb, item.id, input);
-    }
+    else if (input.owner_id && this.adapter.recordDecisionLinked) this.assertOnline('decision');
+    if ((input.owner_id || input.supersedes) && this.adapter.recordDecisionLinked) row = await this.adapter.recordDecisionLinked(item.id, input);
+    else row = await this.adapter.recordDecision(tb, item.id, input);
     const log = this._arr('decisions');
     const i = log.findIndex(d => String(d.id) === String(row.id));
     if (i > -1) log[i] = row; else log.unshift(row);

@@ -64,6 +64,8 @@ export const SUPABASE_ONLY = {
   setReportStatus: 'البلاغات جدول خادمي',
   mergeCouncils: 'دمج المجالس دالة خادمية ذرّية (RPC)',
   scoped: 'معرّف العملية الواحدة لـ«سجل المنصة»، والسجل خادمي',
+  recordDecisionLinked: 'المسؤول المرتبط والتصحيح بنداء القاعدة الذري (wb_record_decision)؛ محلياً recordDecision',
+  voidDecision: 'الإبطال بنداء القاعدة (wb_void_decision)؛ محلياً تحديث الصف (decisions-ui.js)',
   saveOrbitStages: 'مراحل المدار تُحفظ بالخادم؛ محلياً من الإعداد',
 };
 export const LOCAL_ONLY = {
