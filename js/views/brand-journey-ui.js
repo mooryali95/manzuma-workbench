@@ -18,6 +18,7 @@ import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { followersOf, quoted } from '../move-model.js';
 import { orgHref } from '../created-by-model.js';
 
 const enc = (v) => encodeURIComponent(String(v));
@@ -192,11 +193,18 @@ function openMove(store, b, originId, after) {
     pv.innerHTML = `<p data-bj-route>من: <b>${esc(P.fromPlace?.label || 'بلا موطن')}</b> ← إلى: <b>${esc(P.to.label)}</b></p>
       <p class="tk-sub" data-bj-only>يُنقل البراند وحده افتراضياً؛ أعماله تبقى في مواطنها.</p>
       ${P.candidates.length ? `<label class="bj-with"><input type="checkbox" data-bj-with> انقل أعماله أيضاً <span class="tnum">(${P.candidates.length})</span></label>
-        <ul class="bj-works">${P.candidates.map(w => `<li><label><input type="checkbox" data-bj-work="${attr(w.id)}" checked disabled> ${esc(nm(w.name))}</label></li>`).join('')}</ul>`
+        <ul class="bj-works">${P.candidates.map(w => `<li><label><input type="checkbox" data-bj-work="${attr(w.id)}" checked disabled> ${esc(nm(w.name))}</label> <small class="it-muted" data-bj-follow="${attr(w.id)}"></small></li>`).join('')}</ul><p class="it-muted">ما تتركه يبقى في مكانه.</p>`
         : '<p class="it-muted" data-bj-none>لا أعمال للبراند في موطنه الحالي.</p>'}
       ${P.stay.length ? `<p class="it-muted">تبقى في مكانها: ${P.stay.map(w => esc(nm(w.name))).join('، ')}</p>` : ''}`;
     const w = pv.querySelector('[data-bj-with]');
-    w?.addEventListener('change', () => pv.querySelectorAll('[data-bj-work]').forEach(i => { i.disabled = !w.checked; }));
+    /* ما يتبع كل عمل مختار ولا يحمل البراند يُسمّى بجانبه، ويتبدل مع الاختيار */
+    const follow = () => {
+      const all = [...pv.querySelectorAll('[data-bj-work]')], ids = (on) => all.filter(i => i.checked === on).map(i => i.dataset.bjWork);
+      const list = w.checked ? followersOf(store.full, ids(true), sel.value, ids(false)) : [];
+      pv.querySelectorAll('[data-bj-follow]').forEach(el => { const mine = list.filter(x => x.with === el.dataset.bjFollow); el.textContent = mine.length ? `ومعه ${quoted(mine)}` : ''; });
+    };
+    w?.addEventListener('change', () => { pv.querySelectorAll('[data-bj-work]').forEach(i => { i.disabled = !w.checked; }); follow(); });
+    pv.querySelector('.bj-works')?.addEventListener('change', follow);
   };
   sel.addEventListener('change', draw);
   draw();

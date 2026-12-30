@@ -98,7 +98,7 @@ async function moveBrandIn(store, brand, targetPf, reason, { workIds = [], origi
   const P = movePreview(store.full, brand, targetPf, originId);
   if (P.problem) { toastError(P.problem); return false; }
   const pick = new Set((workIds || []).map(S));
-  const works = P.candidates.filter(w => pick.has(w.id));
+  const works = P.candidates.filter(w => pick.has(w.id)), keep = P.candidates.filter(w => !pick.has(w.id)).map(w => w.id);   /* ما تركه المستخدم يبقى ولو انتقل أبوه */
   const undos = [];
   /* التراجع: كل خطوة باسمها؛ ما تعذّر استرجاعه يُسمّى في تنبيه، ويُسجَّل التراجع في التدقيق */
   const runUndo = async (why = 'تراجع') => {
@@ -110,7 +110,7 @@ async function moveBrandIn(store, brand, targetPf, reason, { workIds = [], origi
   };
   try {
     guard(store, 'نقل البراند');
-    const planOf = (w) => movePlan(store.full, { kind: 'work', id: w.id, dest: targetPf }, { makeId: () => uid('cn') });
+    const planOf = (w) => movePlan(store.full, { kind: 'work', id: w.id, dest: targetPf }, { makeId: () => uid('cn'), keep });
     /* قبل أي كتابة: العمل يصير في مجلس الوجهة، فالصلاحية هناك أيضاً */
     for (const w of works) { const p = planOf(w); if (![p.from, p.dest].every(at => canWriteCouncil(store, at.councilId))) throw new Error('لا تملك صلاحية الكتابة في هذا المجلس'); }
     const today = riyadhToday();

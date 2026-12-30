@@ -25,6 +25,7 @@ const server = createServer(async (req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
+const SHOTS = process.env.SHOTS || '';
 const FIXTURE = {
   orgs: [{ id: 'org_m', name_ar: 'منظومة', kind: 'company', sort_order: 1, is_active: true }, { id: 'org_r', name_ar: 'رواد', kind: 'company', sort_order: 2, is_active: true },
     { id: 'org_s', name_ar: 'سكينة', kind: 'nonprofit', sort_order: 3, is_active: true }],
@@ -119,6 +120,19 @@ async function jd(page) {
   check((await work(page, 'w_out')).portfolio_override_id === 'pf_b', 'العمل خارج الموطن لم يُمس');
   await undo(page);
   check(JSON.stringify([await work(page, 'w_ini'), await work(page, 'w_origin')].map(w => [w.parent_id ?? null, w.portfolio_override_id ?? null, w.parent_item_id ?? null])) === was && !(await brand(page)).portfolio_id, 'التراجع يعيد الأعمال والبراند');
+  /* عمل تركه المستخدم يبقى ولو انتقل أبوه، وما يتبع ولا يحمل البراند يُسمّى */
+  await page.evaluate(async () => { const s = window.__manzuma.store; await s.actUpdate('initiatives', 'w_ini', { parent_item_id: 'w_origin', portfolio_override_id: 'pf_a' });
+    await s.actCreate('initiatives', { id: 'w_tag', name: 'حملة تعريف', entity_type: 'مبادرة', parent_id: 'k_a', parent_item_id: 'w_origin', brand_id: 'b2', is_active: true, status: 'active' }); });
+  await page.waitForTimeout(500);
+  await openMove(page, 'pf_b', 'بعض الأعمال'); await page.locator('[data-bj-with]').check();
+  check(/حملة تعريف/.test(await page.locator('[data-bj-preview]').innerText()), 'ما يتبع ولا يحمل البراند يُسمّى في المعاينة');
+  await page.locator('[data-bj-work="w_ini"]').uncheck();
+  if (SHOTS) await page.screenshot({ path: SHOTS + `/16-brand-page-follow-${page.viewportSize().width}.png` });
+  await confirmModal(page);
+  const mix = [(await at('w_ini'))[2], (await at('w_origin'))[2], (await at('w_tag'))[2]];
+  check(JSON.stringify(mix) === JSON.stringify(['pf_a', 'pf_b', 'pf_b']), 'المتروك بقي في محفظته، وأبوه وما يتبعه انتقلا', JSON.stringify(mix));
+  await undo(page); check((await at('w_origin'))[2] === 'pf_a' && (await at('w_tag'))[2] === 'pf_a', 'التراجع يعيد الكل');
+  await page.evaluate(async () => { const s = window.__manzuma.store; await s.actUpdate('initiatives', 'w_ini', { parent_item_id: null, portfolio_override_id: null }); await s.actRemove('initiatives', 'w_tag'); }); await page.waitForTimeout(500);
   await openMove(page, 'pf_b', 'نضج البراند');
   await confirmModal(page);
   const li = page.locator('[data-stage]');
