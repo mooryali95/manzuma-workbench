@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 87 (غير المطبّق: 1). الكائنات: 368.
+الترحيلات: 87 (غير المطبّق: 0). الكائنات: 368.
 
 ## الدوال (FUNCTION)
 
@@ -61,29 +61,29 @@
 | `public.wb_caps_set_enforce(boolean,text)` | `v6_83_caps_switch.sql` | — |
 | `public.wb_caps_switch_preview()` | `v6_83_caps_switch.sql` | — |
 | `public.wb_capture_revoke_on_role()` | `v6_62d_capture_revoke.sql` | — |
-| `public.wb_card_can(text,boolean)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_count(wb_card_reqs)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_dates(text,jsonb,text,text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_gate(text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_heal()` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_hit(text,wb_card_links,jsonb)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_link(text,text,date)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_links_state()` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_members(text,jsonb)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_office_send(text,text,uuid,jsonb)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_open(text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_page(wb_card_links)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_person_used(text,text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_req_lock()` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_return(text,text,text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_review(text,text,text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_seats(text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_send(text,jsonb)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_text(text,int,text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_ties(text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_undo(jsonb)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_view(text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_write(text,text,text,jsonb,uuid)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
+| `public.wb_card_can(text,boolean)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_count(wb_card_reqs)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_dates(text,jsonb,text,text)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_gate(text)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_heal()` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_hit(text,wb_card_links,jsonb)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_link(text,text,date)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_links_state()` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_members(text,jsonb)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_office_send(text,text,uuid,jsonb)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_open(text)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_page(wb_card_links)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_person_used(text,text)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_req_lock()` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_return(text,text,text)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_review(text,text,text)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_seats(text)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_send(text,jsonb)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_text(text,int,text)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_ties(text)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_undo(jsonb)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_view(text)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_write(text,text,text,jsonb,uuid)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_clickup_list_stats()` | `v6_9_security.sql` | `v6_58_riyadh_day.sql` |
 | `public.wb_complete_action(text,boolean)` | `v6_62_decision_integrity.sql` | — |
 | `public.wb_concept_council(text)` | `v6_18_permissions.sql` | — |
@@ -151,7 +151,7 @@
 | `public.wb_owner_all_councils()` | `v6_62c_council_access_closed.sql` | — |
 | `public.wb_person_contacts_audit()` | `v6_115_people_sharing.sql` | — |
 | `public.wb_person_names_audit()` | `v6_116_person_names.sql` | — |
-| `public.wb_phase_done_on()` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
+| `public.wb_phase_done_on()` | `v6_118_plan_cards.sql` | — |
 | `public.wb_plan_set_baseline(text)` | `v6_31_plan_baseline.sql` | — |
 | `public.wb_planner_sync_secret()` | `v6_30_planner_sync.sql` | — |
 | `public.wb_purge_owner_guard()` | `v6_64_lifecycle_archive.sql` | — |
@@ -192,7 +192,7 @@
 | `public.wb_snap_append_only()` | `v6_85_snap_core.sql` | — |
 | `public.wb_snap_backfill_fin()` | `v6_90_snap_legacy_import.sql` | — |
 | `public.wb_snap_can_read(text,text,text)` | `v6_85_snap_core.sql` | — |
-| `public.wb_snap_capture_core(text,text,text,text,text,jsonb,uuid,timestamp with time zone)` | `v6_118_plan_cards.sql` «غير مطبّق» | `v6_89_snap_events_schedule.sql` |
+| `public.wb_snap_capture_core(text,text,text,text,text,jsonb,uuid,timestamp with time zone)` | `v6_118_plan_cards.sql` | `v6_89_snap_events_schedule.sql` |
 | `public.wb_snap_capture_fin(text,text,text,text)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_capture_queued(text,text,text,text,timestamp with time zone,text)` | `v6_90_snap_legacy_import.sql` | — |
 | `public.wb_snap_capture(text,text,text,text)` | `v6_89_snap_events_schedule.sql` | `v6_85_snap_core.sql` |
@@ -252,11 +252,11 @@
 | `public.wb_brief_settings` | `v6_27_brief_mailer.sql` | — |
 | `public.wb_capture_log` | `v6_55_capture_log.sql` | — |
 | `public.wb_capture_tokens` | `v6_10_brands_tasks.sql` | — |
-| `public.wb_card_entries` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_links` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_people` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_reqs` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_card_updates` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
+| `public.wb_card_entries` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_links` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_people` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_reqs` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_updates` | `v6_118_plan_cards.sql` | — |
 | `public.wb_council_access` | `v6_2_council_access.sql` | — |
 | `public.wb_council_kinds` | `v6_71_orgs.sql` | — |
 | `public.wb_council_orgs` | `v6_106_governance.sql` | — |
@@ -327,7 +327,7 @@
 | `public.trg_wb_brands_org_guard ON public.wb_brands` | `v6_71_orgs.sql` | — |
 | `public.trg_wb_brands_touch ON public.wb_brands` | `v6_10_brands_tasks.sql` | — |
 | `public.trg_wb_brief_settings_stamp ON public.wb_brief_settings` | `v6_27_brief_mailer.sql` | — |
-| `public.trg_wb_card_req_lock ON public.wb_card_reqs` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
+| `public.trg_wb_card_req_lock ON public.wb_card_reqs` | `v6_118_plan_cards.sql` | — |
 | `public.trg_wb_councils_org_guard ON public.wb_councils` | `v6_71_orgs.sql` | — |
 | `public.trg_wb_councils_share_guard ON public.wb_councils` | `v6_115_people_sharing.sql` | — |
 | `public.trg_wb_decisions_change_freeze ON public.wb_decisions` | `v6_75_gov_change_decisions.sql` | — |
@@ -338,7 +338,7 @@
 | `public.trg_wb_items_pm_delete_guard ON public.wb_items` | `v6_78_item_members.sql` | — |
 | `public.trg_wb_items_pm_guard ON public.wb_items` | `v6_78_item_members.sql` | — |
 | `public.trg_wb_orbit_stamp ON public.wb_items` | `v6_3_orbit.sql` | — |
-| `public.trg_wb_phases_done_on ON public.wb_project_phases` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
+| `public.trg_wb_phases_done_on ON public.wb_project_phases` | `v6_118_plan_cards.sql` | — |
 | `public.trg_wb_resource_orgs_hand ON public.wb_resource_orgs` | `v6_115_people_sharing.sql` | — |
 | `public.trg_wb_tasks_org_guard ON public.wb_tasks` | `v6_110_org_tasks.sql` | — |
 | `public.trg_wb_tasks_share_guard ON public.wb_tasks` | `v6_115_people_sharing.sql` | — |
@@ -346,8 +346,8 @@
 | `public.wb_apply_invite ON public.wb_user_roles` | `v6_18_permissions.sql` | — |
 | `public.wb_audit_fill_trg ON public.wb_audit` | `v6_114_activity_log.sql` | — |
 | `public.wb_audit_trg ON public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
-| `public.wb_audit_trg ON public.wb_card_people` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
-| `public.wb_audit_trg ON public.wb_card_reqs` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
+| `public.wb_audit_trg ON public.wb_card_people` | `v6_118_plan_cards.sql` | — |
+| `public.wb_audit_trg ON public.wb_card_reqs` | `v6_118_plan_cards.sql` | — |
 | `public.wb_audit_trg ON public.wb_person_accounts` | `v6_115_people_sharing.sql` | — |
 | `public.wb_baseline_guard ON public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
 | `public.wb_baseline_no_truncate ON public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
