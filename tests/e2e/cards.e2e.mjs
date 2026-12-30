@@ -100,7 +100,8 @@ async function open({ w = 1280, touch = false, access = null, flags = {}, mode =
   await go(page, '#councils'); await go(page, hash);
   return { page, ctx };
 }
-const steps = {};
+/* خطوة باسم مكرر تُسقط سابقتها بصمت، فتُرفض */
+const steps = new Proxy({}, { set(o, k, f) { if (k in o) throw new Error(`خطوة مكررة: ${k}`); o[k] = f; return true; } });
 const only = process.argv[2] || '';
 steps.a = async () => {
   const { page, ctx } = await open();
@@ -501,7 +502,7 @@ steps['2'] = async () => {
     /* تعذّرت قراءة الروابط: يُسأل الخادم عمّن اختير، ولا يُسكت */
     const LIVE = 'رابطه يعمل، فستظهر له البطاقة وما كُتب فيها الآن', LOST = 'تعذّر معرفة هل رابطه يعمل', shut = async () => { await page.locator('#modal-cancel').click(); if (await modalOpen(page)) await page.locator('#modal-cancel').click(); await page.waitForTimeout(300); };
     const off = (v) => page.evaluate(async (x) => { const { links, loadLinks } = await import('/js/components/card-links.js'); if (x) Object.assign(links, { rows: null, off: true }); else await loadLinks(window.__manzuma.store); }, v);
-    await off(true); await card(page, 'w4').locator('[data-a="people"]').click(); await swap('p4'); await page.waitForTimeout(150); check((await text(box)).includes(LIVE), 'حال الروابط مجهولة: الخادم يجيب عن المختار', await text(box));
+    check(await seesSoon(page.locator('[data-person="p3"] [data-card="w4"]')), 'وما حفظه الزميل يظهر بعد إغلاق النافذة'); await off(true); await card(page, 'w4').locator('[data-a="people"]').click(); await swap('p4'); await page.waitForTimeout(150); check((await text(box)).includes(LIVE), 'حال الروابط مجهولة: الخادم يجيب عن المختار', await text(box));
     await swap('x1'); await page.waitForTimeout(150); check(!(await text(box)).includes('رابطه') && !(await text(box)).includes('الرابط:'), 'ومن لا رابط له: لا كلمة', await text(box)); await shut();
     await cards(page, 'ties', 'fail'); await card(page, 'w4').locator('[data-a="people"]').click(); await swap('p4'); await page.waitForTimeout(150); check((await text(box)).includes(LOST), 'وإن لم يجب: يُقال', await text(box)); await fine('people-link-unknown'); await shut();
     await page.locator('[data-person="p2"] > header [data-a="his"]').click(); await row('w4').locator('input').check(); await page.waitForTimeout(150); check((await text(page.locator('.modal [data-h="live"]'))) === LOST, 'وفي «بطاقات {الاسم}» مثله'); await shut(); await cards(page, 'ties', 'ok'); await off(false);
@@ -555,7 +556,7 @@ steps.z = async () => {
   check((await text(f.locator('[data-gate-note]'))).includes('وصل إغلاق «الوثائق» من قبل') && await f.locator('[data-d="gate"]').count() === 0, 'فشلت محاولتك ثم أبلغ غيرك: تُزال علامتك ويُقال'); await cards(page, 'office_send', 'ok'); await f.locator('[type=submit]').click(); await page.waitForTimeout(900);
   check((await LS(page)).card_updates.find(u => u.id === 'uz').gate_state === 'pending', 'ولا يُستبدل بلاغه'); await ctx.close();
 };
-steps['1'] = async () => {
+steps['4'] = async () => {
   const { page, ctx, f } = await gateTry(); await page.evaluate(() => { const st = window.__manzuma.store, s = JSON.parse(localStorage.manzuma_wb_v4); s.project_phases = s.project_phases.filter(p => p.id !== 'k1'); localStorage.manzuma_wb_v4 = JSON.stringify(s); return st.reload(); }); await page.waitForTimeout(600);
   check((await text(f.locator('[data-gate-note]'))).includes('لم تعد البوابة في البطاقة') && await f.locator('[data-d="gate"]:checked').count() === 0, 'حُذفت البوابة: تُزال العلامة وبسببها'); await cards(page, 'office_send', 'ok'); await f.locator('[type=submit]').click(); await page.waitForTimeout(900); check(await f.count() === 0, 'ويُحفظ ما كُتب'); await ctx.close();
 };

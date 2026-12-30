@@ -273,3 +273,14 @@ test('G7/G8: الجداول الجديدة في الاشتراك الحي وتط
   await p._maybePropose('create', 'affiliation_log', { id: 'a1' }, null, 's').catch(() => {});
   assert.equal(sent?.target_table ?? sent?.table ?? sent?.targetTable, 'wb_affiliation_log');
 });
+
+test('الساعة الثابتة أو المتراجعة في الجهاز لا توقف إعادة الرسم التلقائي', async () => {
+  const real = Date.now, subs = []; let n = 0, frames = [];
+  Date.now = () => 1000;
+  try {
+    const h = installAutoRefresh({ store: { subscribe: (f) => { subs.push(f); return () => {}; } }, refresh: () => { n++; }, doc: null, win: null, raf: (f) => frames.push(f), busy: () => false });
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    for (let i = 0; i < 6; i++) { subs[0](); const f = frames; frames = []; f.forEach(x => x()); await wait(260); }
+    assert.equal(n, 6); h.stop();
+  } finally { Date.now = real; }
+});

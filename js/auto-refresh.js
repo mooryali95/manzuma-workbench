@@ -74,7 +74,7 @@ export function restoreScrollers(root, saved) {
  */
 export function installAutoRefresh({ store, refresh, root = null, doc = globalThis.document, win = globalThis.window,
   raf = (globalThis.requestAnimationFrame ? (f) => globalThis.requestAnimationFrame(f) : (f) => setTimeout(f, 16)),
-  now = () => Date.now(), busy = null } = {}) {
+  now = () => globalThis.performance.now(), busy = null } = {}) {
   let scheduled = false, pending = false, rendering = false, tripped = false, poll = null, dragging = false;
   let selfDrawn = false;   /* AR1: أعادت الصفحة رسم الجذر بعد الإشعار وقبل الإطار */
   const isBusyNow = busy || (() => isBusy(doc, { dragging }));
