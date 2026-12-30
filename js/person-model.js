@@ -20,7 +20,7 @@ export const WORK_KIND = { products: 'منتج', initiatives: 'مبادرة', pr
 
 /* الحرفان الأولان من أول كلمتين في الاسم، بلا لقب ولا «ال» */
 export function initials(name) {
-  const words = S(name).replace(/[.،,ـ]/g, ' ').split(/\s+/).filter(Boolean), real = words.filter(w => !TITLES.has(w.toLowerCase()));
+  const words = S(name).replace(/[.،,ـ()«»]/g, ' ').split(/\s+/).filter(Boolean), real = words.filter(w => !TITLES.has(w.toLowerCase()));
   return (real.length ? real : words).slice(0, 2).map(w => [...(/^ال../.test(w) ? w.slice(2) : w)][0]).join(' ');
 }
 

@@ -50,7 +50,7 @@ export async function createResource(store, kind, data = {}, { after, org = null
   try {
     guard(store, 'إضافة مورد');
     const aff = AFFILIATION[data.affiliation] ? data.affiliation : 'external';
-    const rec = { id: uid(k), name_ar: name, sector: data.sector || null, notes: data.notes || null, affiliation: aff, affiliation_at: nowIso() };
+    const rec = { id: uid(k), name_ar: name, ...(k === 'ind' && data.job_title && sharingOn(store.full) ? { job_title: data.job_title } : {}), sector: data.sector || null, notes: data.notes || null, affiliation: aff, affiliation_at: nowIso() };
     if (k === 'ent') rec.roles = (data.roles || []).filter(r => ENTITY_ROLES[r]);
     if (k === 'ind' && data.entity_id) rec.entity_id = String(data.entity_id);
     const here = k === 'ind' && org?.id && sharingOn(store.full) ? org : null, inside = here && canAddInside(store, here.id);
@@ -138,18 +138,6 @@ export const toggleRole = (store, ent, role, opts) => {
   const roles = cur.includes(role) ? cur.filter(r => r !== role) : [...cur, role];
   return updateResource(store, 'ent', ent, { roles }, { ...opts, label: `«${ent.name_ar}»: ${cur.includes(role) ? 'بلا' : ''} دور ${ENTITY_ROLES[role]?.ar || role}`.replace('  ', ' ') });
 };
-
-/* «أزل الانتماء» (المالك): ختم deleted_at، و«تراجع» يعيده كما كان */
-export async function removeMembership(store, person, row, orgName, { after } = {}) {
-  try {
-    guard(store, 'الانتماء');
-    if (store.auth ? !store.auth.isOwner : store.adapter?.localIsOwner?.() === false) throw new Error('الانتماء يزيله المالك');
-    await store.actUpdate('resource_orgs', row.id, { deleted_at: nowIso() }, `أُزيل انتماء «${person.name_ar}» إلى «${orgName}»`);
-    offerUndo(`أُزيل انتماء «${person.name_ar}» إلى «${orgName}»`, () => store.actUpdate('resource_orgs', row.id, { deleted_at: null }), after);
-    after?.();
-    return true;
-  } catch (e) { return fail('تعذّر إزالة الانتماء', e); }
-}
 
 /* إرجاع المحذوف: من المحذوفات إن انتقل إليها، وإلا بختم deleted_at فارغاً (أو إعادة إنشائه بلا المحذوفات) */
 async function restoreRow(store, table, rec) {

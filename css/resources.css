@@ -184,3 +184,82 @@ a.psn-all{ min-height:44px; color:var(--gold-ink); font-weight:700; }
   .psn-grid{ grid-template-columns:minmax(0,1fr); }
   .psn-dl > div{ grid-template-columns:5.5rem minmax(0,1fr); }
 }
+
+/* ─── FB2: ملف الفرد ونموذجه وبطاقة القائمة ─── */
+.psn-hero{ overflow:hidden; }
+.it-hero.psn-hero .btn.psn-edit{ background:var(--paper); border-color:var(--paper); color:var(--brand-green-deep); font-weight:700; }
+.it-hero.psn-hero .btn.psn-edit:hover{ background:var(--brand-gold-soft); }
+.psn-cols{ display:grid; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:16px; align-items:start; }
+.psn-main, .psn-side{ display:grid; gap:16px; min-width:0; }
+.psn-body .psn-card{ margin:0; }
+.psn-add{ min-height:44px; margin-block:-10px; padding:0 2px; border:0; background:none; font:inherit; font-size:14px; font-weight:700; color:var(--brand-green); cursor:pointer; text-align:start; text-decoration:underline; text-underline-offset:4px; text-decoration-color:var(--brand-gold); }
+.psn-add:focus-visible, .rs-pen:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px; border-radius:var(--r-sm); }
+.psn-side .psn-dl > div{ grid-template-columns:5rem minmax(0,1fr); font-size:14px; }
+.psn-side .psn-dl + .psn-dl > div, .psn-side [data-about-contact] .psn-dl > div:first-child, .psn-notes > div:first-child{ border-top:1px solid var(--line); }
+.psn-orgs{ list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.psn-orgs li{ display:flex; align-items:center; gap:8px; }
+.psn-warn{ color:var(--warn-ink); font-weight:700; font-size:14px; }
+.psn-empty{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; }
+.psn-empty p{ margin:0; color:var(--ink-3); font-size:14px; }
+.psn-empty .btn{ min-height:44px; }
+/* النموذج */
+.modal.pf-modal{ width:760px; max-width:calc(100vw - 32px); max-height:calc(100dvh - 48px); }
+.pf-modal .modal-head h3{ font-size:20px; }
+.pf-modal .modal-foot .btn{ min-height:44px; min-width:104px; justify-content:center; }
+.pf-g{ border:0; margin:0; padding:0 0 20px; min-width:0; display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px 20px; }
+.pf-g + .pf-g{ border-top:1px solid var(--line); padding-top:18px; }
+.pf-g legend{ float:inline-start; width:100%; padding:0; font-size:16px; font-weight:800; color:var(--brand-green); }
+.pf-g legend, .pf-note, .pf-wide .field{ grid-column:1 / -1; }
+.pf-note{ margin:-10px 0 0; font-size:14px; color:var(--ink-3); }
+.pf-g .field{ margin:0; min-width:0; }
+.pf-modal .field label{ font-size:14px; font-weight:600; }
+.pf-modal .field > :is(input, select){ min-height:46px; font-size:16px; }
+.pf-modal .field textarea{ min-height:88px; font-size:16px; }
+.pf-modal .field-help{ font-size:14px; }
+.pf-modal [dir="ltr"]{ text-align:right; }
+.pf-modal .field > :is(input,select,textarea):focus{ border-color:var(--brand-green); outline:2px solid var(--focus-ring); outline-offset:1px; }
+.pf-aff .field{ grid-column:1 / -1; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 16px; }
+.pf-aff .field > label{ margin:0; font-size:16px; }
+.pf-aff .field-help{ grid-column:1 / -1; margin:0; }
+.pf-aff .field > select[hidden]{ display:none; }
+.pf-seg{ display:grid; grid-template-columns:repeat(3, minmax(88px, 1fr)); gap:3px; padding:3px; border-radius:var(--r-pill); background:var(--soft); }
+.pf-seg label{ position:relative; margin:0; cursor:pointer; }
+.pf-seg input{ position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.pf-seg span{ display:grid; place-items:center; min-height:44px; padding:0 12px; border-radius:var(--r-pill); font-size:14px; font-weight:600; color:var(--ink-2); }
+.pf-seg input:checked + span{ background:var(--brand-green); color:var(--on-brand); }
+.pf-seg input[value=""]:checked + span{ background:var(--paper); color:var(--ink-1); }
+.pf-seg input:focus-visible + span{ outline:2px solid var(--focus-ring); outline-offset:2px; }
+.pf-modal .field-more{ margin:0; }
+.pf-modal .field-more > summary{ font-size:14px; }
+.pf-modal .field-more .field{ max-width:22rem; }
+/* بطاقة القائمة: الاسم رابط يغطيها، والقلم فوقه */
+.rs-person{ position:relative; gap:10px; }
+.rs-person p{ margin:0; }
+.rs-person .rs-name{ flex:1; min-width:44px; min-height:44px; margin-block:-8px; display:flex; align-items:center; color:var(--ink-1); text-decoration:none; font-size:17px; }
+.rs-person .rs-name::after{ content:''; position:absolute; inset:0; border-radius:inherit; }
+.rs-person:focus-within:has(.rs-name:focus-visible){ outline:3px solid var(--gold-icon); outline-offset:2px; }
+.rs-person .rs-name:focus-visible{ outline:none; }
+.rs-pen{ position:relative; z-index:1; flex:none; min-height:44px; min-width:44px; margin:-8px 0 -8px -8px; padding:0 10px; border:0; background:none; font:inherit; font-size:14px; font-weight:700; color:var(--brand-green); cursor:pointer; border-radius:var(--r-pill); }
+.rs-pen:hover{ background:var(--id-teal-bg); }
+.rs-role-l{ color:var(--ink-2); font-size:14px; }
+.rs-org{ display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:14px; }
+.rs-person :is(.rs-aff, .rs-chip){ font-size:13px; padding:2px 10px; }
+.rs-person .rs-chips{ gap:6px 8px; align-items:center; }
+.rs-person .rs-where{ margin-top:auto; padding-top:10px; border-top:1px solid var(--line); font-size:14px; line-height:1.7; color:var(--ink-2); }
+@media (max-width:760px){
+  .psn-cols{ grid-template-columns:minmax(0,1fr); }
+  .it-hero.psn-hero .psn-assign{ flex:1 1 calc(50% - 6px); padding-inline:8px; }
+  .modal.pf-modal{ inset:auto 0 0 0; top:auto; left:0; width:100%; max-width:none; max-height:94dvh; border-radius:var(--r-lg) var(--r-lg) 0 0; transform:translateY(24px); }
+  .modal.pf-modal[data-open="true"]{ transform:none; }
+  .pf-modal .modal-head{ padding:16px; } .pf-modal .modal-body{ padding:16px; } .pf-modal .modal-foot{ padding:12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .pf-modal .modal-foot .btn{ flex:1; } .pf-modal .modal-foot .btn.primary{ flex:2; }
+  .pf-g{ grid-template-columns:minmax(0,1fr); }
+  .pf-aff .field{ grid-template-columns:minmax(0,1fr); }
+  .pf-seg{ grid-template-columns:repeat(3, minmax(0,1fr)); }
+}
+.rs-hero-acts .btn{ min-height:44px; }
+
+.rs-org small{ font-size:14px; color:var(--ink-3); }
+.plk [data-pk] > .plc-f{ margin-top:12px; }
+.field[hidden]{ display:none; }
+.pf-g[data-contact-group] > .btn{ grid-column:1 / -1; justify-self:start; min-height:44px; }

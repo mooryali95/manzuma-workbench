@@ -887,6 +887,23 @@ export class SupabaseAdapter extends DataAdapter {
     return Array.isArray(data) ? data[0] : data;
   }
 
+  /* v6.62: المسؤول المرتبط بمستخدم والتصحيح في النداء نفسه؛ لا يُطابَر (المتجر يطلب الاتصال قبله) */
+  async recordDecisionLinked(itemId, d) {
+    const { data, error } = await this.client.rpc('wb_record_decision', {
+      p_item: String(itemId), p_outcome: d.outcome,
+      p_action: d.action || null, p_owner: d.owner || null, p_due: d.due || null,
+      p_owner_id: d.owner_id || null, p_supersedes: d.supersedes || null
+    });
+    if (error) throw error;
+    return Array.isArray(data) ? data[0] : data;
+  }
+
+  async voidDecision(id, reason) {
+    const { data, error } = await this.client.rpc('wb_void_decision', { p_id: String(id), p_reason: reason });
+    if (error) throw error;
+    return Array.isArray(data) ? data[0] : data;
+  }
+
   /* «الكتابة دون اتصال»: هل وصل قرار أُرسل ولم يصل ردّه؟ (إعادة القرار دون تكرار، بلا ترحيل) */
   async findDecision(itemId, outcome, sinceIso) {
     const { data, error } = await this.client.from('wb_decisions').select('*')

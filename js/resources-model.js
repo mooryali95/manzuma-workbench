@@ -138,7 +138,7 @@ export function filterResources(list, { aff = '', role = '', sector = '', q = ''
     if (aff && affKey(r.affiliation) !== aff) return false;
     if (role && !(Array.isArray(r.roles) && r.roles.includes(role))) return false;
     if (sector && S(r.sector) !== sector) return false;
-    if (nq && !normName(`${r.name_ar || ''} ${r.sector || ''} ${notes ? r.notes || '' : ''}`).includes(nq)) return false;
+    if (nq && !normName(`${r.name_ar || ''} ${r.job_title || ''} ${r.sector || ''} ${notes ? r.notes || '' : ''}`).includes(nq)) return false;
     return true;
   }).sort((a, b) => S(a.name_ar).localeCompare(S(b.name_ar), 'ar'));
 }

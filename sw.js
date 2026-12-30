@@ -161,6 +161,8 @@ const ASSETS = [
   '/js/components/passkeys.js',
   '/js/components/perm-center.js',
   '/js/components/person-cards.js',
+  '/js/components/person-form.js',
+  '/js/components/person-give.js',
   '/js/components/person-names.js',
   '/js/components/person-picker.js',
   '/js/components/plan-bell.js',

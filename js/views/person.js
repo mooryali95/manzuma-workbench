@@ -5,13 +5,13 @@
  * النموذج في person-model.js، والإنجاز في task-done.js، والأفعال المشتركة مع الجهات في views/resources.js.
  * «القيادة» قراءة: لا خانات ولا أزرار كتابة.
  */
-import { personPage, affiliationLines, tabsFor, tabOf, isOwner, isSelf, WORK_KIND } from '../person-model.js';
+import { personPage, affiliationLines, tabsFor, tabOf, isOwner, isSelf, maySeeData, WORK_KIND } from '../person-model.js';
 import { namesPhase } from '../person-names-actions.js';
 import { meetingsOf, meetingsHtml, bindMeetings, phaseHtml, bindRetry, NAMES_HREF } from '../components/person-names.js';
 import { canEditResources } from '../resources-actions.js';
-import { linkPerson, unlinkPerson, saveContact } from '../person-actions.js';
+import { linkPerson, unlinkPerson } from '../person-actions.js';
 import { dupsOf, listOf, affLabel } from '../resources-model.js';
-import { membershipPanel, bindMemberships } from '../components/resource-memberships.js';
+import { membershipPanel } from '../components/resource-memberships.js';
 import { mayFinish, isWriter } from '../task-core.js';
 import { isPrivate, fromText, personName } from '../task-share.js';
 import { openTaskForm } from '../components/task-form.js';
@@ -23,6 +23,9 @@ import { resolveHome } from '../hierarchy-model.js';
 import { ROLE_INFO as ROLES } from '../access-model.js';
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
 import { toastError, friendlyError } from '../components/toast.js';
+import { onContactSaved, openPersonForm } from '../components/person-form.js';
+import { giveCard, giveSeat, giveWork, freeCards, freeCouncils, freeWorks } from '../components/person-give.js';
+import { membership } from '../governance-model.js';
 import { bindPersonCards, personCardsHtml } from '../components/person-cards.js';
 import { focusKey, uniqueEl } from '../auto-refresh.js';
 import { nameText as nm } from '../terms.js';
@@ -32,6 +35,8 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const lock = '<span class="wp-lock" role="img" aria-label="لك وحدك" title="لك وحدك">🔒</span>';
 const mem = { id: null, contact: undefined, users: null, done: false, tab: null, links: false };   /* ما قُرئ وما فُتح يبقى بعد إعادة الرسم، ويُنسى مع فرد آخر */
+/* ما حُفظ من القائمة أو أعاده «تراجع» بعد مغادرة الصفحة يحل محل ما قُرئ قبله */
+onContactSaved((id, c) => { if (mem.id === id) { mem.contact = c; showContact(); } });
 
 /** renderPerson(root, store, router, rec, ctx) — ctx من resources.js: { hrefOf, ids, orgId, outside, bindActions, index } */
 export function renderPerson(root, store, router, rec, ctx) {
@@ -53,15 +58,21 @@ export function renderPerson(root, store, router, rec, ctx) {
         ${m.role || m.entity ? `<p class="it-sub">${[m.role && esc(m.role), m.entity && `عن <a href="${attr(ctx.hrefOf({ rt: 'ent', rid: m.entity.id }))}">${esc(m.entity.name)}</a>`].filter(Boolean).join(' · ')}</p>` : ''}
         ${m.chips.length ? `<div class="it-chips">${m.chips.map(c => `<span class="it-chip" data-chip="${c.key}">${esc(c.text)}</span>`).join('')}</div>` : ''}
       </div>
+      ${can ? '<button type="button" class="btn psn-assign psn-edit" data-person-edit="all" data-mut><span aria-hidden="true">✎</span> عدّل بياناته</button>' : ''}
       ${store.tasksEnabled && !lead ? '<button type="button" class="btn primary psn-assign" data-assign-person data-mut><span aria-hidden="true">+</span> أسند مهمة</button>' : ''}
       ${editInOpsHtml(can || canEditResources(store) || mayDo, 'btn psn-assign', canEditResources(store) ? undefined : FINISH_IN_OPS)}
     </header>
     ${dups.length ? `<div class="psn-dup"><p class="rs-id">المعرّف · <bdi dir="ltr">${esc(id)}</bdi></p><p class="rs-dup" data-dup>⚠ اسم مشابه · ${dups.map(d => `<a href="${attr(ctx.hrefOf({ rt: 'ind', rid: d.id }))}">${esc(nm(d.name_ar))} · <bdi dir="ltr">${esc(d.id)}</bdi></a>`).join('، ')}</p></div>` : ''}
     ${m.attention ? `<p class="psn-attn" data-attention><span aria-hidden="true">🔴</span> ${esc(m.attention)}</p>` : ''}
     <nav class="it-tabs" aria-label="صفحة الفرد">${tabs.map(t => `<a class="it-tab${t.key === tab ? ' on' : ''}" data-tab="${t.key}" href="${attr(href(t.key === 'overview' ? {} : { tab: t.key }))}"${t.key === tab ? ' aria-current="page"' : ''}>${t.label}${t.key === 'meetings' && meets.length ? ` <span class="tnum">${meets.length}</span>` : ''}</a>`).join('')}</nav>
-    <div class="psn-body" data-panel="${tab}">${tab === 'works' ? worksHtml(store, m, lead) : tab === 'data' ? dataHtml(store, rec, ctx, { can, lead }) : waits ? phaseHtml(store) : tab === 'meetings' ? meetingsHtml(store, meets, { lead }) : personCardsHtml(store, rec, { lead, ids: ctx.ids || [] }) + overviewHtml(store, m, { lead, id, href })}</div>`;
+    <div class="psn-body" data-panel="${tab}">${tab === 'works' ? worksHtml(store, m, lead) : tab === 'data' ? dataHtml(store, rec, ctx, { can, lead }) : waits ? phaseHtml(store) : tab === 'meetings' ? meetingsHtml(store, meets, { lead }) : overviewHtml(store, m, { lead, id, href, rec, ctx, can })}</div>`;
 
   revealTab(root);
+  const edit = (focus) => openPersonForm(store, rec, { focus: focus === 'all' ? 'name_ar' : focus, after: draw });
+  for (const box of root.querySelectorAll('.psn-hero, .psn-body')) box.addEventListener('click', (e) => { const b = e.target.closest('[data-person-edit]'); if (b) edit(b.dataset.personEdit); });
+  for (const [k, fn] of Object.entries({ card: giveCard, seat: giveSeat, work: giveWork })) root.querySelector(`[data-give="${k}"]`)?.addEventListener('click', () => fn(store, rec, draw));
+  root.querySelector('[data-give="task"]')?.addEventListener('click', () => root.querySelector('[data-assign-person]')?.click());
+  if (tab === 'data' || (tab === 'overview' && !lead)) readContact(root, store, id);
   root.querySelector('[data-assign-person]')?.addEventListener('click', () => openTaskForm(store, { title: `أسند مهمة إلى ${rec.name_ar}`, person: rec, after: draw }));
   oneKey(store, root.querySelectorAll('[data-pt]'));
   root.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('change', async () => {
@@ -76,7 +87,7 @@ export function renderPerson(root, store, router, rec, ctx) {
   root.querySelector('[data-psn-done]')?.addEventListener('toggle', (e) => { mem.done = e.target.open; });
   if (tab === 'meetings') { bindMeetings(root, store, rec, meets, draw); bindRetry(root, store, draw); }
   if (tab === 'overview') { bindPersonCards(root, store, rec, { read: mem.links, redraw: () => { if (mem.id === id && root.isConnected && root.querySelector('[data-card="cards"]')) draw(); } }); mem.links = true; }   /* v6_118 */
-  if (tab === 'data') bindData(root, store, rec, ctx, { can, lead, draw });
+  if (tab === 'data') bindData(root, store, rec, ctx, { can, lead, draw, edit });
   if (focused) uniqueEl(root, focused)?.focus({ preventScroll: true });
 }
 
@@ -97,12 +108,48 @@ const ambiguous = '<p class="wp-foot" data-ambiguous>يوجد أكثر من مو
 const card = (key, title, side, body) => `<section class="wp-card psn-card" data-card="${key}"><div class="wp-head"><h2 class="it-h3">${title}</h2>${side || ''}</div>${body}</section>`;
 const none = (t) => `<p class="wp-none">${t}</p>`;
 
-function overviewHtml(store, m, { lead, id, href }) {
+/* خانة فارغة تعرض فعلها */
+const empty = (text, give, label, on) => `<div class="psn-empty"><p>${text}</p>${on ? `<button type="button" class="btn" data-give="${give}" data-mut>${label}</button>` : ''}</div>`;
+/* «بياناته» في «نظرة»: ما كُتب، وما ينقص بزر يفتح النموذج على حقله */
+function aboutHtml(store, rec, ctx, { can, lead }) {
+  if (!maySeeData(store, String(rec.id))) return '';
+  const full = store.full, own = isOwner(store), add = (k, t, on = can) => (on ? `<button type="button" class="psn-add" data-person-edit="${k}" data-mut>＋ ${t}</button>` : '<span class="it-muted">—</span>');
+  const ent = rec.entity_id ? (full.entities || []).find(e => String(e.id) === String(rec.entity_id) && !e.deleted_at) : null, row = (t, v) => `<div><dt>${t}</dt><dd>${v}</dd></div>`;
+  const orgs = (store.orgs || []).map(o => ({ o, m: membership(full, rec.id, o.id) })).filter(x => x.m), first = `aff:${ctx.orgId || store.orgs?.[0]?.id}`, mayAff = can && own;
+  const aff = orgs.length ? `<ul class="psn-orgs">${orgs.map(({ o, m }) => `<li><b>${esc(nm(o.name_ar))}</b> <span class="rs-aff" data-aff="${attr(m.affiliation)}">${affLabel(m.affiliation)}</span></li>`).join('')}</ul>`
+    : `<span class="psn-warn">${rec.affiliation === 'internal' ? 'داخلي، ولم يُحدَّد كيانه' : 'لم يُحدَّد'}</span> ${mayAff ? add(first, 'حدّد كيانه') : ''}`;
+  return `<section class="wp-card psn-card" data-card="about"><div class="wp-head"><h2 class="it-h3">بياناته</h2>${can ? '<button type="button" class="psn-add" data-person-edit="name_ar" data-mut>عدّل</button>' : ''}</div>
+    <dl class="psn-dl">${row('المسمى', rec.job_title ? esc(rec.job_title) : add('job_title', 'اكتب مسماه'))}${row('القطاع', rec.sector ? esc(rec.sector) : add('sector', 'اختر قطاعه'))}
+      ${row('يمثل', ent ? `<a href="${attr(ctx.hrefOf({ rt: 'ent', rid: ent.id }))}">${esc(nm(ent.name_ar))}</a>` : add('entity_id', 'اختر جهته'))}${full.features?.governance ? row('الانتماء', aff) : ''}</dl>
+    ${!lead && (own || isSelf(store, String(rec.id))) ? `<div data-about-contact="${own && can ? 'edit' : ''}">${aboutContact(mem.contact, own && can)}</div>` : ''}
+    <dl class="psn-dl psn-notes">${row('ملاحظات', rec.notes ? `<span class="psn-pre">${esc(rec.notes)}</span>` : add('notes', 'اكتب ملاحظة'))}</dl></section>`;
+}
+function aboutContact(c, edit) {
+  const row = (t, v) => `<div><dt>${t}</dt><dd>${v}</dd></div>`, add = (k, t) => (edit ? `<button type="button" class="psn-add" data-person-edit="${k}" data-mut>＋ ${t}</button>` : '<span class="it-muted">—</span>');
+  if (c === undefined) return `<dl class="psn-dl">${row('الهاتف', '<span class="it-muted">تُقرأ…</span>')}${row('البريد', '<span class="it-muted">تُقرأ…</span>')}</dl>`;
+  if (c.error) return `<p class="wp-foot">تعذّرت قراءة بيانات التواصل.</p>`;
+  return `<dl class="psn-dl">${row('الهاتف', c.phone ? `<a href="tel:${attr(String(c.phone).replace(/[^\d+]/g, ''))}"><bdi dir="ltr">${esc(c.phone)}</bdi></a>` : add('phone', 'اكتب هاتفه'))}${row('البريد', c.email ? `<a href="mailto:${attr(c.email)}"><bdi dir="ltr">${esc(c.email)}</bdi></a>` : add('email', 'اكتب بريده'))}</dl>`;
+}
+/* ما في الصفحة المفتوحة من التواصل، في «نظرة» أو في «البيانات والسجل» */
+function showContact(root = document) {
+  const a = root.querySelector(`.psn-hero[data-rid="${CSS.escape(mem.id)}"] ~ .psn-body [data-about-contact]`), d = root.querySelector(`.psn-hero[data-rid="${CSS.escape(mem.id)}"] ~ .psn-body [data-contact]`);
+  if (a) a.innerHTML = aboutContact(mem.contact, a.dataset.aboutContact === 'edit');
+  if (d) d.innerHTML = contactHtml(mem.contact);
+}
+function readContact(root, store, id) {
+  const was = mem.contact;
+  if (!(isOwner(store) || isSelf(store, id)) || (was !== undefined && !was?.error)) return;
+  Promise.resolve().then(() => store.adapter.personContact(id)).then(c => c || {}, e => ({ error: friendlyError(e?.message || String(e)) }))
+    .then(c => { if (mem.id === id && mem.contact === was) { mem.contact = c; showContact(root); } });   /* وما حُفظ أثناء القراءة أحدث منها */
+}
+function overviewHtml(store, m, { lead, id, href, rec, ctx, can }) {
+  const cards = personCardsHtml(store, rec, { lead, ids: ctx.ids || [] }) || (store.full.features?.cards && isOwner(store) ? card('cards', 'بطاقاته', '', empty('لا يحدّث بطاقة بعد.', 'card', 'أضفه إلى بطاقة', can && freeCards(store, id).length)) : '');
   const seats = m.seats.length ? `<ul class="wp-list">${m.seats.map(s => `<li class="wp-row" data-seat><span class="wp-main"><span class="wp-name"><a href="#council?id=${encodeURIComponent(s.council_id)}&sec=seats">${esc(s.councilName)}</a></span>
-      <small>${esc([s.org, `المقعد ${s.seat_no}`, s.title || 'عضو'].filter(Boolean).join(' · '))}</small></span><span class="psn-pill" data-state="${attr(s.status)}">${s.status === 'confirmed' ? '✓ ' : ''}${esc(SEAT_STATES[s.status]?.ar || s.status)}</span></li>`).join('')}</ul>` : none('لا مقعد بعد.');
+      <small>${esc([s.org, `المقعد ${s.seat_no}`, s.title || 'عضو'].filter(Boolean).join(' · '))}</small></span><span class="psn-pill" data-state="${attr(s.status)}">${s.status === 'confirmed' ? '✓ ' : ''}${esc(SEAT_STATES[s.status]?.ar || s.status)}</span></li>`).join('')}</ul>` : empty('لا مقعد بعد.', 'seat', 'أعطه مقعداً', can && freeCouncils(store, id).length);
   const all = m.open.length + m.done.length, side = all ? `<a class="psn-all" href="${attr(href({ tab: 'works' }))}">${m.open.length ? `<span class="tnum">${m.open.length}</span> مفتوحة · ` : ''}كلها</a>` : '';
-  const tasks = (m.open.length ? `<ul class="wp-list">${m.open.slice(0, 4).map(l => rowHtml(store, l, { lead })).join('')}</ul>` : noTasks(m)) + (m.ambiguous ? ambiguous : '') + looseHtml(m) + unsureHtml(m) + onlyMine(store, id);
-  return `<div class="psn-grid" data-tall="tasks">${card('seats', 'المجالس', '', seats)}${store.tasksEnabled ? card('tasks', 'المهام', side, tasks) : ''}${card('responsible', 'المسؤولية', m.responsible.length ? `<span class="psn-all">${esc(count(m.responsible.length, 'work'))}</span>` : '', worksList(store, m.responsible, 'لا مسؤولية عن عمل بعد.'))}</div>`;
+  const tasks = (m.open.length ? `<ul class="wp-list">${m.open.slice(0, 4).map(l => rowHtml(store, l, { lead })).join('')}</ul>` : m.ambiguous || m.loose || m.unconfirmed ? '' : empty('لا مهام ظاهرة لك.', 'task', 'أسند مهمة', can && !lead)) + (m.ambiguous ? ambiguous : '') + looseHtml(m) + unsureHtml(m) + onlyMine(store, id);
+  return `<div class="psn-cols"><div class="psn-main">${cards}${store.tasksEnabled ? card('tasks', 'المهام', side, tasks) : ''}${card('responsible', 'المسؤولية', m.responsible.length ? `<span class="psn-all">${esc(count(m.responsible.length, 'work'))}</span>` : '', m.responsible.length ? worksList(store, m.responsible, '') : empty('لا مسؤولية عن عمل بعد.', 'work', 'اجعله مسؤولاً عن عمل', can && freeWorks(store, id).length))}</div>
+    <div class="psn-side">${aboutHtml(store, rec, ctx, { can, lead })}${card('seats', 'المجالس', '', seats)}</div></div>`;
 }
 function worksList(store, works, empty) {
   if (!works.length) return none(empty);
@@ -128,7 +175,7 @@ function dataHtml(store, rec, ctx, { can, lead }) {
   const lines = affiliationLines(store.full, id);
   return `<div class="psn-grid" data-tall="data">
     ${card('data', 'البيانات', '', `<dl class="psn-dl">${dd('المسمى', rec.job_title ? esc(rec.job_title) : dash)}${dd('القطاع', rec.sector ? esc(rec.sector) : dash)}${dd('الجهة', ent ? `<a href="${attr(ctx.hrefOf({ rt: 'ent', rid: ent.id }))}">${esc(nm(ent.name_ar || ''))}</a>` : dash)}${dd('الانتماء العام', `<span data-badge>${esc(affLabel(rec.affiliation))}</span>`)}${dd('ملاحظات', rec.notes ? `<span class="psn-pre">${esc(rec.notes)}</span>` : dash)}</dl>
-      ${can ? `<p class="wp-foot">لا تكتب هنا هاتفاً ولا بريداً؛ مكانهما «بيانات التواصل».</p><div class="wp-acts"><button type="button" class="btn sm" data-edit>✎ تعديل</button><button type="button" class="btn sm" data-rep data-mut>🏢 ربط بجهة</button></div>` : ''}`)}
+      ${can ? `<p class="wp-foot">لا تكتب هنا هاتفاً ولا بريداً؛ مكانهما «بيانات التواصل».</p><div class="wp-acts"><button type="button" class="btn sm" data-person-edit="name_ar" data-mut>✎ عدّل بياناته</button></div>` : ''}`)}
     ${owner || isSelf(store, id) ? card('contact', 'بيانات التواصل', '', `<div data-contact>${contactHtml(mem.contact)}</div><p class="wp-foot">يراها المالك وصاحبها فقط.</p>${owner && !lead ? '<div class="wp-acts"><button type="button" class="btn sm" data-contact-edit data-mut>✎ عدّلها</button></div>' : ''}`) : ''}
     ${owner ? card('account', 'الحساب', '', `<div data-account>${accountHtml(store, id, lead)}</div>`) : ''}
     </div>
@@ -151,28 +198,19 @@ function accountHtml(store, id, lead) {
     : `<p class="wp-none">لا حساب مرتبط، فلا تصل المهام ولا تُنجز من هنا.</p>${lead ? '' : '<div class="wp-acts"><button type="button" class="btn sm" data-link-account data-mut>اربط حساباً…</button></div>'}`;
 }
 
-function bindData(root, store, rec, ctx, { can, lead, draw }) {
+function bindData(root, store, rec, ctx, { can, lead, draw, edit }) {
   const id = String(rec.id), owner = isOwner(store);
-  const put = (sel, html) => { if (mem.id === id) { const el = root.querySelector(sel); if (el?.isConnected) el.innerHTML = html; } };
-  if ((owner || isSelf(store, id)) && (mem.contact === undefined || mem.contact?.error)) {
-    Promise.resolve().then(() => store.adapter.personContact(id)).then(c => c || {}, e => ({ error: friendlyError(e?.message || String(e)) }))
-      .then(c => { if (mem.id === id) { mem.contact = c; put('[data-contact]', contactHtml(c)); } });
-  }
   if (owner && mem.users === null) {
     Promise.resolve().then(() => store.adapter.listUsers()).catch(() => []).then(u => { if (mem.id === id) { mem.users = u; const el = root.querySelector('[data-account]'); if (el && !el.contains(document.activeElement)) { el.innerHTML = accountHtml(store, id, lead); bindAccount(); } } });
   }
-  root.querySelector('[data-contact-edit]')?.addEventListener('click', () => {
-    if (mem.contact === undefined || mem.contact?.error) return toastError('لم تصل بيانات التواصل بعد. أعد المحاولة مع الاتصال.');
-    openForm({ title: `بيانات تواصل «${rec.name_ar}»`, edit: true, intro: 'يراها المالك وصاحبها فقط.',
-      fields: [{ name: 'phone', label: 'الهاتف', value: mem.contact.phone || '' }, { name: 'email', label: 'البريد', value: mem.contact.email || '' }],
-      confirm: (d) => saveContact(store, rec, mem.contact, d, { after: (c) => { if (mem.id === id) mem.contact = c; draw(); } }) });
-  });
+  root.querySelector('[data-contact-edit]')?.addEventListener('click', () => edit('phone'));
   const bindAccount = () => {
     root.querySelector('[data-unlink-account]')?.addEventListener('click', () => unlinkPerson(store, rec, linkOf(store, id), { after: draw }));
     root.querySelector('[data-link-account]')?.addEventListener('click', () => pickAccount(store, rec, draw));
   };
   bindAccount();
-  bindMemberships(root, store, rec, ctx.orgId, ctx.ids, draw);
+  /* طريق واحد: الانتماء والتواصل يفتحان النموذج نفسه على حقلهما */
+  root.querySelectorAll('[data-member]').forEach(b => b.addEventListener('click', () => edit(`aff:${b.dataset.member || (store.orgs || []).find(o => (!ctx.orgId || String(o.id) === String(ctx.orgId)) && !membership(store.full, id, o.id))?.id}`)));
   if (can) ctx.bindActions(draw);
 }
 

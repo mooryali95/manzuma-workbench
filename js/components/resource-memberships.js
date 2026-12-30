@@ -2,11 +2,10 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { membership, loadIn, affiliationIn } from '../governance-model.js';
 import { affLabel, affKey, whereOf, inScope, taskPlace } from '../resources-model.js';
-import { isLoose, sharingOn } from '../task-core.js';
+import { isLoose } from '../task-core.js';
 import { SEAT_STATES } from '../seats-model.js';
 import { uid } from '../models.js';
-import { openForm, close } from './modal.js';
-import { removeMembership } from '../resources-actions.js';
+import { openForm } from './modal.js';
 import { toastError, toastSuccess } from './toast.js';
 
 const states = { available: 'متاح', full: 'مكتمل السعة', over: 'فوق السعة', unset: 'سعة غير محددة' };
@@ -74,8 +73,6 @@ export function facetLine(f) {
     <bdi class="tnum" dir="ltr">${f.used}/${f.capacity ?? '—'}</bdi><span class="rs-load-state">${state}</span></span>`;
 }
 
-const confirmedHere = (full, pid, oid) => (full.council_seats || []).some(s => !s.deleted_at && s.status === 'confirmed' && String(s.individual_id) === String(pid)
-  && (full.councils || []).some(c => String(c.id) === String(s.council_id) && !c.deleted_at && String(c.org_id) === String(oid)));
 /* person: داخل صفحة الفرد (v6_115): مهمته من الترويسة، ولا أزرار في «القيادة» */
 export function membershipPanel(store, rec, oid, { person = false, lead = false } = {}) {
   if (!store.full.features?.governance) return '';
@@ -103,6 +100,7 @@ export async function saveMembership(store, person, orgId, affiliation, capacity
   return store.actCreate('resource_orgs', { id: uid('member'), org_id: orgId, individual_id: person.id, ...fields });
 }
 
+/* النافذة القديمة: حيث لم تُفعَّل المشاركة وحده (v6_115)؛ وبعدها components/person-form.js. لا انتماء يُفترض: يُختار */
 export function bindMemberships(root, store, rec, oid, ids, draw) {
   root.querySelectorAll('[data-member]').forEach(b => b.onclick = () => {
     const id = b.dataset.member;
@@ -110,14 +108,13 @@ export function bindMemberships(root, store, rec, oid, ids, draw) {
     const choices = orgsOf(store, id || oid).filter(o => id || !membership(store.full, rec.id, o.id));
     openForm({ title: 'الانتماء والسعة', fields: [
       { name: 'org', label: 'الكيان', type: 'select', value: id, options: choices.map(o => ({ value: o.id, label: o.name_ar })) },
-      { name: 'aff', label: 'الانتماء هنا', type: 'select', value: m?.affiliation || 'external',
-        options: [{ value: 'internal', label: 'داخلي' }, { value: 'external', label: 'خارجي' }] },
-      { name: 'cap', label: sharingOn(store.full) ? 'عدد المقاعد المتزامنة المتاحة في الكيان (اختياري)' : 'عدد المقاعد المتزامنة المتاحة له في الكيان (اختياري)', type: 'number', min: 0, max: 999, value: m?.capacity ?? '' }
-    ], ...(m && sharingOn(store.full) ? { intro: `<button type="button" class="btn sm" data-leave data-mut>أزل الانتماء</button>${confirmedHere(store.full, rec.id, id) ? ' <span class="wp-foot">يبقى المقعد المثبت هنا، ويزول الانتماء وحده.</span>' : ''}` } : {}), confirm: async d => {
+      { name: 'aff', label: 'الانتماء هنا', type: 'select', value: m?.affiliation || '', required: true,
+        options: [...(m ? [] : [{ value: '', label: 'اختر…' }]), { value: 'internal', label: 'داخلي' }, { value: 'external', label: 'خارجي' }] },
+      { name: 'cap', label: 'عدد المقاعد المتزامنة المتاحة له في الكيان (اختياري)', type: 'number', min: 0, max: 999, value: m?.capacity ?? '' }
+    ], confirm: async d => {
       try { await saveMembership(store, rec, d.org, d.aff, d.cap === '' || d.cap == null ? null : Number(d.cap)); draw(); }
       catch (e) { toastError(e.message); return false; }
     } });
-    document.querySelector('#modal-body [data-leave]')?.addEventListener('click', () => { close(); removeMembership(store, rec, m, choices[0]?.name_ar || '', { after: draw }); });
   });
   root.querySelector('[data-person-task]')?.addEventListener('click', () => openForm({
     title: 'إسناد مهمة إلى ' + rec.name_ar, intro: `ستبقى المهمة في قائمتك الشخصية مرتبطة بمعرّف الفرد <bdi dir="ltr">${esc(rec.id)}</bdi>.`,
