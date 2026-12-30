@@ -1,6 +1,6 @@
 /**
- * person-actions.js (v6_115): ربط حساب بفرد وفصله، وبيانات التواصل: للمالك وحده، وتحتاج الاتصال، ولكل فعل «تراجع».
- * القاعدة تمنع غيره. ولا يُكتب رقم ولا بريد في السجل ولا في طابور الجهاز.
+ * person-actions.js (v6_115): ربط حساب بفرد وفصله: للمالك وحده، ويحتاج الاتصال، ولكل فعل «تراجع». وبيانات التواصل في components/person-form.js.
+ * القاعدة تمنع غيره.
  */
 import { offerUndo } from './components/undo.js';
 import { toastError, friendlyError } from './components/toast.js';
@@ -28,17 +28,4 @@ export async function unlinkPerson(store, rec, row, { after } = {}) {
     after?.();
     return true;
   } catch (e) { return fail('تعذّر فصل الحساب', e); }
-}
-/* after(contact): القيم المحفوظة الآن، بعد الحفظ وبعد «تراجع» */
-export async function saveContact(store, rec, before, { phone, email }, { after } = {}) {
-  const next = { phone: String(phone || '').trim() || null, email: String(email || '').trim() || null }, was = { phone: before?.phone ?? null, email: before?.email ?? null };
-  if (next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) { toastError('اكتب بريداً صحيحاً'); return false; }
-  const save = (c) => run(store, 'contact', (a) => a.savePersonContact(String(rec.id), c));
-  let now = next;
-  try {
-    await save(next);
-    offerUndo('حُفظت بيانات التواصل', async () => { await save(was); now = was; }, () => after?.(now));
-    after?.(now);
-    return true;
-  } catch (e) { return fail('تعذّر الحفظ', e); }
 }

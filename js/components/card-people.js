@@ -2,7 +2,7 @@
  * components/card-people.js (خطة 2027): من على البطاقة، من جهتين. يقرؤه «البطاقات» و«بطاقاته» في ملف الفرد.
  *  - peopleDialog: «من يحدّثها» لبطاقة: المسؤول عن التحديث ومن يساعده.
  *  - cardsDialog: «بطاقات {الاسم}» لشخص: كل بطاقة تملك تعديلها، ودوره فيها.
- *  - personDialog: اختيار شخص واحد («من هو؟»).
+ *  - personDialog: اختيار شخص واحد («من هو؟»)، أو شيء واحد من قائمة أخرى (person-give.js).
  * الحفظ كله فرق عمّا كان حين فُتحت النافذة (peopleDiff)، فلا يُمحى اختيار زميل بصمت.
  */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -21,7 +21,7 @@ const k = (key, label, cls = '', id = '') => `<button type="button" class="btn $
 const hidden = (name, value = '') => `<input type="hidden" data-name="${name}" value="${attr(value)}">`;
 /* النافذة تعرف أنها تغيّرت من حقولها المخفية */
 const put = (root, name, value) => { const h = root.querySelector(`input[data-name="${name}"]`); if (h.value !== value) { h.value = value; h.dispatchEvent(new Event('change', { bubbles: true })); } };
-const LIVE_NOTE = 'رابطه يعمل، فستظهر له البطاقة وما كُتب فيها الآن';
+export const LIVE_NOTE = 'رابطه يعمل، فستظهر له البطاقة وما كُتب فيها الآن';
 const LIVE_WAIT = 'الرابط: جارٍ التحميل…', LIVE_UNKNOWN = 'تعذّر معرفة هل رابطه يعمل';
 /* ما يُقال عن رابط من يُضاف. المالك تصله الروابط كلها؛ وغيره، أو إن تعذّرت قراءتها، يُسأل الخادم عنه وحده (ties).
    تعيد النص الآن، وتنادي told(المعرّف، النص) حين يصل الجواب */
@@ -42,18 +42,20 @@ const HALF = 'اختر الاسم من النتائج، أو امسح ما كت�
 /* تنبيه «رابطه يعمل» يحتاج حال الروابط: تُقرأ مرة إن لم تُقرأ بعد */
 const ready = async (store) => { if (!links.rows && !links.off) await loadLinks(store); };
 
-/* نافذة تختار شخصاً واحداً من الموارد. confirm(المعرّف) */
-export function personDialog(store, { title, q = '', confirmLabel, confirm }) {
+/* نافذة تختار شخصاً واحداً من الموارد. confirm(المعرّف)
+   list: { label, find, ph, none, of(id) → { name, note }, more(id) → HTML تحت ما اختير } لاختيار غير الأشخاص */
+export function personDialog(store, { title, q = '', confirmLabel, confirm, note = '', list = null }) {
   let id = '', pick = null;
-  openForm({ title, intro: `<div class="plk" data-picker="person"><div data-pk></div>${hidden('person')}</div>`, confirmLabel, confirm: () => {
+  const chosen = () => (list ? chosenHtml(store, '', list.of(id)) : chosenHtml(store, id));
+  openForm({ title, intro: `<div class="plk" data-picker="person">${note ? `<p class="plc-soft">${esc(note)}</p>` : ''}<div data-pk></div>${hidden('person')}</div>`, confirmLabel, confirm: () => {
     if (pick?.typed()) { toastError(HALF); pick.focus(true); return false; }
-    if (!id) { toastError('اختر شخصاً من القائمة'); return false; }
+    if (!id) { toastError(list ? 'اختر من القائمة' : 'اختر شخصاً من القائمة'); return false; }
     return confirm(id);
   } });
   const root = document.querySelector('#modal-body [data-picker]'), box = root.querySelector('[data-pk]');
   /* «غيّره»: من اختير يبقى ظاهراً فوق القائمة حتى يُختار غيره */
-  const open = (text) => { box.innerHTML = `${id ? `<div class="plk-one">${chosenHtml(store, id)}</div>` : ''}<div data-list></div>`; pick = personPicker(box.querySelector('[data-list]'), store, { id: 'plk-q-person', q: text, onPick: (x) => { id = x; show(); }, onBack: id ? show : null }); };
-  const show = () => { pick = null; put(root, 'person', id); box.innerHTML = `<div class="plk-one">${chosenHtml(store, id)}<div class="plc-acts">${k('again', 'غيّره', 'plc-link')}</div></div>`; box.querySelector('button').focus(); };
+  const open = (text) => { box.innerHTML = `${id ? `<div class="plk-one">${chosen()}</div>` : ''}<div data-list></div>`; pick = personPicker(box.querySelector('[data-list]'), store, { id: 'plk-q-person', q: text, ...(list ? { label: list.label, find: list.find, ph: list.ph, none: list.none } : {}), onPick: (x) => { id = x; show(); }, onBack: id ? show : null }); };
+  const show = () => { pick = null; put(root, 'person', id); box.innerHTML = `<div class="plk-one">${chosen()}<div class="plc-acts">${k('again', 'غيّره', 'plc-link')}</div></div>${list?.more?.(id) || ''}`; box.querySelector('button').focus(); };
   box.addEventListener('click', (e) => { if (e.target.closest('[data-k="again"]')) { open(''); pick.focus(); } });
   open(q); setTimeout(() => pick?.focus(), 100);
 }
