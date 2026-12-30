@@ -19,10 +19,15 @@ export const LANES = [
   { key: 'councils', name: 'التأسيس · المجالس' },
   { key: 'enablers', name: 'الممكنات' }
 ];
-/* «بلا مسار» فئة عرض فقط. لا تُكتب في plan_lane ولا تدخل في اعتماد الخطة. */
+/* «بطاقات الخطة» و«بلا مسار» فئتا عرض فقط، لا تُكتبان في plan_lane. البطاقات تُعتمد بلا مسار، وغيرها لا يُعتمد حتى يُحدَّد مساره. */
+export const CARDS_LANE = 'cards';
 export const UNASSIGNED = 'unassigned';
-export const BOARD_LANES = [...LANES, { key: UNASSIGNED, name: 'بلا مسار' }];
+export const BOARD_LANES = [{ key: CARDS_LANE, name: 'بطاقات الخطة' }, ...LANES, { key: UNASSIGNED, name: 'بلا مسار' }];
 export const isPlanLane = key => LANES.some(l => l.key === key);
+/* من الخطة: له مسار، أو بطاقة (v6_118)، أو كُتب مع البطاقات («مواعيد منظومة» بلا نوع بطاقة) */
+const isCard = w => !!w.card_type || String(w.import_batch || '').startsWith('p27-cards');
+export const inPlan = w => isPlanLane(w?.plan_lane) || (!!w && isCard(w));
+const laneFor = w => isPlanLane(w.plan_lane) ? w.plan_lane : isCard(w) ? CARDS_LANE : UNASSIGNED;
 export const BOARD_STATES = [{ key: 'proposed', label: 'مقترح' }, { key: 'approved', label: 'معتمد' }, { key: 'unknown', label: 'غير محدد' }];
 export const BOARD_HEALTH = [
   { key: 'on_track', label: 'على المسار' }, { key: 'at_risk', label: 'معرّض للخطر' },
@@ -101,7 +106,7 @@ export function planRows(full = {}, { year = 2027, match = null, healthOf = null
     }
     const health = (healthOf ? healthOf(r) : verdictOfData(full, r)) || 'noplan';
     rows.push({ raw: r, id: sid(r.id), table: tb, kind: KIND_OF_TABLE[tb], name: r.name || r.name_ar || 'بلا اسم',
-      lane: r.plan_lane, state: BOARD_STATES.some(s => s.key === r.plan_state) ? r.plan_state : 'unknown', health, sort: r.sort_order ?? 0, phases, milestones,
+      lane: r.plan_lane, inPlan: inPlan(r), state: BOARD_STATES.some(s => s.key === r.plan_state) ? r.plan_state : 'unknown', health, sort: r.sort_order ?? 0, phases, milestones,
       href: `#item?id=${encodeURIComponent(sid(r.id))}&tab=plan` });
   }
   return rows;
@@ -109,9 +114,9 @@ export function planRows(full = {}, { year = 2027, match = null, healthOf = null
 
 export function buildBoard(full = {}, opts = {}) {
   const rows = planRows(full, opts);
-  const lanes = (rows.some(r => !isPlanLane(r.lane)) ? BOARD_LANES : LANES).map(l => ({ ...l, rows: [] }));
+  const lanes = BOARD_LANES.filter(l => isPlanLane(l.key) || rows.some(r => laneFor(r.raw) === l.key)).map(l => ({ ...l, rows: [] }));
   const laneOf = new Map(lanes.map(l => [l.key, l]));
-  for (const { raw, ...row } of rows) laneOf.get(isPlanLane(raw.plan_lane) ? raw.plan_lane : UNASSIGNED).rows.push(row);
+  for (const { raw, ...row } of rows) laneOf.get(laneFor(raw)).rows.push(row);
   for (const l of lanes) l.rows.sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, 'ar'));
   return { year: Number(opts.year ?? 2027), lanes, total: rows.length };
 }
