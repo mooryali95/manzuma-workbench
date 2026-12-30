@@ -186,3 +186,11 @@ test('«انتهى العائق»: باسم المكتب، والإعادة با
   s.card_updates.push({ ...s.card_updates[0], id: 'u9', at: '2099-01-30T09:00:00.000Z', blocker: 'عائق أحدث' }); const said0 = said().length;
   await endBlocker(st, c, null); assert.match(said().slice(said0).join(), /تغيّر العائق/); assert.equal(s.card_updates.filter(u => u.no_blocker).length, 1);
 });
+test('«انتهى العائق» يقرأ من الخادم أولاً: عائق أحدث لم تره الصفحة لا يُغلق، وإن تعذّرت القراءة لا يُكتب شيء', async () => {
+  const s = base(), st = shop(s); Object.assign(s.card_updates[0], { blocker: 'لا مالك', blocker_with: 'office', at: '2026-01-09T09:00:00.000Z' });
+  const view = () => officeModel(s, { today }).cards.find(c => c.id === 'w'), c = view(), closed = () => s.card_updates.filter(u => u.no_blocker).length, tell = async () => { const n = said().length; return [await endBlocker(st, c, null), said().slice(n).join()]; };
+  st.reload = async () => { throw new TypeError('Failed to fetch'); }; let [ok, t] = await tell(); assert.equal(ok, false); assert.match(t, /تعذّر التحقق من آخر عائق/); assert.equal(closed(), 0);
+  for (const bad of [{ cards: false }, { cards: true, truncated: ['card_updates'] }]) { st.reload = async () => { s.features = { ...s.features, ...bad }; }; [ok, t] = await tell(); assert.equal(ok, false); assert.match(t, /تعذّر التحقق/); assert.equal(closed(), 0); }
+  st.reload = async () => { s.features = { cards: true, councilSeats: true }; if (!s.card_updates.some(u => u.id === 'uB')) s.card_updates.push({ ...s.card_updates[0], id: 'uB', at: '2026-01-10T09:00:00.000Z', blocker: 'عائق من الرابط' }); };
+  [ok, t] = await tell(); assert.match(t, /تغيّر العائق/); assert.equal(closed(), 0); assert.equal(view().blocker.text, 'عائق من الرابط');
+});

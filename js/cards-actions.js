@@ -108,7 +108,10 @@ export async function officeSend(store, card, draft, last, after, say = `حُف�
 }
 /* «انتهى العائق»: تحديث من المكتب بلا شخص، فلا يغيّر من حدّث هذا الأسبوع. مفتاح واحد لكل عائق، فالإعادة لا تكرره. لا «تراجع»: السطر لا يُحذف */
 const ended = new Map();
+/* يقرأ من الخادم قبل الفعل ويرمي إن لم تُقرأ البطاقات كاملة: فشل جدول منها لا يُفشل التحميل (وfresh أعلاه يبتلع الخطأ لأنه بعد الحفظ) */
+const reread = (store) => store.reload().then(() => { const f = store.full.features || {}; if (!f.cards || f.truncated?.includes('card_updates')) throw new Error('لم تُقرأ البطاقات كاملة'); });
 export async function endBlocker(store, card, after) {
+  try { await reread(store); } catch (e) { console.warn('cards read:', why(e)); toastError('لم يُسجَّل «لا عائق»: تعذّر التحقق من آخر عائق. أعد المحاولة'); return false; }
   const id = S(card.blockerRow.id), now = (store.full.card_updates || []).filter(u => S(u.item_id) === S(card.id) && (u.blocker || u.no_blocker)).sort((a, b) => S(b.at).localeCompare(S(a.at)))[0], say = `سُجّل «لا عائق» في ${card.name}`;
   if (now?.no_blocker && now.send_key === ended.get(id)?.key) { toastSuccess(say); after?.(); return true; }   /* ضاع الرد ووصل التحديث */
   if (S(now?.id) !== id) { toastError('تغيّر العائق وأنت هنا. راجعه ثم أعد المحاولة'); after?.(); return true; }
