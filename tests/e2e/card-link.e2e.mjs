@@ -47,7 +47,7 @@ function world() {
     { id: 'k3', name: 'مبادرة السدرة', type: 'initiative', role: 'main', portfolio: 'محفظة الرؤية', owner: null, mine_at: new Date().toISOString(), carries: [], updates: [], gates: gates('i', ['الفكرة']), reqs: [] }] };
 }
 function backend(w = world()) {
-  const S = { w, bodies: [], keys: new Set(), mode: 'ok', skip: [] };
+  const S = { w, bodies: [], keys: new Set(), mode: 'ok', skip: [], opens: 0 };
   S.apply = (b) => {
     if (S.keys.has(b.key)) return { ...w, again: true, skipped: [], sent_at: new Date().toISOString() };
     S.keys.add(b.key); const at = new Date().toISOString();
@@ -70,6 +70,8 @@ function backend(w = world()) {
   S.route = async (route) => {
     const b = route.request().postDataJSON(); assert.equal(b.token, TOKEN); assert.ok(!route.request().url().includes(TOKEN)); assert.equal(route.request().headers().referer, undefined, 'لا يُذكر عنوان الصفحة');
     const send = (status, j) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(j) });
+    if (b.action === 'open') S.opens++;
+    if (S.mode === 'busy') return send(429, { ok: false, code: 'rate', error: 'طلبات كثيرة' });
     if (S.mode === 'link') return send(404, { ok: false, code: 'link', error: 'هذا الرابط لم يعد يعمل. اطلب رابطاً جديداً من المكتب.' });
     if (S.mode === 'down') return route.abort('internetdisconnected');
     if (b.action === 'open') return send(200, w);
@@ -223,6 +225,29 @@ for (const width of [390, 360]) {
     await T('#v').fill(''); await T('#v').focus(); await pg.keyboard.type('12122026'); const got = await T('#v').inputValue(); await has(/هـ/);
     await pg.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<input id="plain" type="date" aria-label="x">'); document.querySelector('#plain').focus(); }); await pg.keyboard.type('12122026'); assert.equal(got, await T('#plain').inputValue(), 'الخانة تُكتب كما تُكتب أي خانة تاريخ'); assert.equal(got, '2026-12-12');
   });
+  /* ─── العودة إلى الصفحة: ما تغيّر عند المكتب يظهر، ولا يضيع ما كُتب ─── */
+  const later = (pg) => ({ on: () => pg.clock.install({ time: new Date() }), back: async (sec) => { await pg.clock.fastForward(sec * 1000); await pg.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); dispatchEvent(new PageTransitionEvent('pageshow')); }); await pg.waitForTimeout(250); } });
+  const answer = (w, reply) => { const k = w.cards[0], u = k.updates[0] || (k.updates.unshift({ at: new Date().toISOString(), mine: true, by: w.person, channel: 'link', nothing: true, recs: [] }), k.updates[0]); u.reply = reply; u.reply_at = new Date(Date.now() + 3600e3).toISOString(); };
+  await fresh(null, async ({ S, pg, T, tap, main, has, net }) => {
+    const L = later(pg); await L.on(); answer(S.w, 'رد في القائمة'); await L.back(30); assert.equal(S.opens, 1, 'لا قراءة قبل دقيقة'); assert.ok(!(await main()).includes('رد في القائمة'));
+    await L.back(31); await has(/رد في القائمة/); assert.equal(S.opens, 2, 'قراءة واحدة لكل عودة');
+    await tap('افتح بطاقة براند النخلة'); answer(S.w, 'رد في البطاقة'); await L.back(61); await has(/رد في البطاقة/); await pg.goBack();
+    await tap('اكتب تحديث براند النخلة'); await T('#done').fill('تم اليوم'); await tap('أرسل التحديث'); await has(/وصل تحديثك/); answer(S.w, 'رد في الإيصال'); await L.back(61); await has(/وصل تحديثك.*رد في الإيصال/);
+    /* تعذّر الشبكة وكثرة الطلبات لا يغيّران شيئاً */
+    net.quiet = true; const was = await main(), n = S.opens; for (const mode of ['down', 'busy']) { S.mode = mode; await L.back(61); assert.equal(await main(), was); } assert.ok(S.opens > n); S.mode = 'ok'; net.quiet = false;
+  });
+  await fresh(null, async ({ S, pg, T, tap, main, has }) => {   /* المؤشر في حقل، ثم فيه ما لم يُرسل، ثم سقط مكانه */
+    const L = later(pg); await L.on(); await tap('اكتب تحديث براند النخلة'); await T('#done').focus(); S.w.cards[0].name = 'براند النخلة الجديد'; await L.back(61); assert.equal(S.opens, 2); assert.equal(await pg.evaluate(() => document.activeElement.id), 'done'); assert.ok(!(await main()).includes('النخلة الجديد'));
+    await pg.evaluate(() => document.activeElement.blur()); await pg.clock.runFor(500); await has(/براند النخلة الجديد/);
+    await T('#done').fill('نص لم يُرسل'); await pg.evaluate(() => document.activeElement.blur()); S.w.cards[0].name = 'براند ثالث'; await L.back(61); await pg.clock.runFor(500); assert.equal(await T('#done').inputValue(), 'نص لم يُرسل'); assert.ok(!(await main()).includes('براند ثالث'), 'لا رسم فوق ما لم يُرسل');
+    await pg.goBack(); await has(/براند ثالث/); await has(/فيها ما لم يُرسل/);
+    S.w.cards = S.w.cards.slice(1); await L.back(61); await has(/فسقط من مسودتك سطر واحد/); assert.ok(!(await main()).includes('براند ثالث'));
+  });
+  await fresh(null, async ({ S, pg, T, tap, main, has, net }) => {   /* أُوقف الرابط وفي الصفحة ما لم يُرسل */
+    const L = later(pg); await L.on(); net.quiet = true; await tap('اكتب تحديث براند النخلة'); await T('#done').fill('لا يضيع'); S.mode = 'link'; await L.back(61); await has(/هذا الرابط لم يعد يعمل/); assert.equal(await T('#done').inputValue(), 'لا يضيع'); assert.equal(await pg.evaluate(() => document.activeElement.id), 'done');
+    await T('#done').fill(''); await L.back(61); await has(/هذا الرابط لم يعد يعمل/); assert.equal(await T('#done').count(), 0); assert.ok(!/النخلة/.test(await main()));
+  });
+  ok(`${width}: العودة إلى الصفحة: رد المكتب في القائمة والبطاقة والإيصال، ولا قراءة قبل دقيقة، ولا يضيع ما كُتب`);
   ok(`${width}: ما كشفته المراجعة: اسم لم يُضف، ويوم اختير، وأيام أُعيدت، والكتابة أثناء الإرسال، والبلاغ المرسل، واللصق الطويل، والشريط`);
 }
 await browser.close(); server.close(); console.log('تم');
