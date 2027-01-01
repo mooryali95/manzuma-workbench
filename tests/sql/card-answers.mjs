@@ -1,9 +1,22 @@
 /* v6_119 «بطاقة المالك»: الكتابة والعرض والتأكيد والرأس والملء مرة واحدة والتراجع، على القاعدة نفسها (PGlite) بقيود كالحية.
    قاعدة مواعيد البوابات في tests/sql/card-gates.mjs. أسماء مخترعة وحدها. */
 import assert from 'node:assert/strict';
-import { cardDb, text, ok, no, U, SQL119, ROLLBACK } from './fixtures/card-db.mjs';
+import { cardDb, text, ok, no, U, broken, ROLLBACK } from './fixtures/card-db.mjs';
 const T = await cardDb();
 const { db, q, val, as, verify, today, day, send, open, office, decide, edit, undo, dates, days, entry, seen, rowsOf, gate } = T;
+const SQL = broken({
+  'seats-partial': ['n < full_n AND n0 >= full_n AND NOT p_back AND EXISTS', 'n < full_n AND NOT p_back AND EXISTS'],
+  'seats-undo': ['n < full_n AND n0 >= full_n AND NOT p_back AND EXISTS', 'n < full_n AND n0 >= full_n AND EXISTS'],
+  'seats-same': ['IF coalesce(n, full_n, 6) = n0 THEN n := q.needed;', 'IF false THEN NULL;'],
+  'members-org': ["(z.x ? 'org' AND nullif(z.x ->> 'org', '') IS DISTINCT FROM e.org) OR ", ''],
+  'members-stage': [" OR (z.x ? 'stage' AND nullif(z.x ->> 'stage', '') IS DISTINCT FROM e.stage);", ';'],
+  'return-org': ["(p_seen_more ? 'org' AND nullif(p_seen_more ->> 'org', '') IS DISTINCT FROM e.org) OR ", ''],
+  'return-stage': [" OR (p_seen_more ? 'stage' AND nullif(p_seen_more ->> 'stage', '') IS DISTINCT FROM e.stage)", ''],
+  'two-return': ['  DROP FUNCTION IF EXISTS public.wb_card_return(text, text, text);', ''],
+  'inherit': ["IF cur.id IS NULL AND q.kind IN ('place', 'docs') THEN", 'IF false THEN'],
+  'inherit-text': ["CASE WHEN cur.id IS NULL AND NOT e ? 'text' THEN old.value_text ELSE e ->> 'text' END", "e ->> 'text'"],
+  'docs-past': [' AND v_on IS DISTINCT FROM old.value_on THEN', ' THEN'],
+});
 const STALE = /stale تغيّر المطلوب\. حدّث الصفحة$/;
 const snap = async () => JSON.stringify([await q('select * from wb_card_entries order by id'), await q('select * from wb_card_reqs order by id'), await q('select id, card_partner, card_return_on from wb_items order by id'), await q('select id from wb_card_updates order by id')]);
 const refused = async (f, re) => { const a = await snap(); await no(f(), re); assert.equal(await snap(), a, 'والمرفوض لا يُحفظ منه شيء'); };
@@ -29,7 +42,7 @@ await card('f6', [['f6a', '2030-02-10', '2030-02-20']], [['f6d', 'dates', 'f6a']
 await card('f7', [['f7a', null, '2030-02-28']], [['f7m', 'members', 'f7a'], ['f7n', 'members', null]]);
 await card('f8', [['f8a', null, '2030-02-28'], ['f8b', day(-40), day(-20)]], [['f8d', 'dates', 'f8a'], ['f8e', 'dates', 'f8b']]);
 const dates0 = JSON.stringify(await q('select id,start_date,end_date,updated_at from wb_project_phases order by id'));
-await db.exec(SQL119); await verify('بعد الترحيل');
+await db.exec(SQL); await verify('بعد الترحيل');
 const made = async () => (await q(`select id, phase_id g, sort_order n from wb_card_reqs where import_batch='v6_119' and deleted_at is null order by id`)).map(r => `${r.id}:${r.g}:${r.n}`);
 const MADE = ['c119-docs-f4:f4a:20', 'c119-docs-f5:f5a:20', 'c119-docs-f7:f7a:10', 'c119-docs-k1:k1b:30', 'c119-place-f4:f4a:10', 'c119-place-f5:f5a:10', 'c119-place-f7:f7a:10', 'c119-place-k1:k1b:20'];
 assert.deepEqual(await made(), MADE);
@@ -37,7 +50,7 @@ assert.deepEqual(await q(`select id, offer_on::text o from wb_card_reqs where of
 assert.equal(JSON.stringify(await q('select id,start_date,end_date,updated_at from wb_project_phases order by id')), dates0);
 ok('القائم: «الوقت والمكان» و«الوثائق» لكل بطاقة أعضاء لم ينعقد مجلسها، واليوم المقترح ليوم محدد لم يُقترح فيه شيء، ولا يتحرك موعد');
 await db.exec(`update wb_card_reqs set deleted_at=now() where id='c119-docs-f5'; update wb_card_reqs set offer_on=null where id='dt'`);
-await db.exec(SQL119); await verify('بعد الترحيل مرتين'); assert.equal(await val(`select offer_on from wb_card_reqs where id='dt'`), null); assert.equal((await made()).length, 7);
+await db.exec(SQL); await verify('بعد الترحيل مرتين'); assert.equal(await val(`select offer_on from wb_card_reqs where id='dt'`), null); assert.equal((await made()).length, 7);
 await db.exec(`update wb_items set archived_at=null where id='f6'`); await verify('بعد استعادة بطاقة'); ok('الإعادة لا تمحو عمل المكتب، والتحقق يبقى true بعد استعادة بطاقة');
 
 const M = await T.link('mgr'), H = await T.link('help');
@@ -170,6 +183,14 @@ const PL = 'c119-place-k1', DO = 'c119-docs-k1';
   let u = await S(6, 5); assert.deepEqual([await need(), u.was.seats.mb, u.set.seats.mb], [null, 5, null]); await undo(u); assert.equal(await need(), 5); await db.exec(`update wb_card_reqs set needed=null, council_id=null where id='mb'`);
   u = await S(4, null); assert.equal(await need(), 4); await undo(u); assert.equal(await need(), null); u = await S(9, 6); assert.equal(await need(), 9); await undo(u); u = await S(6, 6); assert.equal(await need(), null);
   await db.exec(`update wb_card_reqs set council_id='b' where id='mb'`); await refused(() => S(4, 6), /42501 .*المجلس الحالي لهذه القائمة خارج صلاحيتك/); await db.exec(`update wb_card_reqs set council_id='c6' where id='mb'`);
+  /* قائمة جزئية في مجلس فيه مقعد من خارجها (A3): تتغير، ولا يضيع ما حُفظ معها، ويعمل تراجعها */
+  const other = (x) => db.exec(`update wb_council_seats set status=${x ? `'confirmed', individual_id='x'` : `'vacant', individual_id=null`} where council_id='c6' and seat_no=4`);
+  await other(true); await db.exec(`update wb_card_reqs set needed=3 where id='mb'`);
+  u = await S(4, 3); assert.equal(await need(), 4); await undo(u); assert.equal(await need(), 3); u = await S(2, 3); await undo(u); u = await S(6, 3); assert.equal(await need(), null); await refused(() => S(3, 6), /invalid في المجلس مقاعد من خارج/); await undo(u); assert.equal(await need(), 3, 'والتراجع لا يُرفض');
+  u = await edit('k1', { partner: 'شريك', seats: { mb: 3 } }, { partner: null, seats: { mb: 3 } }); assert.deepEqual([await need(), await val(`select card_partner from wb_items where id='k1'`)], [3, 'شريك']); await undo(u);
+  /* غير المتغيّر لا يُرفض، ولو زاد على المجلس أو كان خارج صلاحيته */
+  await db.exec(`update wb_card_reqs set needed=9 where id='mb'`); u = await S(9, 9); assert.equal(await need(), 9); u = await S(5, 9).catch(() => null); assert.equal(u, null, 'كانت تعدّ المجلس كله'); await other(false); u = await S(5, 9); await undo(u); assert.equal(await need(), 9, 'والتراجع يعيد ما كان');
+  await db.exec(`update wb_card_reqs set needed=3, council_id='b' where id='mb'`); await S(3, 3); await refused(() => S(4, 3), /42501/); await db.exec(`update wb_card_reqs set needed=null, council_id='c6' where id='mb'`);
   const O = (v, was, x = {}) => edit('k1', { offers: { dt: v }, ...x }, { offers: { dt: was }, ...(x.partner !== undefined ? { partner: null } : {}) });
   await refused(() => edit('k1', { partner: 'لا يُحفظ', offers: { f5d: '2030-02-14' } }, { partner: null, offers: { f5d: null } }), STALE); await refused(() => edit('k1', { offers: { mb: '2030-02-14' } }, { offers: { mb: null } }), STALE); await refused(() => edit('k1', { seats: { f5m: 4 } }, { seats: { f5m: 6 } }), STALE);
   await refused(() => O(day(-1), null), /invalid اليوم المقترح مضى/); await refused(() => O('2036-01-01', null), /invalid راجع سنة اليوم المقترح$/); await refused(() => edit('k1', { return_on: day(-1) }, { return_on: null }), /invalid يوم الإعادة مضى/); await refused(() => edit('k1', { return_on: '2036-01-01' }, { return_on: null }), /راجع سنة يوم الإعادة$/);
@@ -244,13 +265,17 @@ const PL = 'c119-place-k1', DO = 'c119-docs-k1';
 
 /* ═══ 12) التراجع ثم v6_118 ثم الإعادة ═══ */
 {
+  const sigs = async () => (await q(`select oid::regprocedure::text s from pg_proc where pronamespace='public'::regnamespace and proname in ('wb_card_return','wb_card_members') order by 1`)).map(x => x.s);
+  assert.deepEqual(await sigs(), ['wb_card_members(text,jsonb)', 'wb_card_return(text,text,text,jsonb)']);
+  /* v6_118 أُعيد سهواً فوقه: التحقق يكشفه، وإعادة v6_119 تصلحه */
+  await db.exec('begin'); await db.exec((await text('supabase/migrations/v6_118_plan_cards.sql')).replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, '')); assert.equal((await sigs()).length, 3); await db.exec('commit'); await assert.rejects(verify()); await db.exec(SQL); await verify('بعد إعادة v6_118 سهواً'); assert.equal((await sigs()).length, 2);
   await fine(go([{ id: U(72), req: PL, time: '9:00', text: 'القاعة' }, { id: U(75), req: DO, text: 'المكتب', on: day(6) }, { id: U(76), req: 'dc', choice: 'accepted', on: day(-3), text: 'م' }, { id: U(3), req: 'mb', stage: 'declined' }])); await send(M, { id: 'k1', blocker: { text: 'عائق', from: 'جهة ج' } });
   await db.exec(ROLLBACK); await no(db.exec(ROLLBACK), /غير مطبّق/); await db.exec('rollback');
-  assert.deepEqual(Object.values((await q(await text('docs/sql/v6_118_verify.sql')))[0]).filter(v => v !== true), []); assert.equal(await val(`select count(*)::int from pg_proc where proname like 'wb\\_card\\_%\\_118' or proname in ('wb_card_decide','wb_card_edit','wb_card_head','wb_card_gate_calc','wb_card_declined')`), 0);
-  const c = await K(), t = (id) => c.reqs.find(r => r.id === id).entries[0]; assert.equal(c.head, undefined); assert.deepEqual([t(PL).text, t(DO).text, t('dc').text, t('mb').stage], ['9:00 · القاعة', 'المكتب · ' + day(6), `اعتُمد · ${day(-3)} · م`, 'named']); assert.equal(c.updates[0].blocker, 'عائق · جهة ج');
+  assert.deepEqual(Object.values((await q(await text('docs/sql/v6_118_verify.sql')))[0]).filter(v => v !== true), []); assert.equal(await val(`select count(*)::int from pg_proc where proname like 'wb\\_card\\_%\\_118' or proname in ('wb_card_decide','wb_card_edit','wb_card_head','wb_card_gate_calc','wb_card_declined') or (proname='wb_card_return' and pronargs=4)`), 0);
+  const c = await K(), t = (id) => c.reqs.find(r => r.id === id).entries[0]; assert.equal(c.head, undefined); assert.deepEqual([await sigs(), await val(`select bool_and(has_function_privilege('authenticated', s, 'EXECUTE') and not has_function_privilege('anon', s, 'EXECUTE')) from unnest(array['wb_card_members(text,jsonb)','wb_card_return(text,text,text)']) s`)], [['wb_card_members(text,jsonb)', 'wb_card_return(text,text,text)'], true]); assert.deepEqual([t(PL).text, t(DO).text, t('dc').text, t('mb').stage], ['9:00 · القاعة', 'المكتب · ' + day(6), `اعتُمد · ${day(-3)} · م`, 'named']); assert.equal(c.updates[0].blocker, 'عائق · جهة ج');
   assert.deepEqual(await q(`select id from wb_card_reqs where id like 'c119-%' and deleted_at is null and item_id<>'k1'`), []); assert.ok(await val(`select 1 from wb_card_reqs where id='c119-docs-f5'`), 'ما حذفه المكتب يبقى محذوفاً');
   await fine(go([{ id: U(30), req: 'tx', text: 'على ١١٨' }])); await as(2, 'select wb_card_return($1,$2,$3)', [U(72), 'راجعها', '9:00 · القاعة']); await fine(go([{ id: U(72), req: PL, text: 'قاعة ١١٨' }]));
-  await db.exec(SQL119); await verify('بعد الإعادة'); assert.deepEqual([(await R(PL)).kind, (await R(DO)).kind, (await seen(U(72))).text], ['place', 'docs', 'قاعة ١١٨']);
+  await db.exec(SQL); await verify('بعد الإعادة'); assert.deepEqual([(await R(PL)).kind, (await R(DO)).kind, (await seen(U(72))).text], ['place', 'docs', 'قاعة ١١٨']);
   assert.equal(await val(`select count(*)::int from wb_card_reqs where id='c119-docs-f5' and deleted_at is not null`), 1); assert.equal(await val(`select count(*)::int from wb_card_reqs where item_id='f5' and kind='docs' and deleted_at is null`), 0, 'ما حذفه المكتب لا يعود');
   await fine(go([{ id: U(72), req: PL, time: '6:00' }])); assert.equal((await entry(U(4))).state, 'withdrawn'); ok('التراجع يبقي ما كُتب نصاً، و١١٨ يعمل بعده، والإعادة تعيد النوع ولا تعيد ما حُذف');
 }

@@ -18,6 +18,13 @@ export const ok = (m) => console.log('✓ ' + m);
 export const U = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const no = (p, re) => assert.rejects(p, (e) => re.test(`${e.code} ${e.hint || ''} ${e.message}`) || (console.error('رفض آخر:', e.code, e.hint, e.message), false));
 export const SQL119 = await text('supabase/migrations/v6_119_card_answers.sql');
+/* CARD_BREAK=اسم كسر: يفسد سطراً من الترحيل قصداً، ولا بد أن يفشل به الفحص. وCARD_BREAK=list يسرد الأسماء */
+export function broken(breaks) {
+  const k = process.env.CARD_BREAK; if (!k) return SQL119;
+  if (k === 'list') { console.log(Object.keys(breaks).join(' ')); process.exit(0); }
+  const [a, b] = breaks[k]; if (SQL119.split(a).length !== 2) { console.error('الكسر لا يجد سطره مرة واحدة'); process.exit(2); }
+  return SQL119.replace(a, () => b);
+}
 export const VERIFY = await text('docs/sql/v6_119_verify.sql');
 export const ROLLBACK = await text('docs/sql/v6_119_rollback.sql');
 
