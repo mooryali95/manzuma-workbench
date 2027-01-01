@@ -242,7 +242,7 @@ test('أخطاء السطور بنصوصها', () => {
 
 /* بطاقة أُجيب عن أقسامها كلها عند المكتب */
 const full = (x = {}) => { const c = council({ mine_at: '2027-01-05T08:00:00Z', updates: [{ at: '2027-01-05T08:00:00Z', mine: true, no_blocker: true }], ...x }); c.reqs[0].filled = 3; c.reqs[1].entries = [e('1', 'proposed', { on: '2027-02-04' })]; c.reqs[2].entries = [e('2', 'recorded', { time: '7' })]; c.reqs[3].entries = [e('3', 'recorded', { text: 'المكتب' })]; return c; };
-const row = (c, rows = {}, upd = null, today = T) => ({ card: c, secs: R.sections(c, rows, upd, today), unsent: !!Object.keys(rows).length || !!upd });
+const row = (c, rows = {}, upd = null, today = T) => ({ card: c, secs: R.sections(c, rows, upd, today), rows, upd, unsent: !!Object.keys(rows).length || !!upd });
 
 test('الدليل: الترتيب، والمكتملة غير المرسلة بعد المُعادة، والأسبوع الجديد لا يعيد فتح الأقسام', () => {
   const g = (...l) => R.guide(l, T).map(x => [x.id, x.reason]), id = (c, x) => ({ ...c, id: x });
@@ -250,8 +250,8 @@ test('الدليل: الترتيب، والمكتملة غير المرسلة ب
   const ready = id(full(), 'send'); ready.reqs[2].entries = []; const moved = id(full(), 'moved'); moved.reqs[1] = q('d', 'dates', { offer: '2027-02-11', entries: [e('1', 'proposed', { on: '2027-02-04', offer: '2027-02-04' })] });
   const list = [row(id(full(), 'done')), row(id(full({ mine_at: null }), 'week')), row(id(council(), 'fill')), row(moved), row(ready, { a: { req: 'p', time: '7' } }), row(back)];
   assert.deepEqual(g(...list), [['back', 'back'], ['send', 'send'], ['moved', 'moved'], ['fill', 'fill'], ['week', 'week'], ['done', 'done']]);
-  const [b, s, m, f, w, d] = R.guide(list, T); assert.deepEqual([b.line, b.button, b.sec, b.when], ['أُعيد إليك: الوقت والمكان', 'صحّحه', 'place', 'قبل الثلاثاء 12 يناير']); assert.deepEqual([s.line, s.button], ['اكتملت ولم تُرسل', 'راجعها وأرسلها']); assert.deepEqual([m.line, m.button], ['تغيّر اليوم المقترح', 'أجب عنه']); assert.deepEqual([f.line, f.button, f.sec], ['المطلوب الآن: التاريخ', 'ابدأ', 'dates']); assert.equal(w.button, 'اكتب التحديث'); assert.deepEqual([d.line, d.when, d.button], ['لا شيء عليك الآن', '', '']);
-  const noBlock = council(); noBlock.reqs = noBlock.reqs.slice(1, 2).concat(council().reqs.slice(0, 1)); noBlock.reqs[1].filled = 3; assert.equal(R.guide([row(noBlock, { a: { req: 'd', on: '2027-02-04' } })], T)[0].reason, 'send', 'العائق الفارغ لا يحبس الإرسال');
+  const [b, s, m, f, w, d] = R.guide(list, T); assert.deepEqual([b.line, b.button, b.sec, b.when], ['أُعيد إليك: الوقت والمكان', 'صحّحه', 'place', 'حتى الثلاثاء 12 يناير']); assert.deepEqual([s.line, s.button], ['اكتملت ولم تُرسل', 'راجعها وأرسلها']); assert.deepEqual([m.line, m.button], ['تغيّر اليوم المقترح', 'أجب عنه']); assert.deepEqual([f.line, f.button, f.sec], ['المطلوب الآن: التاريخ', 'ابدأ', 'dates']); assert.equal(w.button, 'اكتب التحديث'); assert.deepEqual([d.line, d.when, d.button], ['لا شيء عليك الآن', '', '']);
+  const noBlock = council(); noBlock.reqs = noBlock.reqs.slice(1, 2).concat(council().reqs.slice(0, 1)); noBlock.reqs[1].filled = 3; { const x = R.guide([row(noBlock, { a: { req: 'd', on: '2027-02-04' } })], T)[0]; assert.deepEqual([x.reason, x.sec, x.ask], ['fill', 'block', 'هل يمنعك شيء، أو لا عائق؟'], 'العائق الذي لم يُجب عنه قبل الإرسال'); assert.equal(R.guide([row(noBlock, { a: { req: 'd', on: '2027-02-04' } }, { block: 'no' })], T)[0].line, 'اكتملت ولم تُرسل'); }
   const asks = full({ updates: [] }); assert.deepEqual([R.guide([row(asks)], T)[0].reason, R.guide([row(asks)], T)[0].sec], ['fill', 'block'], 'العائق يُسأل عنه آخراً'); asks.reqs[2].entries = []; assert.equal(R.guide([row(asks)], T)[0].sec, 'place');
   const week = full(), W = '2027-01-14', r = R.guide([row(week, {}, null, W)], W)[0]; assert.equal(r.reason, 'week'); assert.deepEqual(R.progress(R.sections(week, {}, null, W)), { done: 5, all: 5 });
   assert.equal(R.guide([row(council(), { a: { req: 'p', time: '7' } })], T)[0].button, 'أكمل');
@@ -260,9 +260,42 @@ test('الدليل: الترتيب، والمكتملة غير المرسلة ب
 test('الدليل: «لم يُقرَّر بعد» يُسأل عنه مرة في الأسبوع، واليوم الفائت أولاً', () => {
   const c = full(); c.reqs.push(q('x', 'decision', { title: 'اعتماد النموذج', gate: 'ga', entries: [e('9', 'recorded', { choice: 'waiting' })] }));
   assert.equal(R.guide([row(c)], T)[0].reason, 'done'); const g = R.guide([row(c, {}, null, '2027-01-14')], '2027-01-14')[0]; assert.deepEqual([g.reason, g.line, g.sec], ['fill', 'هل صدر القرار؟ اعتماد النموذج', 'x']); assert.deepEqual(R.progress(secs(c)), { done: 5, all: 6 });
-  assert.equal(R.guide([row(c, { n: { req: 'p', time: '8' } })], T)[0].reason, 'send', 'القرار المنتظر لا يحبس الإرسال');
+  { const x = R.guide([row(c, { n: { req: 'p', time: '8' } })], T)[0]; assert.equal(x.reason, 'send', 'القرار المنتظر لا يحبس الإرسال'); assert.doesNotMatch(x.line + x.ask, /اكتمل/); assert.match(x.ask, /بقي قرار لم يصدر بعد/); }
+  { const x = R.guide([row(c)], T)[0]; assert.equal(x.ask, 'بقي قرار لم يصدر بعد.'); assert.deepEqual([x.full, x.wait, x.rest, x.left], [false, true, [], 'بقي قرار لم يصدر بعد']); }
   const a = { ...council(), id: 'a' }, b = { ...council({ head: { who: null, partner: null, return_on: '2027-01-03' } }), id: 'b' }, n = { ...council({ head: { who: null, partner: null, return_on: '2027-01-08' } }), id: 'n' }, z = { ...council(), id: 'z' };
   assert.deepEqual(R.guide([row(a), row(z, { a: { req: 'p', time: '7' } }), row(n), row(b)], T).map(x => x.id), ['b', 'n', 'z', 'a'], 'الفائت، ثم الأقرب، ثم ما بدأه'); assert.equal(R.guide([row(b)], T)[0].when, 'فات موعده الأحد 3 يناير');
+});
+
+/* ─── مراجعة 704ffd5: الدليل يقرر وحده ماذا يُطلب ولماذا ─── */
+const ask = (c, rows, upd, today = T) => R.guide([row(c, rows, upd, today)], today)[0];
+test('«حتى» ليوم الإعادة نفسه، واليوم نفسه «اليوم» وليس فائتاً (15، 22)', () => {
+  const c = (d) => council({ head: { who: null, partner: null, return_on: d } }); assert.equal(ask(c('2027-01-20')).when, 'حتى الأربعاء 20 يناير'); assert.deepEqual([ask(c(T)).when, ask(c(T)).late, R.headOf(c(T), T).dayLabel, R.headOf(c(T), T).day], ['اليوم، الثلاثاء 5 يناير', false, 'تُعاد في', T]);
+});
+test('التحديث الأسبوعي للاجتماع القادم لا ليوم الإعادة، وما وصل فللذي بعده (20)', () => {
+  const x = { head: { who: null, partner: null, return_on: '2027-02-10' }, mine_at: '2027-01-14T08:00:00Z' }, c = full(x); let g = ask(c, {}, null, '2027-01-14'); assert.deepEqual([g.reason, g.day], ['done', '2027-01-26'], 'تحديث هذا الأسبوع وصل');
+  g = ask(c, {}, null, '2027-01-21'); assert.deepEqual([g.reason, g.day, g.when], ['week', '2027-01-26', 'حتى الثلاثاء 26 يناير']); assert.deepEqual([ask(c, {}, null, '2027-01-26').when, ask(c, {}, null, '2027-01-26').late], ['اليوم، الثلاثاء 26 يناير', false]);
+  const past = full({ ...x, head: { ...x.head, return_on: '2027-01-08' } }), h = R.headOf(past, '2027-01-14'); assert.deepEqual([h.dayLabel, h.day], ['التحديث القادم', '2027-01-26'], 'الرأس واللوحة بيوم واحد');
+});
+test('السؤال عن المطلوب المفتوح لا الأول، وباسمه إن كانا اثنين (18)', () => {
+  const two = (second) => { const c = full(); c.reqs[1] = q('d', 'dates', { title: 'الأول', offer: '2027-02-04', entries: [e('1', 'proposed', { on: '2027-02-04', offer: '2027-02-04' })] }); c.reqs.push(q('d2', 'dates', { title: 'الثاني', offer: '2027-02-18', ...second })); return ask(c); };
+  let g = two({}); assert.deepEqual([g.req, g.ask], ['d2', 'الثاني: هل يناسبك الخميس 18 فبراير 2027؟']); g = two({ entries: [e('2', 'proposed', { on: '2027-02-11', offer: '2027-02-11' })] }); assert.deepEqual([g.reason, g.req, g.ask], ['moved', 'd2', 'الثاني: هل يناسبك الخميس 18 فبراير 2027؟']);
+  const m = full(); m.reqs.push(q('m2', 'members', { title: 'المجلس الفقهي', needed: 6, filled: 1 })); assert.match(ask(m).ask, /^المجلس الفقهي: سجّلت 1 من 6/); const one = council({ reqs: [q('d', 'dates', { offer: '2027-02-04' })] }); assert.equal(ask(one).ask, 'هل يناسبك الخميس 4 فبراير 2027؟', 'وحده بلا اسم');
+  const { offer: _, ...old } = q('m', 'members'); assert.doesNotMatch(ask(council({ reqs: [old] })).ask, /الجهة/, 'قبل v6_119 لا حقل للجهة');
+});
+test('جواب يُرد: الدليل يقول السبب (10)', () => {
+  const g = ask(council(), { a: { req: 'p', time: '7', text: 'القاعة 0551234567' } }); assert.deepEqual([g.reason, g.sec, g.req, g.button, g.ask], ['bad', 'place', 'p', 'صحّحه', 'لا تكتب رقم جوال أو بريداً في «المكان»']); assert.equal(g.err.id, 'a');
+  assert.equal(ask(council(), { a: { req: 'o', text: 'المكتب', on: '2027-01-02' } }).reason, 'bad'); const w = ask(council(), {}, { done: 'اتصل 0551234567', block: null }); assert.deepEqual([w.reason, w.sec, w.title], ['bad', null, 'تحديث الأسبوع']); assert.equal(ask(council(), {}, { done: '', block: 'yes', blocker: '' }).sec, 'block');
+});
+test('قائمة بلا عدد: يُقال كيف تكتمل (11)', () => {
+  const l = (x, rows) => ask(council({ updates: [{ at: '2027-01-05T08:00:00Z', mine: true, no_blocker: true }], reqs: [q('l', 'list', { title: 'الجهات', gate: 'ga', ...x })] }), rows), n = (k) => Array.from({ length: k }, (_, i) => e('n' + i, 'recorded', { name: 'جهة ' + i }));
+  assert.equal(l({}).ask, 'اكتب الأسماء.'); assert.equal(l({ entries: n(3) }).ask, 'سجّلت 3 أسماء. أضف غيرها، أو اضغط «اكتملت القائمة».'); assert.equal(l({ entries: n(2), needed: 5 }).ask, 'سجّلت 2 من 5. اكتب الباقي.'); assert.equal(l({ entries: n(3) }, { closed: { req: 'l', closed: true } }).reason, 'send');
+});
+test('ما بقي في البطاقة بأسماء أقسامه (8)', () => { const c = council(); c.reqs[1].entries = [e('1', 'proposed', { on: '2027-02-04' })]; c.reqs[2].entries = [e('2', 'recorded', { time: '7' })]; assert.equal(ask(c).left, 'بقي في هذه البطاقة: الأعضاء، الوثائق، العائق'); assert.deepEqual([ask(full()).left, ask(full()).full], ['', true]); });
+test('قواعد بلا فحص من قبل (22): بعض المؤكد ليس «أكّده المكتب»، والرأس لغير المحسوم، ولا مسؤول بدل الفارغ، ويوم باقٍ بعد اختيار المكتب', () => {
+  const c = council(); c.reqs[0].entries = [e('1', 'confirmed', { name: 'عضو أول' }), e('2', 'proposed', { name: 'عضو ثان' }), e('3', 'proposed', { name: 'عضو ثالث' })]; c.reqs[0].filled = 1; assert.deepEqual([byKey(c, 'members').state, byKey(c, 'members').words], ['office', 'عند المكتب']);
+  const d = council(); d.reqs[1] = q('d', 'dates', { entries: [e('1', 'confirmed', { on: '2027-02-10' })] }); d.reqs.push(q('d2', 'dates', { offer: '2027-02-18' })); assert.deepEqual([R.headOf(d, T).dateLabel, R.headOf(d, T).date], ['التاريخ المقترح', 'الخميس 18 فبراير 2027']);
+  assert.equal(R.headOf(council({ owner: 'مالك البراند', head: { who: null, partner: null, return_on: null } }), T).who, '');
+  const x = council({ reqs: [q('d', 'dates', { entries: [e('1', 'confirmed', { on: '2027-02-10' })] })] }); assert.equal(R.cardError(x, { z: { req: 'd', on: '2026-12-01' } }, null, T), null); assert.equal(R.draftError({ ...R.newDraft(), entries: { z: { req: 'd', on: '2026-12-01' } } }, T, x.reqs), null);
 });
 
 test('الرأس: يوم واحد للبطاقة، والتاريخ باسمه، ولا خانة فارغة', () => {

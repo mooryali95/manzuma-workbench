@@ -343,7 +343,8 @@ export function sections(card, rows = {}, upd = null, today = '') {
     const back = st.flatMap(x => x.back), wait = some('wait'), moved = some('moved'), need = st.some(x => x.need) ? sum('need') : null, have = sum('have'), done = st.every(x => x.done);
     const state = back.length ? 'back' : some('touched') ? 'device' : !some('have') || moved ? 'empty' : wait ? 'waiting' : st.every(x => x.ok) ? 'ok' : 'office';
     const words = { back: 'أُعيد بسبب: ' + cleanText(back[0]?.reason), device: DEVICE, empty: 'فارغ', waiting: CHOICES.waiting, office: AT_OFFICE, ok: OFFICE_OK }[state] + (done || !['device', 'office'].includes(state) ? '' : need ? ` · ${have} من ${need}` : list.length > 1 ? ` · ${st.filter(x => x.done).length} من ${list.length}` : '');
-    return { key, n: null, title, label, reqs: list, state, words, have, need, done, wait, moved, began: some('began') };
+    const q = list[st.findIndex(x => x.back.length)] || list[st.findIndex(x => x.moved)] || list[st.findIndex(x => !x.done)] || null;   /* المطلوب الذي يُسأل عنه في هذا القسم */
+    return { key, n: null, title, label, reqs: list, q, state, words, have, need, done, wait, moved, began: some('began') };
   };
   for (const [kind, title, label] of FIXED) { const list = due.filter(r => r.kind === kind); if (list.length) out.push(build(kind, title, label, list)); }
   const rest = due.filter(r => !fixed.includes(r.kind)), names = labels(rest.map(r => r.title), [...FIXED.map(f => f[2]), 'العائق']);
@@ -360,16 +361,18 @@ function blockSection(card, upd) {
 }
 export const progress = (secs) => { const n = secs.filter(s => s.n); return { done: n.filter(s => s.done).length, all: n.length }; };
 
-/* ─── الدليل: ما المطلوب، وقبل متى، وبأي زر. تعمل به القائمة ولوحة البطاقة والشريط والإيصال، فلا يختلفون ─── */
-/* أول قسم مرقّم مفتوح. «العائق» يُسأل عنه آخراً ومرة واحدة، و«لم يُقرَّر بعد» مرة كل أسبوع */
+/* ─── الدليل: ما المطلوب، وقبل متى، وبأي زر. دالة واحدة تقرر، وما في الشاشة يطبع ─── */
+/* أول قسم مرقّم مفتوح. «العائق» يُسأل عنه آخراً، وقبل «أرسل»، ومرة واحدة، و«لم يُقرَّر بعد» مرة كل أسبوع */
 const toFill = (card, secs, today) => secs.find(s => s.n && !s.done && (s.key === 'block' ? s.state === 'empty' : s.wait ? s.state === 'waiting' && !updatedThisWeek(card.mine_at, today) : true)) || null;
 function effective(card, today) {
   const back = card.head?.return_on ? String(card.head.return_on).slice(0, 10) : '', secs = sections(card, {}, null, today);
   const open = secs.some(s => s.n && (s.state === 'back' || s.moved)) || !!toFill(card, secs, today);
   if (back && back >= today) return { day: back, dayLabel: 'تُعاد في', late: false };
   if (back && open) return { day: back, dayLabel: 'فات موعد الإعادة', late: true };
-  return { day: nextMeeting(today), dayLabel: open ? 'تُعاد في' : 'التحديث القادم', late: false };
+  return { day: open ? nextMeeting(today) : updateDay(card, today), dayLabel: open ? 'تُعاد في' : 'التحديث القادم', late: false };
 }
+/* التحديث الأسبوعي للاجتماع لا ليوم الإعادة؛ وما وصل تحديثه فموعده الاجتماع الذي بعده */
+const updateDay = (card, today) => { const m = nextMeeting(today); return updatedThisWeek(card.mine_at, today) ? nextMeeting(addDays(m, 1)) : m; };
 const fullDay = (d) => dayText(d, { weekday: true, year: true });
 const councilName = (title) => cleanText(title).split(' ').filter(w => !['أعضاء', 'أسماء', 'المجلس', 'مجلس'].includes(w)).join(' ');
 /* رأس الورقة. who وdate وpartner نصوص تُعرض كما هي (والفارغ '' يُحذف ولا يُكتب «—»)؛ وday يوم واحد للبطاقة كلها بصيغة ISO */
@@ -386,18 +389,36 @@ export function headOf(card, today) {
   const partner = cleanText(card.head?.partner) || (many && (names.every(Boolean) ? `${many}: ${names.map((x, i) => (i ? 'و' : '') + x).join(' ')}` : many));
   return { who: cleanText(card.head ? card.head.who : card.owner), dateLabel, date, partner, ...effective(card, today) };
 }
-const BUTTONS = { back: 'صحّحه', send: 'راجعها وأرسلها', moved: 'أجب عنه', week: 'اكتب التحديث', done: '' };
-/* list: [{ card, secs: sections(…), unsent }] بترتيب الخادم ← مرتبة بالأهم. line السبب، وwhen «قبل ‹اليوم›» أو «فات موعده ‹اليوم›» */
+const BUTTONS = { back: 'صحّحه', bad: 'صحّحه', send: 'راجعها وأرسلها', moved: 'أجب عنه', week: 'اكتب التحديث', done: '' };
+const ASKS = { place: 'متى يُعقد، وأين؟', docs: 'من يجهّزها، ومتى تكون جاهزة؟', tick: 'اضغط إن تم.', date: 'في أي يوم تم؟' };
+/* سؤال القسم بكلامه، عن المطلوب المفتوح فيه وحده، وباسمه إن كان في القسم غيره */
+function asking(s, rows, today) {
+  if (s.key === 'block') return 'هل يمنعك شيء، أو لا عائق؟';
+  const q = s.q; if (!q) return '';
+  const st = reqState(q, rows || {}, today), of = s.reqs.length > 1 ? `${cleanText(q.title)}: ` : '';
+  if (q.kind === 'dates') return of + (q.offer ? `هل يناسبك ${fullDay(q.offer)}؟` : 'اقترح يوماً إلى ثلاثة، والمكتب يختار.');
+  if (q.kind === 'members') return `${of}سجّلت ${st.have} من ${st.need}. اكتب الاسم${asked(q) ? ' والجهة' : ''} وهل وافق.`;
+  if (q.kind === 'list') return of + (!st.have ? 'اكتب الأسماء.' : st.need ? `سجّلت ${st.have} من ${st.need}. اكتب الباقي.` : `سجّلت ${count(st.have, 'اسماً واحداً', 'اسمين', 'أسماء', 'اسماً')}. أضف غيرها، أو اضغط «اكتملت القائمة».`);
+  if (s.wait) return 'إن لم يصدر فاضغط «لا يزال لم يُقرَّر».';
+  return of + (q.kind === 'decision' ? 'ما القرار؟' : ASKS[q.kind] || 'اكتب النص أو الرابط.');
+}
+const byDay = (day, today, late) => `${late ? 'فات موعده ' : day === today ? 'اليوم، ' : 'حتى '}${dayText(day, { weekday: true })}`;
+const WAITING = 'بقي قرار لم يصدر بعد';
+/* list: [{ card, secs: sections(…), unsent, rows, upd }] بترتيب الخادم ← مرتبة بالأهم. اللوحة والخطوات والشريط والقائمة والإيصال تطبع ما هنا ولا تقرر شيئاً:
+   line السبب · ask السؤال · when الموعد · sec القسم وreq المطلوب · err جواب يرده الخادم · rest أقسام بقيت عليه · wait قرار لم يصدر · left جملة ما بقي */
 export function guide(list, today) {
-  return list.map(({ card, secs, unsent }, at) => {
-    const num = secs.filter(s => s.n), { day, late } = effective(card, today), begun = !!unsent || num.some(s => s.began);
-    const back = num.find(s => s.state === 'back'), moved = num.find(s => s.moved), open = num.some(s => !s.done && !s.wait && s.key !== 'block'), fill = toFill(card, secs, today);
-    const [rank, reason, line, sec] = back ? [1, 'back', `أُعيد إليك: ${back.title}`, back.key]
-      : unsent && !open ? [2, 'send', 'اكتملت ولم تُرسل', null]
-        : moved ? [3, 'moved', 'تغيّر اليوم المقترح', moved.key]
-          : fill ? [4, 'fill', fill.wait ? `هل صدر القرار؟ ${fill.title}` : `المطلوب الآن: ${fill.title}`, fill.key]
-            : !updatedThisWeek(card.mine_at, today) ? [5, 'week', 'تحديث الأسبوع', null] : [6, 'done', 'لا شيء عليك الآن', null];
-    const button = BUTTONS[reason] ?? (begun ? 'أكمل' : 'ابدأ');
-    return { id: card.id, rank, reason, line, when: rank > 5 ? '' : `${late ? 'فات موعده' : 'قبل'} ${dayText(day, { weekday: true })}`, button, sec, day, late, begun, at };
+  return list.map(({ card, secs, unsent, rows = {}, upd = null }, at) => {
+    const num = secs.filter(s => s.n), head = effective(card, today), begun = !!unsent || num.some(s => s.began), undone = num.filter(s => !s.done), wait = undone.some(s => s.wait), rest = undone.filter(s => !s.wait), full = !undone.length;
+    const back = num.find(s => s.state === 'back'), err = back ? null : cardError(card, rows, upd, today), bad = err && (secs.find(s => err.req ? s.reqs.some(r => r.id === err.req) : ['blocker', 'from'].includes(err.field) && s.key === 'block') || { key: 'week', title: 'تحديث الأسبوع' });
+    const moved = num.find(s => s.moved), fill = toFill(card, secs, today);
+    const [rank, reason, line, s, ask] = back ? [1, 'back', `أُعيد إليك: ${back.title}`, back, back.words]
+      : bad ? [3, 'bad', `راجع ما كتبت: ${bad.title}`, bad, err.text]
+        : moved ? [3, 'moved', 'تغيّر اليوم المقترح', moved, asking(moved, rows, today)]
+          : fill ? [4, 'fill', fill.wait ? `هل صدر القرار؟ ${fill.title}` : `المطلوب الآن: ${fill.title}`, fill, asking(fill, rows, today)]
+            : unsent ? [2, 'send', full ? 'اكتملت ولم تُرسل' : 'لم تُرسل بعد', null, full ? 'راجع ما كتبت، ثم أرسله إلى المكتب.' : `${WAITING}. أرسل ما كتبت إلى المكتب.`]
+              : !updatedThisWeek(card.mine_at, today) ? [5, 'week', 'تحديث الأسبوع', null, 'ما الذي تم، وما القادم؟ سطر واحد يكفي.'] : [6, 'done', 'لا شيء عليك الآن', null, full ? num.length > 1 ? 'وصل كل ما طُلب منك إلى المكتب.' : '' : `${WAITING}.`];
+    const day = rank > 4 ? updateDay(card, today) : head.day, late = rank < 5 && head.late;
+    return { id: card.id, rank, reason, line, ask, when: rank > 5 ? '' : byDay(day, today, late), button: BUTTONS[reason] ?? (begun ? 'أكمل' : 'ابدأ'), sec: s?.key === 'week' ? null : s?.key ?? null, req: err?.req || s?.q?.id || null, title: s?.title || '', label: s?.label || '', err: bad ? err : null,
+      rest: rest.map(x => x.label), wait, full, left: rest.length ? `بقي في هذه البطاقة: ${rest.map(x => x.label).join('، ')}` : wait ? WAITING : '', day, late, begun, at };
   }).sort((a, b) => a.rank - b.rank || b.late - a.late || a.day.localeCompare(b.day) || b.begun - a.begun || a.at - b.at);
 }
