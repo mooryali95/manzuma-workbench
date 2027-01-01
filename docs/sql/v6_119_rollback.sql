@@ -11,13 +11,16 @@ DO $$ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS trg_wb_card_declined ON public.wb_card_entries;
 DROP FUNCTION IF EXISTS public.wb_card_declined(), public.wb_card_decide(jsonb, text), public.wb_card_edit(text, jsonb, jsonb), public.wb_card_head(text, jsonb, jsonb, boolean), public.wb_card_gate_calc(text, text),
-  public.wb_card_write(text, text, text, jsonb, uuid), public.wb_card_view(text), public.wb_card_dates(text, jsonb, text, text), public.wb_card_undo(jsonb);
+  public.wb_card_write(text, text, text, jsonb, uuid), public.wb_card_view(text), public.wb_card_dates(text, jsonb, text, text), public.wb_card_undo(jsonb),
+  public.wb_card_members(text, jsonb), public.wb_card_return(text, text, text, jsonb), public.wb_card_return(text, text, text);
 ALTER FUNCTION public.wb_card_write_118(text, text, text, jsonb, uuid) RENAME TO wb_card_write;
 ALTER FUNCTION public.wb_card_view_118(text) RENAME TO wb_card_view;
 ALTER FUNCTION public.wb_card_dates_118(text, jsonb, text, text) RENAME TO wb_card_dates;
 ALTER FUNCTION public.wb_card_undo_118(jsonb) RENAME TO wb_card_undo;
-REVOKE ALL ON FUNCTION public.wb_card_write(text, text, text, jsonb, uuid), public.wb_card_view(text), public.wb_card_dates(text, jsonb, text, text), public.wb_card_undo(jsonb) FROM public, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.wb_card_dates(text, jsonb, text, text), public.wb_card_undo(jsonb) TO authenticated;
+ALTER FUNCTION public.wb_card_members_118(text, jsonb) RENAME TO wb_card_members;
+ALTER FUNCTION public.wb_card_return_118(text, text, text) RENAME TO wb_card_return;
+REVOKE ALL ON FUNCTION public.wb_card_write(text, text, text, jsonb, uuid), public.wb_card_view(text), public.wb_card_dates(text, jsonb, text, text), public.wb_card_undo(jsonb), public.wb_card_members(text, jsonb), public.wb_card_return(text, text, text) FROM public, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.wb_card_dates(text, jsonb, text, text), public.wb_card_undo(jsonb), public.wb_card_members(text, jsonb), public.wb_card_return(text, text, text) TO authenticated;
 
 -- «الوقت والمكان» و«الوثائق»: ما لم يُكتب فيه شيء يُحذف، والباقي مطلوب نصّي بما كُتب
 ALTER TABLE public.wb_card_reqs DISABLE TRIGGER trg_wb_card_req_lock;

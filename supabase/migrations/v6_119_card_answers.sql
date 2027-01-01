@@ -60,12 +60,15 @@ CREATE TABLE IF NOT EXISTS public.wb_card_gate_memo (
 ALTER TABLE public.wb_card_gate_memo ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.wb_card_gate_memo FROM public, anon, authenticated, service_role;   -- بلا سياسة وبلا منح عمداً
 
--- ─── 3) دوال v6_118 الأربع تبقى باسم آخر ───
+-- ─── 3) دوال v6_118 الست تبقى باسم آخر ───
 DO $$ BEGIN
   IF to_regprocedure('public.wb_card_write_118(text,text,text,jsonb,uuid)') IS NULL THEN ALTER FUNCTION public.wb_card_write(text, text, text, jsonb, uuid) RENAME TO wb_card_write_118; END IF;
   IF to_regprocedure('public.wb_card_view_118(text)') IS NULL THEN ALTER FUNCTION public.wb_card_view(text) RENAME TO wb_card_view_118; END IF;
   IF to_regprocedure('public.wb_card_dates_118(text,jsonb,text,text)') IS NULL THEN ALTER FUNCTION public.wb_card_dates(text, jsonb, text, text) RENAME TO wb_card_dates_118; END IF;
   IF to_regprocedure('public.wb_card_undo_118(jsonb)') IS NULL THEN ALTER FUNCTION public.wb_card_undo(jsonb) RENAME TO wb_card_undo_118; END IF;
+  IF to_regprocedure('public.wb_card_members_118(text,jsonb)') IS NULL THEN ALTER FUNCTION public.wb_card_members(text, jsonb) RENAME TO wb_card_members_118; END IF;
+  IF to_regprocedure('public.wb_card_return_118(text,text,text)') IS NULL THEN ALTER FUNCTION public.wb_card_return(text, text, text) RENAME TO wb_card_return_118; END IF;
+  DROP FUNCTION IF EXISTS public.wb_card_return(text, text, text);      -- تعيدها إعادة v6_118 سهواً، وتوقيعان معاً يلتبسان على الواجهة
 END $$;
 
 /* الكتابة: جسم v6_118، ومعه الأنواع والحقول الجديدة. القيمة الفارغة "" = بلا قيمة. والمفتاح الغائب (org وtime وchoice، وon في الوثائق والقرار) يبقي ما في السطر.
@@ -75,7 +78,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_tem
 DECLARE
   today date := (now() AT TIME ZONE 'Asia/Riyadh')::date;
   v_done text; v_next text; v_block text; v_with text; v_from text; v_ev text; v_no boolean;
-  g wb_project_phases; v_gate_on date; v_since date; v_on date; stages jsonb := '{}'; e jsonb; q wb_card_reqs; cur wb_card_entries;
+  g wb_project_phases; v_gate_on date; v_since date; v_on date; stages jsonb := '{}'; e jsonb; q wb_card_reqs; cur wb_card_entries; old wb_card_entries;
   skipped jsonb := '[]'; recs jsonb := '[]'; touched jsonb := '{}'; k text; n int; v_st text; v_id text;
   v_rm boolean; v_why text; v_org text; v_time text; v_ch text; v_offer date;
 BEGIN
@@ -164,6 +167,10 @@ BEGIN
         ON CONFLICT (id) DO UPDATE SET state = 'recorded', name = EXCLUDED.name, value_text = EXCLUDED.value_text, reason = NULL, ok_at = NULL, updated_at = now();
         touched := jsonb_set(touched, ARRAY[q.id], to_jsonb(coalesce((touched ->> q.id)::int, 0) + 1));
       ELSE
+        -- سطر جديد في «الوقت والمكان» أو «الوثائق» وعليه جواب غيره: ما لم يذكره يبقى مما كتبه غيره، فقد لا يكون رآه. والفارغ يمحو
+        old := cur;
+        IF cur.id IS NULL AND q.kind IN ('place', 'docs') THEN
+          SELECT * INTO old FROM wb_card_entries WHERE req_id = q.id AND state IN ('recorded', 'returned') AND person_id IS DISTINCT FROM p_person ORDER BY updated_at DESC, id LIMIT 1; END IF;
         IF q.kind = 'decision' THEN
           v_ch := CASE WHEN e ? 'choice' THEN nullif(e ->> 'choice', '') ELSE cur.choice END;
           IF v_ch NOT IN ('accepted', 'declined', 'waiting') THEN RAISE EXCEPTION 'اختر القرار' USING HINT = 'invalid'; END IF;
@@ -173,14 +180,14 @@ BEGIN
           ELSIF v_on > today THEN RAISE EXCEPTION 'يوم القرار لم يأتِ بعد' USING HINT = 'invalid';
           ELSIF v_on < '2026-01-01' THEN RAISE EXCEPTION 'راجع سنة القرار' USING HINT = 'invalid'; END IF;
         ELSIF q.kind = 'docs' THEN
-          IF NOT e ? 'on' THEN v_on := cur.value_on;
-          ELSIF v_on < today THEN RAISE EXCEPTION 'اليوم الذي تكون فيه الوثائق جاهزة مضى. اختر يوماً قادماً' USING HINT = 'invalid';
+          IF NOT e ? 'on' THEN v_on := old.value_on;
+          ELSIF v_on < today AND v_on IS DISTINCT FROM old.value_on THEN RAISE EXCEPTION 'اليوم الذي تكون فيه الوثائق جاهزة مضى. اختر يوماً قادماً' USING HINT = 'invalid';
           ELSIF v_on > '2035-12-31' THEN RAISE EXCEPTION 'راجع سنة جاهزية الوثائق' USING HINT = 'invalid'; END IF;
         ELSIF q.kind = 'place' THEN
-          v_on := NULL; v_time := CASE WHEN e ? 'time' THEN wb_card_text(e ->> 'time', 60, 'الوقت') ELSE cur.time_text END;
+          v_on := NULL; v_time := CASE WHEN e ? 'time' THEN wb_card_text(e ->> 'time', 60, 'الوقت') ELSE old.time_text END;
         ELSIF q.kind <> 'date' THEN v_on := NULL; END IF;
         k := CASE WHEN q.kind IN ('text', 'decision', 'place', 'docs') THEN
-               wb_card_text(e ->> 'text', 500, CASE WHEN q.kind = 'place' THEN 'المكان' WHEN q.kind = 'docs' THEN 'من يجهّزها' WHEN v_ch IS NOT NULL THEN 'الملاحظة' ELSE q.title END) END;
+               wb_card_text(CASE WHEN cur.id IS NULL AND NOT e ? 'text' THEN old.value_text ELSE e ->> 'text' END, 500, CASE WHEN q.kind = 'place' THEN 'المكان' WHEN q.kind = 'docs' THEN 'من يجهّزها' WHEN v_ch IS NOT NULL THEN 'الملاحظة' ELSE q.title END) END;
         IF (q.kind = 'text' OR (q.kind = 'decision' AND v_ch IS NULL)) AND k IS NULL THEN RAISE EXCEPTION 'اكتب «%»', q.title USING HINT = 'invalid'; END IF;
         IF q.kind = 'place' AND k IS NULL AND v_time IS NULL THEN RAISE EXCEPTION 'اكتب الوقت أو المكان' USING HINT = 'invalid'; END IF;
         IF q.kind = 'docs' AND k IS NULL AND v_on IS NULL THEN RAISE EXCEPTION 'اكتب من يجهّز الوثائق أو متى تكون جاهزة' USING HINT = 'invalid'; END IF;
@@ -270,7 +277,7 @@ RETURNS TABLE (s date, e date, n int, its boolean) LANGUAGE sql STABLE SECURITY 
     FROM wb_card_gate_memo m JOIN wb_project_phases g ON g.id = m.phase_id, LATERAL (
       SELECT max(x.value_on) FILTER (WHERE x.id IS DISTINCT FROM p_but) AS d, (count(*) FILTER (WHERE x.id IS DISTINCT FROM p_but))::int AS n, coalesce(bool_or(x.id = p_but), false) AS its
         FROM wb_card_reqs r JOIN wb_card_entries x ON x.req_id = r.id AND x.state = 'confirmed'
-       WHERE r.phase_id = g.id AND r.kind = 'dates' AND r.deleted_at IS NULL AND x.decided_at >= m.since
+       WHERE r.phase_id = g.id AND r.item_id = g.item_id AND r.kind = 'dates' AND r.deleted_at IS NULL AND x.decided_at >= m.since   -- من بطاقة البوابة نفسها وحدها
          AND x.value_on >= date_trunc('month', coalesce(m.orig_start, m.orig_end))::date AND x.value_on < (date_trunc('month', m.orig_end) + interval '1 month')::date) c
    WHERE m.phase_id = p_gate;
 $$;
@@ -356,7 +363,7 @@ CREATE OR REPLACE FUNCTION public.wb_card_head(p_item text, p_patch jsonb, p_see
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
   today date := (now() AT TIME ZONE 'Asia/Riyadh')::date; stale CONSTANT text := 'تغيّر المطلوب. حدّث الصفحة';
-  i wb_items; q wb_card_reqs; k text; v_set jsonb := '{}'; v_was jsonb := '{}'; t text; d date; n int; full_n int;
+  i wb_items; q wb_card_reqs; k text; v_set jsonb := '{}'; v_was jsonb := '{}'; t text; d date; n int; n0 int; full_n int;
   off jsonb := coalesce(nullif(p_patch -> 'offers', 'null'), '{}'); sts jsonb := coalesce(nullif(p_patch -> 'seats', 'null'), '{}');
   off_s jsonb := coalesce(nullif(p_seen -> 'offers', 'null'), '{}'); sts_s jsonb := coalesce(nullif(p_seen -> 'seats', 'null'), '{}');
 BEGIN
@@ -399,16 +406,20 @@ BEGIN
       UPDATE wb_card_reqs SET offer_on = d WHERE id = k;
     ELSE
       full_n := (SELECT s.needed FROM wb_card_seats(q.council_id) s);
-      IF full_n IS NOT NULL AND NOT coalesce(wb_can_see_council(q.council_id), false) THEN RAISE EXCEPTION 'المجلس الحالي لهذه القائمة خارج صلاحيتك، فلا تغيّره' USING ERRCODE = '42501'; END IF;
-      IF coalesce(nullif(sts_s ->> k, '')::int, full_n, 6) <> coalesce(q.needed::int, full_n, 6) THEN RAISE EXCEPTION '%', stale USING HINT = 'stale'; END IF;
-      n := nullif(sts ->> k, '')::int;
-      IF n NOT BETWEEN 1 AND 30 THEN RAISE EXCEPTION 'عدد المقاعد بين 1 و30' USING HINT = 'invalid'; END IF;
-      IF n > full_n THEN
-        RAISE EXCEPTION 'للمجلس %. غيّر عددها من صفحة المجلس', CASE WHEN full_n = 1 THEN 'مقعد واحد' WHEN full_n = 2 THEN 'مقعدان' WHEN full_n <= 10 THEN full_n || ' مقاعد' ELSE full_n || ' مقعداً' END USING HINT = 'invalid'; END IF;
-      IF n < full_n AND EXISTS (SELECT 1 FROM wb_council_seats s JOIN wb_individuals p ON p.id = s.individual_id AND p.deleted_at IS NULL
-           WHERE s.council_id = q.council_id AND s.deleted_at IS NULL AND s.status <> 'vacant' AND s.seat_no <= full_n
-             AND NOT EXISTS (SELECT 1 FROM wb_card_entries z WHERE z.req_id = k AND z.state = 'confirmed' AND z.seat_id = s.id)) THEN
-        RAISE EXCEPTION 'في المجلس مقاعد من خارج هذه القائمة. غيّر عددها من صفحة المجلس' USING HINT = 'invalid'; END IF;
+      n0 := coalesce(q.needed::int, full_n, 6); n := nullif(sts ->> k, '')::int;
+      IF coalesce(nullif(sts_s ->> k, '')::int, full_n, 6) <> n0 THEN RAISE EXCEPTION '%', stale USING HINT = 'stale'; END IF;
+      IF coalesce(n, full_n, 6) = n0 THEN n := q.needed;                                  -- لم يتغير: لا يُرفض، فلا يضيع معه ما غيّره في الرأس
+      ELSE
+        IF full_n IS NOT NULL AND NOT coalesce(wb_can_see_council(q.council_id), false) THEN RAISE EXCEPTION 'المجلس الحالي لهذه القائمة خارج صلاحيتك، فلا تغيّره' USING ERRCODE = '42501'; END IF;
+        IF n NOT BETWEEN 1 AND 30 THEN RAISE EXCEPTION 'عدد المقاعد بين 1 و30' USING HINT = 'invalid'; END IF;
+        IF n > full_n AND NOT p_back THEN
+          RAISE EXCEPTION 'للمجلس %. غيّر عددها من صفحة المجلس', CASE WHEN full_n = 1 THEN 'مقعد واحد' WHEN full_n = 2 THEN 'مقعدان' WHEN full_n <= 10 THEN full_n || ' مقاعد' ELSE full_n || ' مقعداً' END USING HINT = 'invalid'; END IF;
+        -- قائمة تعدّ المجلس كله: إنقاصها يُخرج من العدّ مقعداً شُغل من خارجها. والجزئية لم تعدّه من قبل
+        IF n < full_n AND n0 >= full_n AND NOT p_back AND EXISTS (SELECT 1 FROM wb_council_seats s JOIN wb_individuals p ON p.id = s.individual_id AND p.deleted_at IS NULL
+             WHERE s.council_id = q.council_id AND s.deleted_at IS NULL AND s.status <> 'vacant' AND s.seat_no <= full_n
+               AND NOT EXISTS (SELECT 1 FROM wb_card_entries z WHERE z.req_id = k AND z.state = 'confirmed' AND z.seat_id = s.id)) THEN
+          RAISE EXCEPTION 'في المجلس مقاعد من خارج هذه القائمة. غيّر عددها من صفحة المجلس' USING HINT = 'invalid'; END IF;
+      END IF;
       IF n = coalesce(full_n, 6) THEN n := NULL; END IF;                                  -- عدد المجلس نفسه: يبقى العدّ على مقاعده كلها
       v_set := jsonb_set(v_set, ARRAY['seats', k], coalesce(to_jsonb(n), 'null')); v_was := jsonb_set(v_was, ARRAY['seats', k], coalesce(to_jsonb(q.needed), 'null'));
       UPDATE wb_card_reqs SET needed = n WHERE id = k;
@@ -418,6 +429,41 @@ BEGIN
 END $$;
 CREATE OR REPLACE FUNCTION public.wb_card_edit(p_item text, p_patch jsonb, p_seen jsonb)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$ SELECT public.wb_card_head(p_item, p_patch, p_seen, false); $$;
+
+/* الأعضاء: التأكيد والإعادة كما في v6_118، ومعهما مقارنة الجهة والجواب إن أرسلتهما الشاشة (org وstage؛ الفارغ قيمة، والغائب لا يُقارن).
+   p_seen في الإعادة للاسم كما كان، والجديد p_seen_more: { org, stage } */
+CREATE OR REPLACE FUNCTION public.wb_card_members(p_req text, p_rows jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE q wb_card_reqs; r record; res jsonb; rest jsonb; out_rows jsonb := '[]'; gone int[] := '{}'; n int := 0;
+BEGIN
+  SELECT * INTO q FROM wb_card_reqs WHERE id = p_req AND kind = 'members' AND deleted_at IS NULL;
+  IF q.id IS NULL OR jsonb_typeof(p_rows) IS DISTINCT FROM 'array' OR jsonb_array_length(p_rows) > 40 THEN RETURN wb_card_members_118(p_req, p_rows); END IF;
+  PERFORM wb_card_gate(q.item_id);
+  PERFORM 1 FROM wb_councils WHERE id = q.council_id FOR UPDATE;      -- المجلس ثم السطور، كما في v6_118
+  PERFORM 1 FROM wb_card_entries WHERE req_id = q.id AND id IN (SELECT x ->> 'entry' FROM jsonb_array_elements(p_rows) x) ORDER BY id FOR UPDATE;
+  SELECT coalesce(array_agg(z.o::int), '{}') INTO gone FROM jsonb_array_elements(p_rows) WITH ORDINALITY z(x, o) JOIN wb_card_entries e ON e.id = z.x ->> 'entry' AND e.req_id = q.id
+   WHERE (z.x ? 'org' AND nullif(z.x ->> 'org', '') IS DISTINCT FROM e.org) OR (z.x ? 'stage' AND nullif(z.x ->> 'stage', '') IS DISTINCT FROM e.stage);
+  SELECT coalesce(jsonb_agg(z.x ORDER BY z.o), '[]') INTO rest FROM jsonb_array_elements(p_rows) WITH ORDINALITY z(x, o) WHERE z.o <> ALL (gone);
+  res := wb_card_members_118(p_req, rest);
+  IF gone = '{}' OR NOT (res ->> 'ok')::boolean THEN RETURN res; END IF;
+  FOR r IN SELECT z.x, z.o FROM jsonb_array_elements(p_rows) WITH ORDINALITY z(x, o) ORDER BY z.o LOOP      -- النتائج بترتيب ما أُرسل
+    IF r.o = ANY (gone) THEN out_rows := out_rows || jsonb_build_object('entry', r.x ->> 'entry', 'ok', false, 'code', 'gone');
+    ELSE out_rows := out_rows || (res -> 'rows' -> n); n := n + 1; END IF;
+  END LOOP;
+  RETURN res || jsonb_build_object('rows', out_rows);
+END $$;
+CREATE OR REPLACE FUNCTION public.wb_card_return(p_entry text, p_reason text, p_seen text, p_seen_more jsonb DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE e wb_card_entries;
+BEGIN
+  IF p_seen_more IS NOT NULL THEN
+    SELECT * INTO e FROM wb_card_entries WHERE id = p_entry FOR UPDATE;
+    IF e.id IS NOT NULL THEN PERFORM wb_card_gate(e.item_id); END IF;
+    IF e.id IS NOT NULL AND ((p_seen_more ? 'org' AND nullif(p_seen_more ->> 'org', '') IS DISTINCT FROM e.org) OR (p_seen_more ? 'stage' AND nullif(p_seen_more ->> 'stage', '') IS DISTINCT FROM e.stage)) THEN
+      RAISE EXCEPTION 'تغيّر المطلوب. حدّث الصفحة' USING HINT = 'stale'; END IF;
+  END IF;
+  RETURN wb_card_return_118(p_entry, p_reason, p_seen);
+END $$;
 
 /* «تراجع»: ما في v6_118، ومعه decide وhead. وdates من الذاكرة لا من التواريخ التي في p، فتعود كما كانت قبل ذلك التأكيد أياً كان الترتيب */
 CREATE OR REPLACE FUNCTION public.wb_card_undo(p jsonb)
@@ -475,31 +521,69 @@ CREATE TRIGGER trg_wb_card_declined BEFORE UPDATE OF state ON public.wb_card_ent
 
 REVOKE ALL ON FUNCTION public.wb_card_write(text, text, text, jsonb, uuid), public.wb_card_view(text), public.wb_card_dates(text, jsonb, text, text), public.wb_card_undo(jsonb),
   public.wb_card_write_118(text, text, text, jsonb, uuid), public.wb_card_view_118(text), public.wb_card_dates_118(text, jsonb, text, text), public.wb_card_undo_118(jsonb),
+  public.wb_card_members(text, jsonb), public.wb_card_return(text, text, text, jsonb), public.wb_card_members_118(text, jsonb), public.wb_card_return_118(text, text, text),
   public.wb_card_decide(jsonb, text), public.wb_card_edit(text, jsonb, jsonb), public.wb_card_head(text, jsonb, jsonb, boolean), public.wb_card_gate_calc(text, text), public.wb_card_declined() FROM public, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.wb_card_dates(text, jsonb, text, text), public.wb_card_undo(jsonb), public.wb_card_decide(jsonb, text), public.wb_card_edit(text, jsonb, jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.wb_card_dates(text, jsonb, text, text), public.wb_card_undo(jsonb), public.wb_card_decide(jsonb, text), public.wb_card_edit(text, jsonb, jsonb),
+  public.wb_card_members(text, jsonb), public.wb_card_return(text, text, text, jsonb) TO authenticated;
 
--- ─── 5) البطاقات القائمة: رأس وقسمان بلا إدخال يدوي. المسؤول من الأساسي، والشريك وتُعاد في يبقيان فارغين (الصفحة تشتقهما) ───
+-- ─── 5) البوابات التي ثبّتتها أيام أُكّدت بـv6_118: أصلها من سجل المنصة. لا يتحرك هنا موعد بوابة ───
+-- رجوعاً في السجل من موعدها الآن: ما كتبه تأكيد يوم قائم يُطوى، وتأكيد تبعه تراجعه يُتخطى، وما عداهما تعديل خطة يقف عنده.
+DO $$ DECLARE g record; a record; z record; m wb_card_gate_memo; v_s date; v_e date; t timestamptz; lim bigint; BEGIN
+  IF current_setting('mw.card119_first', true) IS DISTINCT FROM 'true' THEN RETURN; END IF;
+  FOR g IN SELECT p.id, p.item_id, p.start_date, p.end_date FROM wb_project_phases p WHERE p.end_date IS NOT NULL
+             AND (EXISTS (SELECT 1 FROM wb_card_gate_memo x WHERE x.phase_id = p.id) OR EXISTS (SELECT 1 FROM wb_card_reqs r JOIN wb_card_entries x ON x.req_id = r.id WHERE r.phase_id = p.id AND r.item_id = p.item_id AND r.kind = 'dates' AND x.state = 'confirmed')) LOOP
+    v_s := g.start_date; v_e := g.end_date; t := '-infinity'; lim := 9223372036854775807;
+    SELECT * INTO m FROM wb_card_gate_memo WHERE phase_id = g.id;       -- ذاكرة أبقاها تراجع سابق
+    LOOP
+      IF (m.set_start, m.set_end) IS NOT DISTINCT FROM (v_s, v_e) THEN v_s := m.orig_start; v_e := m.orig_end; t := m.since; EXIT; END IF;
+      SELECT l.id, l.at, l.old_row AS o, l.new_row AS w INTO a FROM wb_audit l
+       WHERE l.table_name = 'wb_project_phases' AND l.row_id = wb_audit_rid(g.id) AND l.action = 'UPDATE' AND l.id < lim AND l.new_row ?| ARRAY['start_date', 'end_date']
+         AND (l.old_row -> 'start_date', l.old_row -> 'end_date') IS DISTINCT FROM (l.new_row -> 'start_date', l.new_row -> 'end_date') ORDER BY l.id DESC LIMIT 1;
+      EXIT WHEN NOT FOUND;
+      IF EXISTS (SELECT 1 FROM wb_card_reqs r JOIN wb_card_entries x ON x.req_id = r.id WHERE r.phase_id = g.id AND r.item_id = g.item_id AND r.kind = 'dates' AND x.state = 'confirmed' AND x.decided_at = a.at AND x.value_on = v_e) THEN
+        IF a.o ? 'start_date' THEN v_s := (a.o ->> 'start_date')::date; END IF;
+        IF a.o ? 'end_date' THEN v_e := (a.o ->> 'end_date')::date; END IF;
+        lim := a.id; CONTINUE;
+      END IF;
+      SELECT l.id INTO z FROM wb_audit l
+       WHERE l.table_name = 'wb_project_phases' AND l.row_id = wb_audit_rid(g.id) AND l.action = 'UPDATE' AND l.id < a.id
+         AND (l.old_row -> 'start_date', l.old_row -> 'end_date', l.new_row -> 'start_date', l.new_row -> 'end_date') IS NOT DISTINCT FROM (a.w -> 'start_date', a.w -> 'end_date', a.o -> 'start_date', a.o -> 'end_date')
+         AND EXISTS (SELECT 1 FROM wb_card_reqs r JOIN wb_card_entries x ON x.req_id = r.id WHERE r.phase_id = g.id AND r.item_id = g.item_id AND r.kind = 'dates' AND x.value_on = coalesce((l.new_row ->> 'end_date')::date, v_e)) ORDER BY l.id DESC LIMIT 1;
+      IF NOT FOUND THEN t := a.at; EXIT; END IF;
+      lim := z.id;
+    END LOOP;
+    DELETE FROM wb_card_gate_memo WHERE phase_id = g.id;
+    CONTINUE WHEN v_e IS NULL;
+    INSERT INTO wb_card_gate_memo VALUES (g.id, v_s, v_e, g.start_date, g.end_date, t);
+    -- تبقى إن كان موعد البوابة الآن يوماً مؤكداً يُحسب
+    DELETE FROM wb_card_gate_memo d WHERE d.phase_id = g.id AND NOT EXISTS (SELECT 1 FROM wb_card_reqs r JOIN wb_card_entries x ON x.req_id = r.id AND x.state = 'confirmed' AND x.value_on = g.end_date
+       WHERE r.phase_id = g.id AND r.item_id = g.item_id AND r.deleted_at IS NULL AND (SELECT c.its FROM wb_card_gate_calc(g.id, x.id) c));
+  END LOOP;
+END $$;
+
+-- ─── 6) البطاقات القائمة: رأس وقسمان بلا إدخال يدوي. المسؤول من الأساسي، والشريك وتُعاد في يبقيان فارغين (الصفحة تشتقهما) ───
 ALTER TABLE public.wb_card_reqs DISABLE TRIGGER trg_wb_card_req_lock;      -- يرفض تغيير نوع ما سُجّل فيه، وهنا يعود نوع ما حوّله التراجع
 DO $$ DECLARE today date := (now() AT TIME ZONE 'Asia/Riyadh')::date; a int; b int; BEGIN
   IF current_setting('mw.card119_first', true) IS DISTINCT FROM 'true' THEN RETURN; END IF;
-  -- اليوم المقترح: يوم البوابة إن كان يوماً محدداً قادماً ولم يقترح أحد بعد. والشهر كاملاً لا يُعرض آخره يوماً
-  UPDATE wb_card_reqs r SET offer_on = g.end_date
-    FROM wb_project_phases g, wb_items i
-   WHERE g.id = r.phase_id AND g.item_id = r.item_id AND i.id = r.item_id AND r.kind = 'dates' AND r.deleted_at IS NULL AND r.offer_on IS NULL
-     AND i.card_type IS NOT NULL AND i.is_active AND i.deleted_at IS NULL AND i.archived_at IS NULL
-     AND g.status <> 'completed' AND g.end_date BETWEEN today AND '2035-12-31'
-     AND NOT (extract(day FROM coalesce(g.start_date, date_trunc('month', g.end_date))) = 1 AND extract(day FROM g.end_date + 1) = 1)
+  -- اليوم المقترح: يوم البوابة في الخطة (من الذاكرة إن ثبّتها يوم مؤكد) إن كان يوماً محدداً قادماً ولم يقترح أحد بعد. والشهر كاملاً لا يُعرض آخره يوماً، ولا يوم مجلس آخر
+  UPDATE wb_card_reqs r SET offer_on = o.e
+    FROM wb_items i, (SELECT g.id, g.item_id, CASE WHEN m.phase_id IS NULL THEN g.start_date ELSE m.orig_start END AS s, coalesce(m.orig_end, g.end_date) AS e FROM wb_project_phases g LEFT JOIN wb_card_gate_memo m ON m.phase_id = g.id
+       WHERE g.status <> 'completed' AND (m.phase_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM wb_card_reqs z JOIN wb_card_entries x ON x.req_id = z.id
+         WHERE z.phase_id = g.id AND z.item_id = g.item_id AND z.kind = 'dates' AND x.state = 'confirmed' AND x.value_on = g.end_date))) o
+   WHERE o.id = r.phase_id AND o.item_id = r.item_id AND i.id = r.item_id AND r.kind = 'dates' AND r.deleted_at IS NULL AND r.offer_on IS NULL
+     AND i.card_type IS NOT NULL AND i.is_active AND i.deleted_at IS NULL AND i.archived_at IS NULL AND o.e BETWEEN today AND '2035-12-31'
+     AND NOT (extract(day FROM coalesce(o.s, date_trunc('month', o.e))) = 1 AND extract(day FROM o.e + 1) = 1)
      AND NOT EXISTS (SELECT 1 FROM wb_card_entries e WHERE e.req_id = r.id AND e.state IN ('proposed', 'returned', 'confirmed'));
   GET DIAGNOSTICS a = ROW_COUNT;
   -- «الوقت والمكان» و«الوثائق» لكل بطاقة فيها أعضاء، إلا مجلساً انعقد. وما حوّله التراجع إلى نص يعود نوعه
   UPDATE wb_card_reqs SET kind = CASE WHEN id LIKE 'c119-place-%' THEN 'place' ELSE 'docs' END WHERE kind = 'text' AND (id LIKE 'c119-place-%' OR id LIKE 'c119-docs-%');
   INSERT INTO wb_card_reqs (id, item_id, phase_id, kind, title, sort_order, import_batch)
-  SELECT 'c119-' || k.kind || '-' || i.id, i.id, h.phase_id, k.kind, k.title, CASE k.kind WHEN 'place' THEN h.sort_order ELSE mb.sort_order END, 'v6_119'
+  SELECT 'c119-' || k.kind || '-' || i.id, i.id, g.id, k.kind, k.title, CASE k.kind WHEN 'place' THEN h.sort_order ELSE mb.sort_order END, 'v6_119'
     FROM wb_items i
     JOIN LATERAL (SELECT r.sort_order FROM wb_card_reqs r WHERE r.item_id = i.id AND r.kind = 'members' AND r.deleted_at IS NULL ORDER BY r.sort_order, r.created_at, r.id LIMIT 1) mb ON true
     JOIN LATERAL (SELECT r.id, r.phase_id, r.sort_order FROM wb_card_reqs r WHERE r.item_id = i.id AND r.kind IN ('dates', 'members') AND r.deleted_at IS NULL
                    ORDER BY r.kind = 'dates' DESC, r.sort_order, r.created_at, r.id LIMIT 1) h ON true
-    LEFT JOIN wb_project_phases g ON g.id = h.phase_id
+    LEFT JOIN wb_project_phases g ON g.id = h.phase_id AND g.item_id = i.id
     CROSS JOIN (VALUES ('place', 'الوقت والمكان'), ('docs', 'الوثائق')) k(kind, title)
    WHERE i.card_type IS NOT NULL AND i.is_active AND i.deleted_at IS NULL AND i.archived_at IS NULL AND g.status IS DISTINCT FROM 'completed'
      AND NOT EXISTS (SELECT 1 FROM wb_card_reqs x WHERE x.item_id = i.id AND x.kind = k.kind AND x.deleted_at IS NULL)
@@ -509,41 +593,6 @@ DO $$ DECLARE today date := (now() AT TIME ZONE 'Asia/Riyadh')::date; a int; b i
   RAISE NOTICE 'v6_119: يوم مقترح في % موعد، و% قسم جديد (الوقت والمكان، الوثائق)', a, b;
 END $$;
 ALTER TABLE public.wb_card_reqs ENABLE TRIGGER trg_wb_card_req_lock;
-
--- ─── 6) البوابات التي ثبّتتها أيام أُكّدت بـv6_118: أصلها من سجل المنصة. لا يتحرك هنا موعد بوابة ───
--- رجوعاً في السجل من موعدها الآن: ما كتبه تأكيد يوم قائم يُطوى، وتأكيد تبعه تراجعه يُتخطى، وما عداهما تعديل خطة يقف عنده.
-DO $$ DECLARE g record; a record; z record; m wb_card_gate_memo; v_s date; v_e date; t timestamptz; lim bigint; BEGIN
-  IF current_setting('mw.card119_first', true) IS DISTINCT FROM 'true' THEN RETURN; END IF;
-  FOR g IN SELECT p.id, p.start_date, p.end_date FROM wb_project_phases p WHERE p.end_date IS NOT NULL
-             AND (EXISTS (SELECT 1 FROM wb_card_gate_memo x WHERE x.phase_id = p.id) OR EXISTS (SELECT 1 FROM wb_card_reqs r JOIN wb_card_entries x ON x.req_id = r.id WHERE r.phase_id = p.id AND r.kind = 'dates' AND x.state = 'confirmed')) LOOP
-    v_s := g.start_date; v_e := g.end_date; t := '-infinity'; lim := 9223372036854775807;
-    SELECT * INTO m FROM wb_card_gate_memo WHERE phase_id = g.id;       -- ذاكرة أبقاها تراجع سابق
-    LOOP
-      IF (m.set_start, m.set_end) IS NOT DISTINCT FROM (v_s, v_e) THEN v_s := m.orig_start; v_e := m.orig_end; t := m.since; EXIT; END IF;
-      SELECT l.id, l.at, l.old_row AS o, l.new_row AS w INTO a FROM wb_audit l
-       WHERE l.table_name = 'wb_project_phases' AND l.row_id = wb_audit_rid(g.id) AND l.action = 'UPDATE' AND l.id < lim AND l.new_row ?| ARRAY['start_date', 'end_date']
-         AND (l.old_row -> 'start_date', l.old_row -> 'end_date') IS DISTINCT FROM (l.new_row -> 'start_date', l.new_row -> 'end_date') ORDER BY l.id DESC LIMIT 1;
-      EXIT WHEN NOT FOUND;
-      IF EXISTS (SELECT 1 FROM wb_card_reqs r JOIN wb_card_entries x ON x.req_id = r.id WHERE r.phase_id = g.id AND r.kind = 'dates' AND x.state = 'confirmed' AND x.decided_at = a.at AND x.value_on = v_e) THEN
-        IF a.o ? 'start_date' THEN v_s := (a.o ->> 'start_date')::date; END IF;
-        IF a.o ? 'end_date' THEN v_e := (a.o ->> 'end_date')::date; END IF;
-        lim := a.id; CONTINUE;
-      END IF;
-      SELECT l.id INTO z FROM wb_audit l
-       WHERE l.table_name = 'wb_project_phases' AND l.row_id = wb_audit_rid(g.id) AND l.action = 'UPDATE' AND l.id < a.id
-         AND (l.old_row -> 'start_date', l.old_row -> 'end_date', l.new_row -> 'start_date', l.new_row -> 'end_date') IS NOT DISTINCT FROM (a.w -> 'start_date', a.w -> 'end_date', a.o -> 'start_date', a.o -> 'end_date')
-         AND EXISTS (SELECT 1 FROM wb_card_reqs r JOIN wb_card_entries x ON x.req_id = r.id WHERE r.phase_id = g.id AND r.kind = 'dates' AND x.value_on = coalesce((l.new_row ->> 'end_date')::date, v_e)) ORDER BY l.id DESC LIMIT 1;
-      IF NOT FOUND THEN t := a.at; EXIT; END IF;
-      lim := z.id;
-    END LOOP;
-    DELETE FROM wb_card_gate_memo WHERE phase_id = g.id;
-    CONTINUE WHEN v_e IS NULL;
-    INSERT INTO wb_card_gate_memo VALUES (g.id, v_s, v_e, g.start_date, g.end_date, t);
-    -- تبقى إن كان موعد البوابة الآن يوماً مؤكداً يُحسب
-    DELETE FROM wb_card_gate_memo d WHERE d.phase_id = g.id AND NOT EXISTS (SELECT 1 FROM wb_card_reqs r JOIN wb_card_entries x ON x.req_id = r.id AND x.state = 'confirmed' AND x.value_on = g.end_date
-       WHERE r.phase_id = g.id AND r.deleted_at IS NULL AND (SELECT c.its FROM wb_card_gate_calc(g.id, x.id) c));
-  END LOOP;
-END $$;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;
@@ -562,10 +611,13 @@ SELECT
     AND NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'wb_card_gate_memo')
     AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.wb_card_gate_memo'::regclass AND tgname = 'wb_audit_trg') AS memo_closed,
   (SELECT bool_and(has_function_privilege('authenticated', f, 'EXECUTE') AND NOT has_function_privilege('anon', f, 'EXECUTE')) FROM unnest(ARRAY[
-     'public.wb_card_decide(jsonb,text)', 'public.wb_card_edit(text,jsonb,jsonb)', 'public.wb_card_dates(text,jsonb,text,text)', 'public.wb_card_undo(jsonb)']) f)
+     'public.wb_card_decide(jsonb,text)', 'public.wb_card_edit(text,jsonb,jsonb)', 'public.wb_card_dates(text,jsonb,text,text)', 'public.wb_card_undo(jsonb)',
+     'public.wb_card_members(text,jsonb)', 'public.wb_card_return(text,text,text,jsonb)']) f)
     AND (SELECT NOT bool_or(has_function_privilege(r, f, 'EXECUTE')) FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) r, unnest(ARRAY[
      'public.wb_card_write(text,text,text,jsonb,uuid)', 'public.wb_card_view(text)', 'public.wb_card_head(text,jsonb,jsonb,boolean)', 'public.wb_card_gate_calc(text,text)',
-     'public.wb_card_write_118(text,text,text,jsonb,uuid)', 'public.wb_card_view_118(text)', 'public.wb_card_dates_118(text,jsonb,text,text)', 'public.wb_card_undo_118(jsonb)']) f) AS functions_ok,
+     'public.wb_card_write_118(text,text,text,jsonb,uuid)', 'public.wb_card_view_118(text)', 'public.wb_card_dates_118(text,jsonb,text,text)', 'public.wb_card_undo_118(jsonb)',
+     'public.wb_card_members_118(text,jsonb)', 'public.wb_card_return_118(text,text,text)']) f)
+    AND (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('wb_card_members', 'wb_card_return', 'wb_card_dates', 'wb_card_undo', 'wb_card_decide', 'wb_card_edit')) = 6 AS functions_ok,
   (SELECT bool_and(has_function_privilege('service_role', f, 'EXECUTE') AND NOT has_function_privilege('authenticated', f, 'EXECUTE') AND NOT has_function_privilege('anon', f, 'EXECUTE'))
      FROM unnest(ARRAY['public.wb_card_open(text)', 'public.wb_card_send(text,jsonb)']) f) AS link_ok,
   (SELECT bool_and(position(k IN pg_get_functiondef('public.wb_card_view(text)'::regprocedure)) > 0) FROM unnest(ARRAY['''head''', '''offer''', '''key''']) k) AS view_ok,

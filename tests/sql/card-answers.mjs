@@ -181,6 +181,48 @@ const PL = 'c119-place-k1', DO = 'c119-docs-k1';
   await db.exec(`delete from wb_card_people where item_id='k1' and role='main'`); assert.equal((await K(H)).head.who, (await K(H)).owner); await db.exec(`insert into wb_card_people(item_id,individual_id,role) values('k1','mgr','main') on conflict do nothing`); ok('الرأس: اليوم المقترح والمقاعد والشريك والإعادة بحدودها، ولا يُحفظ شيء من طلب فيه مطلوب بطاقة أخرى');
 }
 
+/* ═══ 9ب) ما ظهر على شاشة المكتب من العضو كله: الجهة والجواب أيضاً (تعديل العقد A4) ═══ */
+{
+  const ids = [U(41), U(42), U(43)], count = () => q(`select (select count(*)::int from wb_individuals) p, (select count(*)::int from wb_council_seats where status<>'vacant') s`);
+  const scr = async (id, x = {}) => { const e = await entry(id); return { entry: id, name: e.name, title: e.title, org: e.org, stage: e.stage, ...x }; }, members = (rows, n = 2) => T.call('wb_card_members', n, 'mb', rows);
+  const ret = (id, name, more, n = 2) => more === undefined ? T.call('wb_card_return', n, id, 'اكتب الجهة', name) : T.call('wb_card_return', n, id, 'اكتب الجهة', name, more);
+  const put = (id, name, org, stage) => go([{ id, req: 'mb', name, org, stage }]);
+  await fine(put(ids[0], 'سامي أول', 'جهة أولى', 'agreed')); await fine(put(ids[1], 'سامي ثان', 'جهة أولى', 'agreed')); await fine(put(ids[2], 'سامي ثالث', '', 'named'));
+  const was = await Promise.all(ids.map(id => scr(id))); await fine(put(ids[0], 'سامي أول', 'جهة ثانية', 'agreed')); await fine(put(ids[2], 'سامي ثالث', '', 'declined')); const c0 = await count();
+  const r = await members(was); assert.deepEqual(r.rows.map(x => [x.entry, x.ok, x.code]), [[ids[0], false, 'gone'], [ids[1], true, undefined], [ids[2], false, 'gone']], 'بالترتيب الذي أُرسل، والمتغيّر وحده يقف'); assert.equal(r.undo.rows.length, 1);
+  const c1 = await count(); assert.deepEqual([c1[0].p - c0[0].p, c1[0].s - c0[0].s], [1, 1], 'لا مورد ولا مقعد لمن تغيّر'); await undo(r.undo);
+  /* كل مفتاح وحده، والفارغ يُقارن، والغائب كما في v6_118 */
+  for (const x of [{ org: null }, { org: 'جهة أولى' }, { stage: 'named' }, { stage: null }]) { const { org: _o, stage: _s, ...b } = await scr(ids[0]); assert.equal((await members([{ ...b, ...x }])).rows[0].code, 'gone', JSON.stringify(x)); await refused(() => ret(ids[0], 'سامي أول', x), STALE); }
+  { const { org: _o, stage: _s, ...b } = was[0]; const k = await members([b]); assert.equal(k.rows[0].ok, true, 'الشاشة القديمة كما كانت'); await undo(k.undo); }
+  { const k = await members([await scr(ids[0])]); assert.equal(k.rows[0].ok, true); await undo(k.undo); } { await fine(put(ids[2], 'سامي ثالث', '', 'named')); const k = await members([await scr(ids[2], { org: null }), await scr(ids[1], { org: '' })]); assert.deepEqual(k.rows.map(x => x.code || x.ok), [true, 'gone']); await undo(k.undo); }
+  await refused(async () => members([{ ...(await scr(ids[1])), org: 'أخرى' }], 4), /42501/); await refused(() => ret(ids[0], 'سامي أول', { org: 'أخرى' }, 4), /42501/); await refused(() => ret(ids[0], 'اسم آخر', { org: 'جهة ثانية', stage: 'agreed' }), /تغيّر هذا السطر/);
+  let u = await ret(ids[0], 'سامي أول', { org: 'جهة ثانية', stage: 'agreed' }); assert.deepEqual(u, { kind: 'entry_return', entry: ids[0], state: 'proposed' }); await undo(u); u = await ret(ids[0], 'سامي أول', null); await undo(u); u = await ret(ids[0], 'سامي أول'); await undo(u);
+  /* بأسماء الوسائط كما تستدعيها الواجهة: توقيع واحد لكل دالة */
+  u = await as(2, `select wb_card_return(p_entry => $1, p_reason => 'سبب', p_seen => 'سامي أول')`, [ids[0]]); await undo(u); u = await as(2, `select wb_card_return(p_entry => $1, p_reason => 'سبب', p_seen => 'سامي أول', p_seen_more => '{"org":"جهة ثانية"}')`, [ids[0]]); await undo(u);
+  await fine(go(ids.map(id => ({ id, req: 'mb', remove: true })))); ok('العضو الذي تغيّرت جهته أو جوابه بعد عرضه لا يُؤكد ولا يُعاد، وشاشة لا ترسلهما كما كانت');
+}
+
+/* ═══ 9ج) الثاني لا يمحو ما كتبه الأول (A5)، ويوم وثائق محفوظ مضى (A6) ═══ */
+{
+  const f = async (id) => { const e = await entry(id); return [e.time, e.text, e.on]; }, by = (t) => (id, x) => fine(go([{ id, ...x }], t)), m = by(M), h = by(H);
+  await m(U(51), { req: PL, text: 'القاعة الكبرى' }); await decide(await rowsOf(U(51))); await h(U(52), { req: PL, time: '7:00' });
+  assert.deepEqual([await f(U(52)), (await entry(U(51))).state, (await entry(U(52))).ok], [['7:00', 'القاعة الكبرى', null], 'withdrawn', false]);
+  await m(U(53), { req: PL, time: '8:00', text: '' }); assert.deepEqual(await f(U(53)), ['8:00', null, null], 'المذكور الفارغ يمحو'); await h(U(54), { req: PL, time: '', text: 'قاعة' }); assert.deepEqual(await f(U(54)), [null, 'قاعة', null]);
+  await bad(() => go([{ id: U(55), req: PL, time: '', text: '' }]), 'invalid', /^اكتب الوقت أو المكان$/); await h(U(54), { req: PL, time: '5:00' }); assert.deepEqual(await f(U(54)), ['5:00', null, null], 'وسطره هو: النص الغائب كما في v6_118');
+  await fine(office('k1', null, { entries: [{ id: U(56), req: PL, text: 'من المكتب' }] })); assert.deepEqual(await f(U(56)), ['5:00', 'من المكتب', null], 'والمكتب كذلك'); await m(U(57), { req: PL, time: '6:00' }); assert.deepEqual(await f(U(57)), ['6:00', 'من المكتب', null]);
+  await decide(await rowsOf(U(57)), 'حدّد القاعة'); await h(U(58), { req: PL, text: 'قاعة ب' }); assert.deepEqual([await f(U(58)), (await entry(U(57))).state], [['6:00', 'قاعة ب', null], 'withdrawn'], 'والمُعاد كذلك');
+  await m(U(61), { req: DO, text: 'المكتب', on: day(4) }); await h(U(62), { req: DO, text: 'شريك أ' }); assert.deepEqual(await f(U(62)), [null, 'شريك أ', day(4)]); await m(U(63), { req: DO, on: day(5) }); assert.deepEqual(await f(U(63)), [null, 'شريك أ', day(5)]);
+  await h(U(64), { req: DO, text: 'شريك ب', on: '' }); assert.deepEqual(await f(U(64)), [null, 'شريك ب', null]);
+  /* القرار والنص قيمة واحدة: لا يُورثان */
+  await m(U(65), { req: 'dc', choice: 'accepted', on: day(-1), text: 'م' }); await h(U(66), { req: 'dc', choice: 'waiting' }); assert.deepEqual(await seen(U(66)), { choice: 'waiting' });
+  ok('سطر جديد على جواب غيره: ما لم يذكره يبقى، والفارغ يمحو');
+  await h(U(64), { req: DO, text: 'شريك ب', on: day(5) }); await db.query(`update wb_card_entries set value_on=$2 where id=$1`, [U(64), day(-3)]);
+  await fine(go([{ id: U(64), req: DO, text: 'شريك ج', on: day(-3) }, { id: U(66), req: 'dc', choice: 'waiting', text: 'معه' }], H)); assert.deepEqual([await f(U(64)), (await entry(U(66))).text], [[null, 'شريك ج', day(-3)], 'معه'], 'اليوم نفسه ولو مضى، ولا يقف ما أُرسل معه');
+  await bad(() => go([{ id: U(64), req: DO, text: 'شريك ج', on: day(-2) }], H), 'invalid', /^اليوم الذي تكون فيه الوثائق جاهزة مضى/); await bad(() => go([{ id: U(67), req: DO, text: 'نسخة', on: day(-2) }]), 'invalid', /جاهزة مضى/); await m(U(67), { req: DO, text: 'نسخة', on: day(-3) }); assert.deepEqual(await f(U(67)), [null, 'نسخة', day(-3)], 'ونسخة «عدّله» كالسطر المحفوظ');
+  await bad(() => go([{ id: U(68), req: 'dt', on: day(-3) }]), 'invalid', /مضى/); await fine(go([{ id: U(67), req: DO, remove: true }, { id: U(66), req: 'dc', remove: true }], M), [{ entry: U(66), req: 'dc', why: 'taken' }]); await bad(() => go([{ id: U(69), req: DO, on: day(-3) }]), 'invalid', /جاهزة مضى/);
+  ok('يوم الوثائق المحفوظ يُرفض حين يتغيّر إلى يوم مضى وحده');
+}
+
 /* ═══ 10) العائق القديم، والرفض الذي لا يُحفظ منه شيء ═══ */
 {
   for (let n = 0; n < 7; n++) await send(M, { id: 'k1', done: 'عمل ' + n }); const ups = (await K()).updates; assert.equal(ups.length, 7); assert.deepEqual([ups[6].blocker, ups[6].from], ['خطاب رسمي', 'إدارة الجهة']);
@@ -202,14 +244,14 @@ const PL = 'c119-place-k1', DO = 'c119-docs-k1';
 
 /* ═══ 12) التراجع ثم v6_118 ثم الإعادة ═══ */
 {
-  await fine(go([{ id: U(2), req: PL, time: '9:00', text: 'القاعة' }, { id: U(5), req: DO, text: 'المكتب', on: day(6) }, { id: U(6), req: 'dc', choice: 'accepted', on: day(-3), text: 'م' }, { id: U(3), req: 'mb', stage: 'declined' }])); await send(M, { id: 'k1', blocker: { text: 'عائق', from: 'جهة ج' } });
+  await fine(go([{ id: U(72), req: PL, time: '9:00', text: 'القاعة' }, { id: U(75), req: DO, text: 'المكتب', on: day(6) }, { id: U(76), req: 'dc', choice: 'accepted', on: day(-3), text: 'م' }, { id: U(3), req: 'mb', stage: 'declined' }])); await send(M, { id: 'k1', blocker: { text: 'عائق', from: 'جهة ج' } });
   await db.exec(ROLLBACK); await no(db.exec(ROLLBACK), /غير مطبّق/); await db.exec('rollback');
   assert.deepEqual(Object.values((await q(await text('docs/sql/v6_118_verify.sql')))[0]).filter(v => v !== true), []); assert.equal(await val(`select count(*)::int from pg_proc where proname like 'wb\\_card\\_%\\_118' or proname in ('wb_card_decide','wb_card_edit','wb_card_head','wb_card_gate_calc','wb_card_declined')`), 0);
   const c = await K(), t = (id) => c.reqs.find(r => r.id === id).entries[0]; assert.equal(c.head, undefined); assert.deepEqual([t(PL).text, t(DO).text, t('dc').text, t('mb').stage], ['9:00 · القاعة', 'المكتب · ' + day(6), `اعتُمد · ${day(-3)} · م`, 'named']); assert.equal(c.updates[0].blocker, 'عائق · جهة ج');
   assert.deepEqual(await q(`select id from wb_card_reqs where id like 'c119-%' and deleted_at is null and item_id<>'k1'`), []); assert.ok(await val(`select 1 from wb_card_reqs where id='c119-docs-f5'`), 'ما حذفه المكتب يبقى محذوفاً');
-  await fine(go([{ id: U(30), req: 'tx', text: 'على ١١٨' }])); await as(2, 'select wb_card_return($1,$2,$3)', [U(2), 'راجعها', '9:00 · القاعة']); await fine(go([{ id: U(2), req: PL, text: 'قاعة ١١٨' }]));
-  await db.exec(SQL119); await verify('بعد الإعادة'); assert.deepEqual([(await R(PL)).kind, (await R(DO)).kind, (await seen(U(2))).text], ['place', 'docs', 'قاعة ١١٨']);
+  await fine(go([{ id: U(30), req: 'tx', text: 'على ١١٨' }])); await as(2, 'select wb_card_return($1,$2,$3)', [U(72), 'راجعها', '9:00 · القاعة']); await fine(go([{ id: U(72), req: PL, text: 'قاعة ١١٨' }]));
+  await db.exec(SQL119); await verify('بعد الإعادة'); assert.deepEqual([(await R(PL)).kind, (await R(DO)).kind, (await seen(U(72))).text], ['place', 'docs', 'قاعة ١١٨']);
   assert.equal(await val(`select count(*)::int from wb_card_reqs where id='c119-docs-f5' and deleted_at is not null`), 1); assert.equal(await val(`select count(*)::int from wb_card_reqs where item_id='f5' and kind='docs' and deleted_at is null`), 0, 'ما حذفه المكتب لا يعود');
-  await fine(go([{ id: U(2), req: PL, time: '6:00' }])); assert.equal((await entry(U(4))).state, 'withdrawn'); ok('التراجع يبقي ما كُتب نصاً، و١١٨ يعمل بعده، والإعادة تعيد النوع ولا تعيد ما حُذف');
+  await fine(go([{ id: U(72), req: PL, time: '6:00' }])); assert.equal((await entry(U(4))).state, 'withdrawn'); ok('التراجع يبقي ما كُتب نصاً، و١١٨ يعمل بعده، والإعادة تعيد النوع ولا تعيد ما حُذف');
 }
 await db.close(); console.log('تم');

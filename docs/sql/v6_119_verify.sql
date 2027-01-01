@@ -12,10 +12,13 @@ SELECT
     AND NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'wb_card_gate_memo')
     AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.wb_card_gate_memo'::regclass AND tgname = 'wb_audit_trg') AS memo_closed,
   (SELECT bool_and(has_function_privilege('authenticated', f, 'EXECUTE') AND NOT has_function_privilege('anon', f, 'EXECUTE')) FROM unnest(ARRAY[
-     'public.wb_card_decide(jsonb,text)', 'public.wb_card_edit(text,jsonb,jsonb)', 'public.wb_card_dates(text,jsonb,text,text)', 'public.wb_card_undo(jsonb)']) f)
+     'public.wb_card_decide(jsonb,text)', 'public.wb_card_edit(text,jsonb,jsonb)', 'public.wb_card_dates(text,jsonb,text,text)', 'public.wb_card_undo(jsonb)',
+     'public.wb_card_members(text,jsonb)', 'public.wb_card_return(text,text,text,jsonb)']) f)
     AND (SELECT NOT bool_or(has_function_privilege(r, f, 'EXECUTE')) FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) r, unnest(ARRAY[
      'public.wb_card_write(text,text,text,jsonb,uuid)', 'public.wb_card_view(text)', 'public.wb_card_head(text,jsonb,jsonb,boolean)', 'public.wb_card_gate_calc(text,text)',
-     'public.wb_card_write_118(text,text,text,jsonb,uuid)', 'public.wb_card_view_118(text)', 'public.wb_card_dates_118(text,jsonb,text,text)', 'public.wb_card_undo_118(jsonb)']) f) AS functions_ok,
+     'public.wb_card_write_118(text,text,text,jsonb,uuid)', 'public.wb_card_view_118(text)', 'public.wb_card_dates_118(text,jsonb,text,text)', 'public.wb_card_undo_118(jsonb)',
+     'public.wb_card_members_118(text,jsonb)', 'public.wb_card_return_118(text,text,text)']) f)
+    AND (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('wb_card_members', 'wb_card_return', 'wb_card_dates', 'wb_card_undo', 'wb_card_decide', 'wb_card_edit')) = 6 AS functions_ok,
   (SELECT bool_and(has_function_privilege('service_role', f, 'EXECUTE') AND NOT has_function_privilege('authenticated', f, 'EXECUTE') AND NOT has_function_privilege('anon', f, 'EXECUTE'))
      FROM unnest(ARRAY['public.wb_card_open(text)', 'public.wb_card_send(text,jsonb)']) f) AS link_ok,
   (SELECT bool_and(position(k IN pg_get_functiondef('public.wb_card_view(text)'::regprocedure)) > 0) FROM unnest(ARRAY['''head''', '''offer''', '''key''']) k) AS view_ok,
