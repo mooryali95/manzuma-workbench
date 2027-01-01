@@ -101,6 +101,8 @@ export function listInfo(req) {
    لا يتفرع أحد على النوع خارج هذا السجل إلا الرسم: رسّام صغير لكل نوع، وغير المعروف يُعرض نصاً */
 const single = (over) => ({ one: true, open: (r) => !rowsOf(r, 'recorded').length, complete: (r) => rowsOf(r, 'recorded').length > 0,
   status: (r) => rowsOf(r, 'recorded').length ? 'سُجّل' : 'لم يُسجَّل', rec: (x) => `سُجّل: ${x.title}`, check: () => '', all: () => '', ...over });
+/* اليوم المحفوظ لهذا السطر: يوم مضى ولم يغيّره لا يُرفض. ونسخة «عدّله» تُقاس على سطر غيرها الذي نُسخت منه */
+const dayWas = (r, e) => onOf((r?.entries || []).find(x => x.id === e.id && x.state !== 'withdrawn') || (e.copy && rowsOf(r || {}, 'recorded').filter(x => x.mine === false).at(-1)) || null);
 const okWord = (r) => { const v = rowsOf(r, 'recorded').at(-1); return !v ? 'لم يُسجَّل' : v.ok ? 'أكّده المكتب' : 'سُجّل'; };
 const TEXT = single({ fields: ['text'], label: 'نص أو رابط', fills: 'نصاً قصيراً أو رابطاً', done: 'حين يُكتب', office: 'يقرأه، أو يعيده بسبب', goes: 'سطر المطلوب في البطاقة',
   check: (e) => cleanText(e.text) ? textError(e.text, 'النص', LIMITS.value) : 'اكتب النص أو الرابط' });
@@ -120,7 +122,7 @@ export const KINDS = {
   place: single({ fields: ['time', 'text'], lead: 1, label: 'الوقت والمكان', fills: 'وقت الانعقاد ومكانه', done: 'حين يُكتب الوقت أو المكان', office: 'يؤكده، أو يعيده بسبب', goes: 'سطر المطلوب في البطاقة', status: okWord,
     check: (e) => cleanText(e.time) || cleanText(e.text) ? textError(e.time, 'الوقت', LIMITS.time) || textError(e.text, 'المكان', LIMITS.value) : 'اكتب الوقت أو المكان' }),
   docs: single({ fields: ['text', 'on'], lead: 1, label: 'الوثائق', fills: 'من يجهّزها ومتى تكون جاهزة', done: 'حين يُكتب من يجهّزها أو اليوم', office: 'يؤكدها، أو يعيدها بسبب', goes: 'سطر المطلوب في البطاقة', status: okWord,
-    check: (e, today) => !cleanText(e.text) && !e.on ? 'اكتب من يجهّز الوثائق أو متى تكون جاهزة' : e.on && e.on < today ? 'اليوم الذي تكون فيه الوثائق جاهزة مضى. اختر يوماً قادماً' : e.on > '2035-12-31' ? 'راجع سنة جاهزية الوثائق' : textError(e.text, 'من يجهّزها', LIMITS.value) }),
+    check: (e, today, r) => !cleanText(e.text) && !e.on ? 'اكتب من يجهّز الوثائق أو متى تكون جاهزة' : e.on && e.on < today && e.on !== dayWas(r, e) ? 'اليوم الذي تكون فيه الوثائق جاهزة مضى. اختر يوماً قادماً' : e.on > '2035-12-31' ? 'راجع سنة جاهزية الوثائق' : textError(e.text, 'من يجهّزها', LIMITS.value) }),
   date: single({ fields: ['on'], label: 'يوم حدث', fills: 'اليوم الذي تم فيه', done: 'حين يُسجَّل اليوم', office: 'يقرأه، أو يعيده بسبب', goes: 'سطر المطلوب في البطاقة',
     status: (r) => { const v = rowsOf(r, 'recorded').at(-1); return v ? dayText(onOf(v)) : 'لم يُسجَّل'; },
     rec: (x) => x.on ? `سُجّل ${x.title}: ${dayText(x.on)}` : `سُجّل: ${x.title}`, check: (e, today) => !e.on ? 'اختر اليوم' : e.on > today ? 'اليوم لم يأتِ بعد' : '' }),
@@ -256,7 +258,7 @@ export function draftError(draft, today, reqs = []) {
         : dayDiff(draft.gate.on, today) > 366 ? { field: 'gate_on', text: 'تاريخ إغلاق البوابة أقدم من سنة. راجعه' } : bad('evidence', draft.gate.evidence, 'الدليل')) : null)
     || (Object.keys(draft.entries || {}).length > LIMITS.entries ? { field: 'entries', text: `أرسل ${LIMITS.entries} سطراً على الأكثر في المرة` } : null)
     || reqs.reduce((bad, q) => {
-      const mine = Object.values(draft.entries || {}).filter(e => e.req === q.id);
+      const mine = Object.entries(draft.entries || {}).filter(([, e]) => e.req === q.id).map(([id, e]) => ({ id, ...e }));
       if (bad || !mine.length || (q.kind === 'dates' && datesInfo(q).on)) return bad;   /* اختار المكتب: ما بقي في المسودة يرده الخادم في skipped ولا يحبس البطاقة */
       const k = kindOf(q.kind), t = mine.filter(e => !e.remove).map(e => k.check(e, today, q)).find(Boolean) || k.all(limited(q, reqRows(q, draft)));
       return t ? { field: 'req:' + q.id, text: t } : null;
@@ -282,6 +284,7 @@ export function sendBody(drafts, last, uuid = () => crypto.randomUUID()) {
 
 /* ─── السطر إلى الخادم: wireRow وحدها تبني سطر الإرسال، في صفحة الجوال وصفحة المكتب ───
    row: { id, ...ما غيّره } · stored: السطر كما في آخر قراءة، أو لا شيء لسطر جديد.
+   row.copy: true على سطر جديد نُسخ من جواب غيره («عدّله»، place وdocs): يُرسل كالمحفوظ، كل حقوله والفارغ ''، لأن الخادم يملأ الحقل الغائب من سطر غيره؛ والعلامة نفسها لا تُرسل.
    الجديد: حقوله المملوءة. والمحفوظ: كل حقول نوعه كما هي وعليها ما غيّره، والفارغ '' فيُمسح؛ فلا يضيع حقل لا تعرضه شاشته */
 const asked = (req) => Object.hasOwn(req, 'offer');   /* قاعدة v6_119 */
 const fieldsOf = (req, row, stored) => kindOf(req.kind).fields.filter(f => f === 'choice' ? 'choice' in row || !!stored?.choice : f === 'on' && req.kind === 'decision' ? 'choice' in row || !!stored?.choice : f !== 'offer' || asked(req));
@@ -294,7 +297,7 @@ export function wireRow(req, row, stored = null) {
   const x = overlay(req, stored, row), out = { ...head }, fields = fieldsOf(req, row, stored);
   if (req.kind === 'dates' && asked(req) && !Object.hasOwn(row, 'offer')) x.offer = stored && plain('on', x.on) === plain('on', stored.on) ? stored.offer : req.offer;
   if (stored && req.kind === 'members' && ['proposed', 'confirmed'].includes(stored.state) && ['name', 'title'].every(f => plain(f, x[f]) === plain(f, stored[f]))) { for (const f of STAGE_ONLY) out[f] = plain(f, x[f]); return out; }
-  for (const f of fields) { const v = f === 'stage' && !x.stage ? '' : plain(f, x[f]); if (stored) out[f] = f === 'stage' ? v || 'named' : v; else if (v) out[f] = v; }
+  for (const f of fields) { const v = f === 'stage' && !x.stage ? '' : plain(f, x[f]); if (stored || row.copy) out[f] = f === 'stage' ? v || 'named' : v; else if (v) out[f] = v; }
   return out;
 }
 /* هل يعرض المحفوظ هذا الجواب نفسه؟ وoffer يُقارن حين كتبه الفعل الذي يجيب عن اليوم، فالإصرار على اليوم السابق جواب جديد */
