@@ -216,9 +216,11 @@ async function together(browser, vp) {
   /* رابط مشارَك بمستوى وسياق في تبويب ثانٍ */
   await go(page, '#home?f_o=org_m&per=y2027&xt=project&xc=');
   const [lv0, cx0] = [await saved(page), await ctxSaved(page)];
-  for (const h of ['#home?f_o=org_c&per=q1&xt=product', '#portfolio?pf=pf_c&f_o=org_c&per=q1&xt=product']) {
+  /* ربع غير الحالي دائماً: الحالي هو الافتراضي فيُحذف من الرابط (كان q1 ثابتاً ففشل الفحص من 1 يناير) */
+  const nowQ = Math.floor(new Date(Date.now() + 3 * 3600e3).getUTCMonth() / 3) + 1, Q = `q${nowQ % 4 + 1}`;
+  for (const h of [`#home?f_o=org_c&per=${Q}&xt=product`, `#portfolio?pf=pf_c&f_o=org_c&per=${Q}&xt=product`]) {
     const two = await open(browser, vp, h, { ctx });
-    check(await current(two.page) === 'CMO' && /per=q1/.test(await hashOf(two.page)) && /xt=product/.test(await hashOf(two.page)), `${h.split('?')[0]}: الرابط يُفتح بمستواه وسياقه`, await hashOf(two.page));
+    check(await current(two.page) === 'CMO' && (await hashOf(two.page)).includes(`per=${Q}`) && /xt=product/.test(await hashOf(two.page)), `${h.split('?')[0]}: الرابط يُفتح بمستواه وسياقه`, await hashOf(two.page));
     check(await saved(page) === lv0 && await ctxSaved(page) === cx0, 'ولا يكتب فوق المحفوظ', `${await saved(page)} ${await ctxSaved(page)}`);
     await two.page.close();
     await go(page, '#item?id=w_c'); await tab(page, 'overview').click(); await wait(page);
