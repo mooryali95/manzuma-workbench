@@ -1579,8 +1579,9 @@ body.mt-open #entity-bar, body.cb-printing #entity-bar, body.mt-open #page-crumb
 .ch-gone{ margin-top:18px; border-top:1px solid var(--line); } .ch-gone summary{ display:flex; align-items:center; gap:6px; min-height:48px; font-size:15px; font-weight:600; cursor:pointer; }
 .ch-gone summary::before{ content:'‹'; color:var(--ink-3); } .ch-gone[open] summary::before{ transform:rotate(-90deg); }
 .ch-gone ul{ list-style:none; margin:0; padding:0; } .ch-gone li{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; } .ch-gone li:last-child{ border-bottom:0; } .ch-gone small{ display:block; font-size:13px; color:var(--ink-3); }
-.ch-lost:empty{ display:none; } .ch-lost{ padding:10px 22px; border-top:1px solid var(--gold-mid); background:var(--gold-bg-soft); font-size:14px; line-height:1.7; color:var(--ink-1); max-height:28dvh; overflow:auto; } .ch-lost p{ margin:0; overflow-wrap:anywhere; } .ch-lost p + p{ margin-top:6px; }
+.ch-lost:empty{ display:none; } .ch-lost{ padding:10px 22px; border-top:1px solid var(--gold-mid); background:var(--gold-bg-soft); font-size:14px; line-height:1.7; color:var(--ink-1); } .ch-lost p{ margin:0; overflow-wrap:anywhere; } .ch-lost p + p{ margin-top:6px; }
 .ch-leave{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; background:var(--gold-bg-soft); color:var(--ink-1); } .ch-leave .ch-acts{ margin:0; } .ch-leave .btn{ min-height:44px; }
 .ch-tell{ display:flex; align-items:center; gap:10px; min-height:44px; margin-inline-end:auto; font-size:14px; cursor:pointer; } .ch-tell input{ width:20px; height:20px; accent-color:var(--brand-green); }
-@media (max-width:640px){ .ch-tell{ flex:1 0 100%; margin:0; } }
+@media (max-width:640px){ .modal.ch-modal{ max-height:min(94dvh, calc(100dvh - 92px)); }   /* رسالة «تراجع» فوقها، لا على ✕ */
+  .ch-tell{ flex:1 0 100%; margin:0; } }
 @media print{ .wm-line, .wm-hint, .wm-about, .wm-n{ display:none !important; } }

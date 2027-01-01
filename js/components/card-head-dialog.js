@@ -91,7 +91,7 @@ export function openCardHead(store, id, { ask: from = null, after = () => {} } =
     if (st.answer && !open.has(st.answer.id)) { if (st.answer.text !== SAID) drop(`لم يُرسل ردك «${st.answer.text.trim()}»: رُدّ على هذا الطلب من قبل.`); st.answer = null; }
   }
   const nowHtml = (key) => (st.now[key] ? `<p class="ch-now" role="status">صار الآن: <b>${esc(st.now[key])}</b></p>` : '');
-  const lostHtml = () => st.lost.map(x => `<p>${esc(x.text)}</p>`).join('');
+  const lostHtml = () => st.lost.filter((x, i) => !x.told || i >= st.lost.length - 3).map(x => `<p>${esc(x.text)}</p>`).join('');
   const input = (key, label, type, { hint = '', max = '', min = '', notes = [] } = {}) => {
     const fid = 'ch-' + key.replace(':', '-'), err = st.err[key]; st.disp[key] = raw(key);
     return `<div class="ch-f${err ? ' is-miss' : ''}"><label for="${attr(fid)}">${esc(label)}</label>
@@ -249,7 +249,7 @@ export function openCardHead(store, id, { ask: from = null, after = () => {} } =
   const nowAt = () => { const k = Object.keys(st.now).find(x => st.told[x] !== st.now[x]); return k ? `[data-ch="${CSS.escape(k)}"]` : ''; };
   async function save() {
     sync(); st.err = {}; st.fail = ''; st.leave = null;
-    if (untold()) { const at = nowAt(); st.fail = at ? TOLD : ''; return render(at); }
+    if (untold() || st.lost.some(x => !x.stop)) { const at = nowAt(); st.fail = at ? TOLD : ''; for (const x of st.lost) x.stop = true; return render(at); }   /* ما لم يعد له مكان يوقف «حفظ» مرة، ولو ظهر قبل الضغطة بلحظة */
     /* ما له زره لا يُترك خلف «حفظ» */
     if (st.add?.touched) { st.fail = `«${ADDS.find(x => x[0] === st.add.kind)[1]}» لم يُضف بعد. اضغط «أضف» أو «إلغاء» عنده، ثم احفظ.`; return render('[data-ch-form] [type="submit"]'); }
     const mv = Object.keys(st.moves).find(k => st.moves[k].day); if (mv) { st.fail = 'اليوم الجديد لم يُحفظ بعد. اضغط «غيّر الموعد» أو «رجوع» عنده، ثم احفظ.'; return render(`[data-ch-do="move"][data-r="${CSS.escape(mv)}"]`); }
