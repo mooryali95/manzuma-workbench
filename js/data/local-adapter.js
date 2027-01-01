@@ -270,6 +270,7 @@ export class LocalAdapter extends DataAdapter {
     const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, card_links: _cl, _cardGateMemo: _gm, person_names: _pn, ...live } = s;   /* بيانات التواصل وقرارات الأسماء وروابط البطاقات وذاكرة مواعيد البوابات لا تدخل store.full */
     if (s.features.sharing) { const c = LS.localCtx(s, localAccess()); live.tasks = s.tasks.filter(t => LS.seesTask(t, c)); } else live.person_accounts = [];
     for (const t of ['card_people', 'card_reqs', 'card_updates', 'card_entries']) live[t] = s.features.cards ? s[t].filter(r => !r.deleted_at) : [];
+    if (!s.features.cardAnswers) live.card_reqs = live.card_reqs.map(({ offer_on: _o, ...r }) => r);   /* قاعدة v6_118: العمود غائب لا فارغ */
     return applyLocalAccess({ ...live, risks: (s.risks || []).filter(r => !r.deleted_at),
       finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []),
       fin_links: (s.fin_links || []).map(r => ({ ...r })),
