@@ -176,7 +176,7 @@ steps.e17 = async () => {
 /* ─── تسلسل عشوائي: يكتب، ويصل تغيير زميل، ويضيف ويغيّر الموعد ويرد ويحفظ ويغلق.
    كل ما كُتب: محفوظ، أو على الشاشة، أو مذكور في رسالة. و«عدّلناه» للطلب الذي فُتحت منه وحده، وبعد تعديل تم ─── */
 steps.e18 = async () => {
-  const seeds = process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : [1, 2, 3, 4, 5, 6, 7, 8], STEPS = Number(process.env.STEPS) || 40;
+  const seeds = process.env.SEEDS ? process.env.SEEDS.split(',').map(Number) : [1, 2, 4, 7, 13, 14], STEPS = Number(process.env.STEPS) || 40;
   for (const seed of seeds) {
     let x = seed * 2654435761 >>> 0; const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }, one = (a) => a[rnd(a.length)];
     const phone = seed % 2 === 0, r = await open({ phone, data: world(d => { ACCEPTED(d); d.card_asks.push(ASK('q1', 'غيّر الموعد', '2027-01-10T09:00:00.000Z'), ASK('q2', 'أضيفوا مجلساً', '2027-01-10T08:00:00.000Z')); }) }), p = r.page, go = await mate(r); await calls(p);

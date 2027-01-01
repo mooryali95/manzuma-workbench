@@ -176,6 +176,23 @@ steps.e10 = async () => {
   const fresh = await take(), yes = await put(fresh); check(yes === 'ok' && (await workOf(page, 'o1')).unified_into === P5, 'ونسخة بعد التوحيد تُستعاد ويبقى سجلاً واحداً', yes);
   await page.evaluate(async () => { const a = await import('/js/work-merge-actions.js'), s = window.__manzuma.store, st = await a.loadState(s, { force: true }); await a.undoUnify(s, 'o1', st.done[0].run, () => {}); }); const back = await put(old); check(back === 'ok' && !(await workOf(page, 'o1')).unified_into, 'وبعد «تراجع» تُستعاد الأقدم', back);
 };
+/* بعد المراجعة: الأجوبة لا تضيع بلمسة، والرفض وكثرة المتشابه لهما رجوع */
+steps.e11 = async () => {
+  await both(async (phone, k) => {
+    const open2 = (r, into, plans) => r.page.evaluate(async ([into, plans]) => { const m = await import('/js/components/work-merge-dialog.js'); m.openMergeDialog(window.__manzuma.store, window.__manzuma.router, { from: 'o1', into, plans }); }, [into, plans]);
+    const kept = (p) => p.locator(DLG + ' input[type=radio]:checked').evaluateAll(a => a.map(x => x.name + ':' + x.value).sort().join(' '));
+    { const r = await open({ phone }), p = r.page; await p.waitForSelector('[data-pd-col]'); await ask(r); await p.keyboard.press('Escape'); await gone(p); check(true, 'بلا جواب: يُغلق بلا سؤال');
+      await ask(r); await r.press('[data-wm-yes]'); await pick(r, 'name', 'plan'); await pick(r, 'description', 'old'); const was = await kept(p);
+      for (const how of ['Escape', 'خارجها', 'إلغاء']) { if (how === 'Escape') await p.keyboard.press('Escape'); else if (how === 'خارجها') { if (phone) await p.touchscreen.tap(190, 12); else await p.mouse.click(12, 12); } else await r.press('.modal-foot [data-wm-x]'); await p.waitForSelector('[data-wm-stay]'); check(/ما اخترته لم يُحفظ بعد/.test(await text(p.locator('.ch-leave'))) && await kept(p) === was, `${how}: يسأل قبل ترك الأجوبة`); if (how === 'خارجها') { await sane(p, DLG, 'ترك الأجوبة', phone); await shot(p, `${k}-41-merge-leave`); } await r.press('[data-wm-stay]'); }
+      await pick(r, 'responsible', 'plan'); await r.press('[data-wm-next]'); check(/تستطيع التراجع في أي وقت، وما تغيّره بعد التوحيد يبقى كما غيّرته/.test(await text(p.locator(DLG))), 'والمعاينة تقول ما يعيده «تراجع» فعلاً');
+      /* رفض الخادم عند «وحّدهما»: رجوع بالأجوبة نفسها */
+      await p.evaluate(() => { const a = window.__manzuma.store.adapter; const o = a.unifyCall.bind(a); a.unifyCall = (n, x) => (n === 'do' && window.__no ? Promise.reject(new Error('للبراند عمل آخر لهذه الجهة')) : o(n, x)); window.__no = true; });
+      await r.press('[data-wm-go]'); await p.waitForSelector('[data-wm-err]'); check(await p.locator('[data-wm-back]').isEnabled(), 'رُفض التوحيد: «رجوع» يعمل'); await shot(p, `${k}-42-merge-refused`); await r.press('[data-wm-back]'); await p.waitForSelector('[data-wm-ask-key]'); check(await title(p) === 'أيهما الصحيح؟' && (await kept(p)).includes(was.split(' ')[0]) && await p.locator(DLG + ' input[type=radio]:checked').count() === 3, 'إلى الأسئلة والأجوبة باقية');
+      await p.evaluate(() => { window.__no = false; }); await r.press('[data-wm-next]'); await r.press('[data-wm-go]'); await gone(p); check(await merged(p) === P5, 'ثم يُوحّد'); await r.ctx.close(); }
+    { const r = await open({ phone }), p = r.page; await p.waitForSelector(LINE); await open2(r, P5, [P5, 'p27:b04']); await r.press(`[data-wm-plan="p27:b04"]`); await ready(p); check(await p.locator('.modal-foot [data-wm-back]').count() === 1, 'متشابهان في الخطة: للخطوة الأولى رجوع'); await sane(p, DLG, 'الخطوة 1 من اثنين', phone); await shot(p, `${k}-43-two-plans-back`); await r.press('[data-wm-back]'); await r.press(`[data-wm-plan="${P5}"]`); await ready(p); check(/واحة الباحث/.test(await text(p.locator('.modal-body'))) && !/إدارة المعرفة/.test(await text(p.locator('.modal-body'))), 'ويختار الآخر'); await r.press('[data-wm-later]'); await gone(p);
+      const hid = await p.evaluate(async () => Object.keys((await import('/js/work-merge-actions.js')).laterPairs()).filter(x => x.includes('o1')).length); check(hid === 2, '«لاحقاً» عن الاثنين'); await r.ctx.close(); }
+  });
+};
 steps.e16 = async () => {
   const r = await open(), { page } = r; await page.waitForSelector(LINE); await unfold(page); await page.locator('[data-pd-work="o1"] [data-wm-ask]').focus(); await page.keyboard.press('Enter'); await page.waitForSelector(DLG); await ready(page);
   const at = () => page.evaluate(() => { const a = document.activeElement; return a.closest('.wm-modal') ? Object.keys(a.dataset)[0] || a.type || a.id : 'خارج'; }); for (let i = 0; i < 9; i++) { await page.keyboard.press('Tab'); if (await at() === 'خارج') break; } check(await at() !== 'خارج', 'Tab لا يخرج من النافذة');
