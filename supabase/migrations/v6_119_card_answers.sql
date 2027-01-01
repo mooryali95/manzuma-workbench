@@ -108,6 +108,8 @@ BEGIN
 
   IF jsonb_typeof(p_card -> 'entries') = 'array' THEN
     IF jsonb_array_length(p_card -> 'entries') > 40 THEN RAISE EXCEPTION 'أرسل 40 سطراً على الأكثر في المرة' USING HINT = 'long'; END IF;
+    -- المطلوبات كلها مرة واحدة بترتيب معرّفاتها، كما يقفلها حفظ الرأس، فلا يتشابكان
+    PERFORM 1 FROM wb_card_reqs WHERE item_id = p_item AND id IN (SELECT x ->> 'req' FROM jsonb_array_elements(p_card -> 'entries') x) ORDER BY id FOR UPDATE;
     FOR e IN SELECT x FROM jsonb_array_elements(p_card -> 'entries') x LOOP
       SELECT * INTO q FROM wb_card_reqs WHERE id = e ->> 'req' AND item_id = p_item AND deleted_at IS NULL FOR UPDATE;
       IF q.id IS NULL THEN RAISE EXCEPTION 'أحد المطلوبات لم يعد في البطاقة. حدّث الصفحة' USING HINT = 'stale'; END IF;
@@ -167,10 +169,10 @@ BEGIN
         ON CONFLICT (id) DO UPDATE SET state = 'recorded', name = EXCLUDED.name, value_text = EXCLUDED.value_text, reason = NULL, ok_at = NULL, updated_at = now();
         touched := jsonb_set(touched, ARRAY[q.id], to_jsonb(coalesce((touched ->> q.id)::int, 0) + 1));
       ELSE
-        -- سطر جديد في «الوقت والمكان» أو «الوثائق» وعليه جواب غيره: ما لم يذكره يبقى مما كتبه غيره، فقد لا يكون رآه. والفارغ يمحو
+        -- سطر جديد في «الوقت والمكان» أو «الوثائق» وعليه جواب قائم، له أو لغيره: ما لم يذكره يبقى منه، فقد لا تكون شاشته أظهرته. والفارغ يمحو
         old := cur;
         IF cur.id IS NULL AND q.kind IN ('place', 'docs') THEN
-          SELECT * INTO old FROM wb_card_entries WHERE req_id = q.id AND state IN ('recorded', 'returned') AND person_id IS DISTINCT FROM p_person ORDER BY updated_at DESC, id LIMIT 1; END IF;
+          SELECT * INTO old FROM wb_card_entries WHERE req_id = q.id AND state IN ('recorded', 'returned') ORDER BY updated_at DESC, id LIMIT 1; END IF;
         IF q.kind = 'decision' THEN
           v_ch := CASE WHEN e ? 'choice' THEN nullif(e ->> 'choice', '') ELSE cur.choice END;
           IF v_ch NOT IN ('accepted', 'declined', 'waiting') THEN RAISE EXCEPTION 'اختر القرار' USING HINT = 'invalid'; END IF;

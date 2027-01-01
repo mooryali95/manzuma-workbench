@@ -14,6 +14,7 @@ const SQL = broken({
   'return-stage': [" OR (p_seen_more ? 'stage' AND nullif(p_seen_more ->> 'stage', '') IS DISTINCT FROM e.stage)", ''],
   'two-return': ['  DROP FUNCTION IF EXISTS public.wb_card_return(text, text, text);', ''],
   'inherit': ["IF cur.id IS NULL AND q.kind IN ('place', 'docs') THEN", 'IF false THEN'],
+  'inherit-self': ["AND state IN ('recorded', 'returned') ORDER BY updated_at", "AND state IN ('recorded', 'returned') AND person_id IS DISTINCT FROM p_person ORDER BY updated_at"],
   'inherit-text': ["CASE WHEN cur.id IS NULL AND NOT e ? 'text' THEN old.value_text ELSE e ->> 'text' END", "e ->> 'text'"],
   'docs-past': [' AND v_on IS DISTINCT FROM old.value_on THEN', ' THEN'],
 });
@@ -234,12 +235,17 @@ const PL = 'c119-place-k1', DO = 'c119-docs-k1';
   await decide(await rowsOf(U(57)), 'حدّد القاعة'); await h(U(58), { req: PL, text: 'قاعة ب' }); assert.deepEqual([await f(U(58)), (await entry(U(57))).state], [['6:00', 'قاعة ب', null], 'withdrawn'], 'والمُعاد كذلك');
   await m(U(61), { req: DO, text: 'المكتب', on: day(4) }); await h(U(62), { req: DO, text: 'شريك أ' }); assert.deepEqual(await f(U(62)), [null, 'شريك أ', day(4)]); await m(U(63), { req: DO, on: day(5) }); assert.deepEqual(await f(U(63)), [null, 'شريك أ', day(5)]);
   await h(U(64), { req: DO, text: 'شريك ب', on: '' }); assert.deepEqual(await f(U(64)), [null, 'شريك ب', null]);
+  /* والجواب القائم له هو: المكتب يسجّل الوقت وحده نيابةً عنه من شاشة قديمة، أو هو من جهاز آخر */
+  await m(U(81), { req: PL, time: '', text: 'القاعة المؤكدة' }); await decide(await rowsOf(U(81))); await fine(office('k1', 'mgr', { entries: [{ id: U(82), req: PL, time: '9:30' }] })); assert.deepEqual([await f(U(82)), (await entry(U(81))).state, (await entry(U(82))).ok], [['9:30', 'القاعة المؤكدة', null], 'withdrawn', false]);
+  await m(U(83), { req: PL, text: 'قاعة أخرى' }); assert.deepEqual(await f(U(83)), ['9:30', 'قاعة أخرى', null]); await m(U(84), { req: PL, time: '', text: 'قاعة أخرى' }); assert.deepEqual(await f(U(84)), [null, 'قاعة أخرى', null]);
+  await m(U(85), { req: DO, text: 'المكتب', on: day(4) }); await fine(office('k1', 'mgr', { entries: [{ id: U(86), req: DO, text: 'مكتب آخر' }] })); assert.deepEqual(await f(U(86)), [null, 'مكتب آخر', day(4)]);
+  await h(U(87), { req: DO, text: 'شريك ب', on: '' });
   /* القرار والنص قيمة واحدة: لا يُورثان */
   await m(U(65), { req: 'dc', choice: 'accepted', on: day(-1), text: 'م' }); await h(U(66), { req: 'dc', choice: 'waiting' }); assert.deepEqual(await seen(U(66)), { choice: 'waiting' });
-  ok('سطر جديد على جواب غيره: ما لم يذكره يبقى، والفارغ يمحو');
-  await h(U(64), { req: DO, text: 'شريك ب', on: day(5) }); await db.query(`update wb_card_entries set value_on=$2 where id=$1`, [U(64), day(-3)]);
-  await fine(go([{ id: U(64), req: DO, text: 'شريك ج', on: day(-3) }, { id: U(66), req: 'dc', choice: 'waiting', text: 'معه' }], H)); assert.deepEqual([await f(U(64)), (await entry(U(66))).text], [[null, 'شريك ج', day(-3)], 'معه'], 'اليوم نفسه ولو مضى، ولا يقف ما أُرسل معه');
-  await bad(() => go([{ id: U(64), req: DO, text: 'شريك ج', on: day(-2) }], H), 'invalid', /^اليوم الذي تكون فيه الوثائق جاهزة مضى/); await bad(() => go([{ id: U(67), req: DO, text: 'نسخة', on: day(-2) }]), 'invalid', /جاهزة مضى/); await m(U(67), { req: DO, text: 'نسخة', on: day(-3) }); assert.deepEqual(await f(U(67)), [null, 'نسخة', day(-3)], 'ونسخة «عدّله» كالسطر المحفوظ');
+  ok('سطر جديد على جواب قائم، له أو لغيره: ما لم يذكره يبقى، والفارغ يمحو');
+  await h(U(87), { req: DO, text: 'شريك ب', on: day(5) }); await db.query(`update wb_card_entries set value_on=$2 where id=$1`, [U(87), day(-3)]);
+  await fine(go([{ id: U(87), req: DO, text: 'شريك ج', on: day(-3) }, { id: U(66), req: 'dc', choice: 'waiting', text: 'معه' }], H)); assert.deepEqual([await f(U(87)), (await entry(U(66))).text], [[null, 'شريك ج', day(-3)], 'معه'], 'اليوم نفسه ولو مضى، ولا يقف ما أُرسل معه');
+  await bad(() => go([{ id: U(87), req: DO, text: 'شريك ج', on: day(-2) }], H), 'invalid', /^اليوم الذي تكون فيه الوثائق جاهزة مضى/); await bad(() => go([{ id: U(67), req: DO, text: 'نسخة', on: day(-2) }]), 'invalid', /جاهزة مضى/); await m(U(67), { req: DO, text: 'نسخة', on: day(-3) }); assert.deepEqual(await f(U(67)), [null, 'نسخة', day(-3)], 'ونسخة «عدّله» كالسطر المحفوظ');
   await bad(() => go([{ id: U(68), req: 'dt', on: day(-3) }]), 'invalid', /مضى/); await fine(go([{ id: U(67), req: DO, remove: true }, { id: U(66), req: 'dc', remove: true }], M), [{ entry: U(66), req: 'dc', why: 'taken' }]); await bad(() => go([{ id: U(69), req: DO, on: day(-3) }]), 'invalid', /جاهزة مضى/);
   ok('يوم الوثائق المحفوظ يُرفض حين يتغيّر إلى يوم مضى وحده');
 }
