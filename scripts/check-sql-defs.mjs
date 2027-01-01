@@ -20,6 +20,7 @@ export const ALLOWLIST = {
   'function:public.wb_card_write(text,text,text,jsonb,uuid)': 'v6_119 حقول بطاقة المالك (الجهة والوقت والاختيار واليوم المقترح)، ونسخة v6_118 باقية باسم wb_card_write_118 للتراجع',
   'function:public.wb_card_view(text)': 'v6_119 رأس البطاقة واليوم المقترح وما أكّده المكتب، ونسخة v6_118 باقية باسم wb_card_view_118',
   'function:public.wb_card_dates(text,jsonb,text,text)': 'v6_119 موعد البوابة من كل الأيام المؤكدة لا من آخرها، ونسخة v6_118 باقية باسم wb_card_dates_118',
+  'function:public.wb_card_members(text,jsonb)': 'v6_119 غلاف يقارن الجهة والجواب ثم يستدعي wb_card_members_118',
   'function:public.wb_card_undo(jsonb)': 'v6_119 تراجع التأكيد والرأس، والبوابة من ذاكرتها، وما عداها يمرّ إلى wb_card_undo_118',
   'function:public.wb_can_see_council(text)': 'v6_62c أغلق الوصول افتراضياً، v6_71 أضاف الكيانات، v6_83 جعلها غلافاً لمركز الصلاحيات',
   'function:public.wb_council_role(text)': 'v6_62c الوصول المغلق ثم v6_71 وراثة دور الكيان',

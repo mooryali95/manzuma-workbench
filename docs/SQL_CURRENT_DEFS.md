@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 88 (غير المطبّق: 1). الكائنات: 375.
+الترحيلات: 88 (غير المطبّق: 1). الكائنات: 376.
 
 ## الدوال (FUNCTION)
 
@@ -74,12 +74,13 @@
 | `public.wb_card_hit(text,wb_card_links,jsonb)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_link(text,text,date)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_links_state()` | `v6_118_plan_cards.sql` | — |
-| `public.wb_card_members(text,jsonb)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_members(text,jsonb)` | `v6_119_card_answers.sql` «غير مطبّق» | `v6_118_plan_cards.sql` |
 | `public.wb_card_office_send(text,text,uuid,jsonb)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_open(text)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_page(wb_card_links)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_person_used(text,text)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_req_lock()` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_return(text,text,text,jsonb)` | `v6_119_card_answers.sql` «غير مطبّق» | — |
 | `public.wb_card_return(text,text,text)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_review(text,text,text)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_seats(text)` | `v6_118_plan_cards.sql` | — |
