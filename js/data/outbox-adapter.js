@@ -15,13 +15,15 @@ import { own } from '../own-action.js';
 
 const nav = () => (typeof navigator !== 'undefined' ? navigator : { onLine: true });
 
+const READ_CALLS = { cardCall: ['links_state', 'ties', 'removed'], unifyCall: ['state', 'preview'] };
 /* كل ما لم يُعرَّف في المحوّل يُمرَّر إلى remote؛ والحساس منه يُرفض دون اتصال */
 const face = (self) => new Proxy(self, {
   get: (t, p) => {
     if (p in t) { const own = Reflect.get(t, p); return typeof own === 'function' ? own.bind(t) : own; }
     const v = t.remote?.[p];
     if (typeof v !== 'function') return v;
-    if (p === 'cardCall') return (fn, args) => (fn === 'links_state' ? t._read(() => v.call(t.remote, fn, args)) : t._sensitive('cards', () => v.call(t.remote, fn, args)));   /* حال الروابط قراءة */
+    const reads = READ_CALLS[p];   /* أسماء داخل الدالة تقرأ ولا تكتب */
+    if (reads) return (fn, args) => (reads.includes(fn) ? t._read(() => v.call(t.remote, fn, args)) : t._sensitive(SENSITIVE_METHODS[p], () => v.call(t.remote, fn, args)));
     const kind = SENSITIVE_METHODS[p];
     if (kind) return (...a) => t._sensitive(kind, () => v.apply(t.remote, a));
     return v.bind(t.remote);

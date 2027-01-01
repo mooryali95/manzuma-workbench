@@ -80,9 +80,46 @@ export async function confirmAnswers(store, card, req, entries, after) {
     return undo;
   } catch (e) { toastError(`لم يُؤكَّد: ${why(e)}`); await freshCards(store, false); after?.(); return null; }
 }
-/* رأس البطاقة (wb_card_edit): الشريك ويوم الإعادة واليوم المقترح والمقاعد. لا شاشة له بعد.
+/* رأس البطاقة (wb_card_edit): الشريك ويوم الإعادة واليوم المقترح والمقاعد.
    patch وseen بالمفاتيح نفسها: ما يُكتب، وما كان على الشاشة. الرأس في جدول الأعمال، فتُقرأ المنصة كلها لا البطاقات وحدها */
 export const editHead = (store, card, patch, seen, after) => act(store, 'edit', { p_item: S(card.id), p_patch: patch, p_seen: seen }, `حُفظت بيانات «${card.name}»`, after, 'لم يُحفظ', fresh);
+
+/* ─── ما في البطاقة (v6_120): يُحفظ في الحال، ولكلٍّ «تراجع». والإزالة لا تمحو ما كُتب ─── */
+/* rows: [{ id, kind, title, gate, council, needed, offer }]. المعرّف من المتصفح، فالإعادة لا تضيف مرتين */
+export const addReqs = (store, card, rows, after) => act(store, 'req_add', { p_item: S(card.id), p_rows: rows }, rows.length === 1 ? `أُضيف «${rows[0].title}» إلى ${card.name}` : `أُضيف ${rows.map(r => `«${r.title}»`).join(' و')} إلى ${card.name}`, after, 'لم يُضف');
+/* من v6_120 تُرسل أسطر المطلوب كلها كما قُرئت، لا ما ظهر منها وحده: سطر عضو فرغ مقعده لا يظهر */
+const reqSeen = (store, req) => ({ title: req.row.title, offer_on: req.row.offer_on ?? null, needed: req.row.needed ?? null, council_id: req.row.council_id ?? null, phase_id: req.row.phase_id ?? null,
+  entries: (store.full.card_entries || []).filter(e => S(e.req_id) === S(req.id) && e.state !== 'withdrawn').map(e => S(e.id)) });
+export const removeReq = (store, card, req, after) => act(store, 'req_remove', { p_req: S(req.id), p_seen: reqSeen(store, req) }, `أُزيل «${req.title}» من ${card.name}. ما كُتب فيه محفوظ`, after, 'لم يُزل');
+/* «أعده»: هو «تراجع» الإزالة نفسه بلا مهلة. وتراجعه إزالة بما عليه الآن */
+export async function restoreReq(store, card, row, after) {
+  try {
+    await call(store, 'undo', { p: { kind: 'req_remove', req: S(row.id) } });
+    await freshCards(store);
+    offerUndo(`عاد «${row.title}» إلى ${card.name}`, async () => {
+      const now = (store.full.card_reqs || []).find(r => S(r.id) === S(row.id) && !r.deleted_at);
+      if (now) await call(store, 'req_remove', { p_req: S(row.id), p_seen: reqSeen(store, { id: row.id, row: now }) });
+      await freshCards(store);
+    }, after);
+    after?.();
+    return { ok: true };
+  } catch (e) { toastError(`لم يعد: ${why(e)}`); await freshCards(store, false); after?.(); return null; }
+}
+/* قراءة: مسموحة في «القيادة»، ولا تُحسب كتابة */
+export async function removedReqs(store, card) {
+  try { return await store.adapter.cardCall('removed', { p_item: S(card.id) }) || []; } catch (e) { return { error: why(e) }; }
+}
+/* «غيّر الموعد»: يعود الاختيار إلى صاحب البطاقة. الرسالة تقول ما فعله الخادم بموعد الخطة */
+export async function reopenDay(store, card, req, entry, offer, after) {
+  try {
+    const r = await call(store, 'reopen', { p_req: S(req.id), p_entry: S(entry.id), p_offer: offer || null });
+    await freshCards(store);
+    const plan = r.gate === 'moved' ? `. موعد الخطة الآن ${dayText(r.gate_on)}` : r.gate === 'kept' ? '. لم يتغيّر موعد الخطة' : '';
+    offerUndo(`${card.name}: يختار صاحب البطاقة يوماً جديداً لـ«${req.title}»${plan}`, undoing(store, r.undo, after), after);
+    after?.();
+    return { gate: r.gate, gate_on: r.gate_on };
+  } catch (e) { toastError(`لم يُحفظ: ${why(e)}`); await freshCards(store, false); after?.(); return null; }
+}
 
 /* ─── الأيام المقترحة: يوم واحد، أو تُعاد كلها ─── */
 const DAY_SAY = { fixed: '، وثُبّت في الخطة', outside: '. خارج شهر الخطة، فلم يتغيّر موعدها', no_gate: '', no_dates: '', done: '. البوابة مغلقة، فلم يتغيّر موعدها' };
