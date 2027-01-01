@@ -161,6 +161,7 @@ async function send(ids, { nothing = false } = {}) {
   for (let i = 0; i < 4 && !stop; i++) {
     const was = store.trying(), b = store.begin(ids.filter(id => !(nothing && got.has(id) && !store.unsent().includes(id))), { nothing }); if (!b) break;
     if (!keys.includes(b.key)) keys.push(b.key);
+    sentAsks[b.key] = Object.fromEntries(b.body.cards.filter(c => cleanText(c.ask)).map(c => [c.id, cleanText(c.ask)]));
     res = await post({ action: 'send', ...b.body });
     if (res.ok) { const ours = store.landed(b.key, res); take(res); b.body.cards.forEach(c => got.add(c.id)); if (!ours || (was && !was.sure) || b.body.cards.some(c => c.entries?.length >= LIMITS.entries)) continue; break; }
     if (!store.failed(b.key, res.code)) { const r = await open(); if (!r.ok) { res = r; stop = r.code || 'net'; } continue; }   /* حسمتها نافذة أخرى */
@@ -173,10 +174,14 @@ async function send(ids, { nothing = false } = {}) {
   if (['contact', 'long', 'invalid'].includes(stop)) { X.note = res.error; render(); reveal($('note')); return; }
   failNow(['net', 'server'].includes(stop) ? '' : res.error || ''); render(); say('لم يصل بعد');
 }
+/* طلب بنص طلب ينتظر الرد لا يُسجَّل مرتين، فلا يعود بمفتاح هذا الإرسال: يُقال له إنه عندهم من قبل */
+const sentAsks = {};
+const askLines = (c, keys) => { const mine = (c.asks || []).filter(x => keys.includes(x.key)), again = [...new Set(keys.map(k => sentAsks[k]?.[c.id]).filter(Boolean))].filter(x => !mine.some(y => cleanText(y.text) === x));
+  return [...mine.map(x => `وصل طلبك إلى المكتب: «${x.text}». المكتب هو من يغيّره`), ...again.map(x => `طلبك عند المكتب من قبل: «${x}». ينتظر الرد`)]; };
 /* الإيصال من الصفحة التي عادت: ما سُجّل فعلاً، وما لم يصل باسمه وسببه */
 function arrived(ids, keys, before) {
   const lost = store.lost().filter(x => !before.has(x.id));
-  const cards = ids.map(id => { const c = cardOf(id), ups = c.updates.filter(u => u.mine), mine = ups.filter(u => keys.includes(u.key)), u = mine.length || 'head' in c ? mine : ups.slice(0, 1); return { id, name: c.name, lines: [...u.flatMap(updateLines), ...(c.asks || []).filter(x => keys.includes(x.key)).map(x => `وصل طلبك إلى المكتب: «${x.text}». المكتب هو من يغيّره`)], lost: lost.filter(x => x.card === id) }; });
+  const cards = ids.map(id => { const c = cardOf(id), ups = c.updates.filter(u => u.mine), mine = ups.filter(u => keys.includes(u.key)), u = mine.length || 'head' in c ? mine : ups.slice(0, 1); return { id, name: c.name, lines: [...u.flatMap(updateLines), ...askLines(c, keys)], lost: lost.filter(x => x.card === id) }; });
   for (const x of lost.filter(y => !ids.includes(y.card))) { const at = cards.find(y => y.id === x.card); if (at) at.lost.push(x); else cards.push({ id: x.card, name: x.name, lines: [], lost: [x], gone: true }); }
   if (!ids.length) { X.note = lost.length ? '' : 'لا جديد يُرسل.'; render(); return; }
   X.ui.more.ask = false;

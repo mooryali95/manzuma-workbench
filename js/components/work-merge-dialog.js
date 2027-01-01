@@ -315,8 +315,8 @@ export function openMergeDialog(store, router, { from, into, plans = [], redraw 
   /* أسئلة البراند تُعرض مع علامته وحدها */
   const activeAsk = () => ({ ...st.p, brand: st.p.brand && st.opts.brand ? st.p.brand : st.p.brand ? { ...st.p.brand, ask: [] } : null });
   m.addEventListener('change', (e) => {
-    const t = e.target;
-    if (t.type === 'radio') { const k = t.closest('[data-wm-ask-key]').dataset.wmAskKey; st.pick[k] = t.value; if (st.miss === k) { st.miss = null; render('keep'); } }
+    const t = e.target, bar = st.leave; st.leave = null;   /* تابع بلا ضغط «تابع»: السؤال يذهب، ولا يحجب القراءة ولا سببها */
+    if (t.type === 'radio') { const k = t.closest('[data-wm-ask-key]').dataset.wmAskKey; st.pick[k] = t.value; if (st.miss === k) st.miss = null; else if (!bar) return; render('keep'); }
     else if (t.dataset.wmOpt) { st.opts[t.dataset.wmOpt] = t.checked; load(); }
   });
   if (st.step) load(); else { st.state = 'ready'; render(); }

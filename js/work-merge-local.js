@@ -266,7 +266,7 @@ function laterRun(s, r) {
 }
 /* مرآة wb_unify_dead: قيمة قديمة تشير إلى ما حُذف أو دُمج أو وُحّد بعدها لا تُعاد */
 const POINTS = { entity_id: 'entities', responsible_id: 'individuals', owner_individual_id: 'individuals', follow_council_id: 'councils', workshop_id: 'workshops', brand_id: 'brands', parent_item_id: 'items', parent_id: 'concepts', portfolio_override_id: 'portfolios' };
-const dead = (s, was, now = {}) => Object.entries(POINTS).some(([k, t]) => { if (was[k] == null || eq(was[k], now[k])) return false; const r = rowsOf(s, t).find(x => same(x.id, was[k])); return !r || !!r.deleted_at || r.unified_into != null; });
+const dead = (s, was, now = {}) => Object.entries(POINTS).some(([k, t]) => { if (was[k] == null || eq(was[k], now[k])) return false; const r = rowsOf(s, t).find(x => same(x.id, was[k])) || (k === 'parent_id' && works(s).find(x => same(x.id, was[k]))); return !r || !!r.deleted_at || r.unified_into != null; });
 
 function undo(s, a, c) {
   const r = runs(s).find(x => x.id === a.p_run && same(x.a, a.p_from));

@@ -92,6 +92,14 @@ test('المرآة: معاينة ثم توحيد ثم تراجع، وغير ال
   assert.deepEqual(runUnify(s, 'undo', { p_from: 'o', p_run: r.run }, c), { ok: true, kept: [] }); assert.deepEqual([by('p').name, by('o').unified_into, by('o').status, s.tasks[0].link_id], ['ملكة الباحث · الخطة', null, 'active', 'o']);
 });
 
+test('المرآة: شكل قديم أبوه منتجه (parent_id) يعود إليه بعد «تراجع»، هو وما تحت المنتج', () => {
+  const c = { me: 'u', owner: true, live: () => true, see: () => true, write: () => true };
+  for (const from of ['o', 'x']) {
+    const s = full([W('o', 'ملكة الباحث', { parent_id: 'x', tags: [], team_ids: [] })], { products: [P('p', 'ملكة الباحث · الخطة', { entity_type: 'منتج', parent_id: 'cb', tags: [], team_ids: [] }), W('x', 'منتج قديم', { entity_type: 'منتج', parent_id: 'c', tags: [], team_ids: [] })], concepts: [{ id: 'c', name: 'م', portfolio_id: 'f' }, { id: 'cb', name: 'ن', portfolio_id: 'f' }], portfolios: [{ id: 'f', name_ar: 'محفظة', council_id: 'k' }], councils: [{ id: 'k', name_ar: 'مجلس' }], _unify: [] });
+    const a = { p_from: from, p_into: 'p', p_opts: {} }, p = runUnify(s, 'preview', a, c); assert.deepEqual(p.stop, []); const r = runUnify(s, 'do', { ...a, p_pick: Object.fromEntries(p.ask.map(x => [x.key, 'plan'])), p_seal: p.seal }, c); assert.deepEqual(runUnify(s, 'undo', { p_from: from, p_run: r.run }, c), { ok: true, kept: [] }, from); assert.equal(s.projects.find(x => x.id === 'o').parent_id, 'x', from);
+  }
+});
+
 test('عملية من خطوات كثيرة تُرفض قبل أولها إن كان فيها موحّد، والمكان والجهة يمران', async () => {
   const s = uni({ products: [{ id: 'px', name: 'منتج', entity_type: 'منتج', parent_id: 'c' }], concepts: [{ id: 'c', name: 'م', portfolio_id: 'f' }] }), o = s.projects.find(x => x.id === 'o'), p = s.projects.find(x => x.id === 'p'); s.projects.unshift(W('k1', 'عمل أول', { parent_item_id: 'px', parent_id: 'c' }));
   const not = (ops, re = /تراجع عن التوحيد/) => assert.throws(() => M.checkUnified(s, ops), re), ok = (ops) => M.checkUnified(s, ops);

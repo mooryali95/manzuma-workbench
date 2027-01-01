@@ -53,6 +53,8 @@ export const DECK = '#roadmap?pv=year&f_o=org_m&year=2027';
 
 /* ─── النتائج ─── */
 const failures = [], errors = []; let TAG = '', n = 0;
+/* حالة وحدها: توقفها لا يمنع ما بعدها */
+export const one = async (fn) => { try { await fn(); } catch (e) { check(false, 'توقفت الحالة', String(e.message).split('\n')[0]); } };
 export const check = (ok, msg, detail = '') => { n++; if (ok) console.log(`  ✓ ${msg}`); else { failures.push(`${TAG} ${msg}`); console.log(`  ✗ ${msg}${detail ? ' — ' + detail : ''}`); } return !!ok; };
 export async function run(steps) {
   const only = process.argv[2] || '';

@@ -214,7 +214,7 @@ function askServer(cards, asks = {}) {
   return { ...srv, all, page: () => page(srv.page()), send(b) {
     const bad = b.cards.find(c => /05\d{8}/.test(c.ask || '')); if (bad) return { ok: false, code: 'contact', error: 'احذف رقم الجوال من «الطلب»' };
     const again = srv.S.keys.has(b.key), r = srv.send({ key: b.key, cards: b.cards.map(({ ask: _a, ...c }) => c) }); if (!r.ok) return r;
-    if (!again) for (const c of b.cards) if (c.ask) { all[c.id].unshift({ at: r.sent_at, key: b.key, text: c.ask, reply: null, reply_at: null }); if (Object.keys(c).length === 2) only.add(b.key + c.id); }
+    if (!again) for (const c of b.cards) if (c.ask) { if (!all[c.id].some(x => x.text === c.ask && !x.reply)) all[c.id].unshift({ at: r.sent_at, key: b.key, text: c.ask, reply: null, reply_at: null }); if (Object.keys(c).length === 2) only.add(b.key + c.id); }
     return { ...page(r), again, skipped: r.skipped, sent_at: r.sent_at };
   } };
 }
@@ -249,6 +249,10 @@ if (on('ask')) {
   /* سُحب اليوم الذي وافق عليه ثم كتب الوقت وحده: يُسأل عن اليوم، ولا يُرسل المسحوب */
   r = await L.open(null, { world: askServer([council('b', 'براند النخلة', { d: { offer: null, entries: yes } })]) }); pg = r.pg; await pg.fill('#s-dates input[type="text"] >> nth=0', 'بعد العصر'); await pg.locator('#s-dates input[type="text"]').first().blur(); assert.equal(await pg.locator('#s-dates input[type="date"]').first().inputValue(), '', 'الوقت وحده لا يعيد اليوم المسحوب إلى الحقل');
   await pg.click('#bar [data-do="send"]:visible, #guide [data-do="send"]:visible'); await pg.waitForSelector('#s-dates .bad'); assert.match(await text(pg, '#s-dates .bad'), /اختر اليوم/); assert.equal(r.sends().length, 0, 'ولا يُرسل بلا يوم'); await pg.fill('#s-dates input[type="date"] >> nth=0', '2027-02-18'); await pg.locator('#s-dates input[type="date"]').first().blur(); await pg.click('#bar [data-do="send"]:visible, #guide [data-do="send"]:visible'); await pg.waitForSelector('.arr'); const sent = JSON.stringify(r.sends()[0].cards); assert.ok(sent.includes('2027-02-18') && sent.includes('بعد العصر') && !sent.includes('2027-02-04'), sent); await done(r); ok('يوم سُحب ثم كُتب الوقت وحده: يُسأل عن اليوم ولا يُرسل المسحوب');
+
+  /* أعاد الطلب نفسه والأول ينتظر: الخادم لا يكرره، والإيصال يقول إنه عندهم لا «لا جديد» */
+  for (const more of ['', 'اجتمعنا']) { world = askServer([council('b', 'براند النخلة')], { b: [{ at: '2026-12-28T09:00:00Z', key: 'old', text: 'غيّروا الاسم', reply: null, reply_at: null }] }); r = await L.open(null, { world, scale: SHOTS ? 2 : 1 }); pg = r.pg; await pg.click('[data-do="askhead"]'); await pg.fill('[data-note="ask"]', 'غيّروا الاسم'); if (more) await pg.fill('[data-note="done"]', more); await pg.click('[data-do="sendask"]'); await pg.waitForSelector('.arr'); const got = await text(pg, '.arr'); assert.equal(world.all.b.length, 1); assert.match(got, /طلبك عند المكتب من قبل: «غيّروا الاسم»\. ينتظر الرد/); assert.doesNotMatch(got, /لا جديد/); if (more) assert.match(got, /اجتمعنا/); else { await look(pg, 'طلب مكرر'); await pic(pg, 390, '45-request-again'); } await done(r); }
+  ok('الطلب نفسه مرتين: الإيصال يقول إنه عند المكتب من قبل');
 
   /* زران لإرسال واحد: الكلمات نفسها، وتقول إن معه ما كُتب، وتتبدّل وهو يكتب */
   for (const width of [360, 390, 1280]) { r = await L.open(null, { world: askServer([council('b', 'براند النخلة')]), width, height: 800, scale: SHOTS ? 2 : 1 }); pg = r.pg; const go = (x) => (width > 600 ? pg.click(x) : pg.tap(x)), label = () => text(pg, '#o-sendask'), bar = () => pg.locator('#bar button:visible').evaluateAll(a => a.map(b => b.textContent.trim()).filter(t => /أرسل/.test(t)).join('|'));
