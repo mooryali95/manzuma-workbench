@@ -28,9 +28,9 @@ export function broken(breaks) {
 export const VERIFY = await text('docs/sql/v6_119_verify.sql');
 export const ROLLBACK = await text('docs/sql/v6_119_rollback.sql');
 
-/* load: نسخة من قاعدة بُنيت من قبل (dump)، فلا يُعاد البناء لكل سيناريو */
-export async function cardDb({ load = null } = {}) {
-  const db = new PGlite({ extensions: { btree_gist, pgcrypto }, ...(load ? { loadDataDir: load } : {}) });
+/* load: نسخة من قاعدة بُنيت من قبل (dump)، فلا يُعاد البناء لكل سيناريو. وon: اتصال بقاعدة PostgreSQL أخرى (unify-race.mjs) */
+export async function cardDb({ load = null, on = null } = {}) {
+  const db = on || new PGlite({ extensions: { btree_gist, pgcrypto }, ...(load ? { loadDataDir: load } : {}) });
   if (load) await db.exec('set search_path=public,extensions;'); else {
   await db.exec(await text('tests/sql/fixtures/activity-base.sql'));
   await db.exec('alter database postgres set search_path=public,extensions; set search_path=public,extensions;');
