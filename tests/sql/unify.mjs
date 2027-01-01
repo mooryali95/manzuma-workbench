@@ -48,9 +48,9 @@ if (!only.length || only.includes('S1')) {
   assert.equal(SQL120.slice(SQL120.lastIndexOf('SELECT\n  (SELECT count(*)')).trim(), VERIFY120.slice(VERIFY120.indexOf('SELECT\n')).trim(), 'جدول التحقق في الترحيل هو ملف التحقق نفسه');
   const def = await T.val(`select pg_get_functiondef('wb_decisions_stamp()'::regprocedure)`); assert.match(def, /unify_ctx/);
   await T.db.exec(ROLLBACK120); await T.verify('بعد تراجع v6_120'); assert.doesNotMatch(await T.val(`select pg_get_functiondef('wb_decisions_stamp()'::regprocedure)`), /unify_ctx/);
-  assert.equal(await T.val(`select count(*)::int from pg_proc where proname like 'wb\\_unify%' or proname like 'wb\\_card\\_%\\_119'`), 0);
+  assert.equal(await T.val(`select to_regclass('wb_asks')::text`), null); assert.equal(await T.val(`select count(*)::int from pg_proc where proname like 'wb\\_unify%' or proname like 'wb\\_card\\_%\\_119'`), 0);
   await no(T.db.exec(ROLLBACK120), /غير مطبّق/); await T.db.exec('rollback');
-  await T.db.exec(SQL); await all('بعد تراجع وإعادة'); await T.db.exec(ROLLBACK120); await T.db.exec(ROLLBACK); await T.db.close(); ok('S1 التطبيق والتكرار والتراجع، وتحقق v6_119 معه');
+  await T.db.exec(SQL); await all('بعد تراجع وإعادة'); await T.db.exec(`insert into wb_items(id,name,entity_type,parent_id,card_type) values('kx','بطاقة','مشروع','ca','project'); insert into wb_asks(item_id,send_key,text) values('kx','${ME(1)}','نص طلب')`); await T.db.exec(ROLLBACK120); await T.verify('والجدول باقٍ'); assert.equal(await T.val('select text from wb_asks'), 'نص طلب', 'كلام الناس لا يُمحى'); await T.db.exec(SQL); await all('وإعادة بعده'); assert.equal(await T.val('select count(*)::int from wb_asks'), 1); await T.db.exec('delete from wb_asks'); await T.db.exec(ROLLBACK120); await T.db.exec(ROLLBACK); await T.db.close(); ok('S1 التطبيق والتكرار والتراجع، وتحقق v6_119 معه');
 }
 await build(SQL);
 
