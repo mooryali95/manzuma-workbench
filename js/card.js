@@ -5,7 +5,7 @@
  */
 import { SUPABASE } from '../config.js';
 import { riyadhToday } from './dates.js';
-import { VIEWS, altMissing, barBox, blockNow, calmView, dayHint, errorField, fid, firstTab, guideBox, infoOf, namesOf, otherOf, plan, planOf, stateChip, stepsBox, undone, updateLines, weekOnly } from './card-draw.js';
+import { VIEWS, altMissing, barBox, blockNow, calmView, dayHint, errorField, fid, firstTab, guideBox, infoOf, namesOf, otherOf, plan, planOf, stateChip, stepsBox, updateLines, weekOnly } from './card-draw.js';
 import { LIMITS, cardError, cleanText, draftError, kindOf, membersInfo, newDraft, planNext, reqRows, rowError } from './card-rules.js';
 import { createStore } from './card-store.js';
 import { printer } from './card-print.js';
@@ -237,7 +237,7 @@ const ACT = {
   alt(b) { const r = reqOf(b.req); X.ui.alt[r.id] = true; fixed(r); store.other(X.view.card, r, b.slot); render({ focus: fid(r.id, b.slot, 'on') }); },
   another(b) { X.ui.extra[b.req] = (X.ui.extra[b.req] || 0) + 1; const c = here(), r = reqOf(b.req); if (r.kind === 'dates') { render(); const all = root.querySelectorAll(`[data-rq="${CSS.escape(r.id)}"] input[type="date"]`); reveal(all[all.length - 1]); } else { const id = openNext(c, r); render({ focus: fid(r.id, id, 'name') }); } },
   mine(b) { const r = reqOf(b.req), o = otherOf(r); edit(r, '', { copy: true, ...Object.fromEntries(kindOf(r.kind).fields.filter(f => o[f]).map(f => [f, o[f]])) }); render(); reveal(root.querySelector(`[data-rq="${CSS.escape(r.id)}"] input, [data-rq="${CSS.escape(r.id)}"] textarea`)); },
-  tick(b) { const c = here(), r = reqOf(b.req), v = reqRows(r, { entries: store.rows(c.id) }).find(e => e.mine !== false); if (!v || undone(v)) edit(r, '', {}); else if (v.state === 'returned') store.undo(c.id, r, ''); else store.clear(c.id, r, ''); render(); },
+  tick(b) { const r = reqOf(b.req); fixed(r); store.tick(X.view.card, r); render(); },
   choice(b) { const r = reqOf(b.req); fixed(r); store.choose(X.view.card, r, b.val, X.today); render(); },
   tab(b) { X.ui.tab[X.view.card] = b.req; render(); },
   open(b) { const r = reqOf(b.req); X.ui.open[r.id] = b.slot; render(); const el = $(fid(r.id, b.slot, 'name')) || root.querySelector('.nm.open .opt, .nm.open input'); reveal(el); },
@@ -263,7 +263,7 @@ root.addEventListener('toggle', (ev) => { const k = ev.target.dataset?.more; if 
 /* كل حرف يُحفظ، ولا يُعاد الرسم أثناء الكتابة */
 root.addEventListener('input', (ev) => {
   const el = ev.target, f = el.dataset.f, c = here(); if (!f || !c) return;
-  if (el.dataset.req) { const r = reqOf(el.dataset.req); if (!r) return; if (f === 'on' && !el.value && X.ui.alt[r.id] && r.entries.some(e => e.id === el.dataset.slot && e.on === r.offer)) store.undo(c.id, r, el.dataset.slot); else edit(r, slotOf(r, el.dataset), { [f]: el.value, ...(r.kind === 'dates' && f === 'on' && 'offer' in r ? { offer: el.value ? r.offer ?? '' : '' } : {}) }); } else {
+  if (el.dataset.req) { const r = reqOf(el.dataset.req); if (!r) return; if (f === 'on' && !el.value && X.ui.alt[r.id]) { fixed(r); store.emptied(c.id, r, el.dataset.slot); } else edit(r, slotOf(r, el.dataset), { [f]: el.value, ...(r.kind === 'dates' && f === 'on' && 'offer' in r ? { offer: el.value ? r.offer ?? '' : '' } : {}) }); } else {
     if (X.err && !X.err.req) X.err = null;
     if (f === 'blocker' || f === 'from') setBlock({ [f]: el.value }); else if (f === 'gate_on' || f === 'evidence') store.note(c.id, 'gate', { ...store.upd(c.id)?.gate, [f === 'gate_on' ? 'on' : f]: el.value }); else store.note(c.id, f, el.value);
   }

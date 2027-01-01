@@ -73,11 +73,11 @@ export const liveDays = (req, rows) => reqRows(req, { entries: rows }).filter(e 
 /* ما يُضغط من اليوم: ok المقترح، أو alt ومعه value. قبول في الجهاز وحده يغلب «البديل» المفتوح: كتبه من نافذة أخرى */
 export function dayView(X, req, rows) {
   const all = liveDays(req, rows), live = all.filter(e => !staleDay(req, e)), back = all.filter(e => staleDay(req, e)), moved = movedDay(req) && !live.some(e => e.local), v = live[0], ok = !!v && !moved && v.on === req.offer;
-  const there = req.entries.some(e => e.id === v?.id && e.state !== 'returned' && e.on === req.offer), alt = !(ok && v.local && !there) && !!(X.ui.alt[req.id] || (v && !moved && !ok));
+  const there = req.entries.some(e => e.id === v?.id && e.state !== 'returned' && e.on === req.offer), alt = !(ok && v.local && !v.sent && !there) && !!(X.ui.alt[req.id] || (v && !moved && !ok));
   return { live, back, moved, v, ok: ok && !alt, alt, slot: v?.id || back[0]?.id || (req.offer && live.length < 2 ? seat(X, req, rows, 1)[0] : ''), value: v && v.on !== req.offer ? v.on || '' : '' };
 }
-/* «البديل» مفتوح بلا يوم، ولا جواب عند المكتب وراءه */
-export const altMissing = (X, req, rows) => { if (req.kind !== 'dates' || !req.offer || datesInfo(req).on) return false; const d = dayView(X, req, rows); return d.alt && d.live.length < 2 && !d.live.some(e => e.on); };
+/* «البديل» مفتوح بلا يوم: يُسأل عنه قبل الإرسال، ولو كان عند المكتب يوم */
+export const altMissing = (X, req, rows) => { if (req.kind !== 'dates' || !req.offer || datesInfo(req).on) return false; const d = dayView(X, req, rows); return d.alt && d.live.length < 2 && !d.value; };
 export const choiceView = (X, card, v) => stillWaiting(X, card, v) ? '' : v?.choice || '';
 function drawDates(X, card, req, rows) {
   const g = card.gates.find(x => x.id === req.gate), info = datesInfo(req, g);

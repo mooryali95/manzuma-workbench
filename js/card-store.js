@@ -12,7 +12,7 @@
  * ثابت 12: ما تعرضه الشاشة هو ما يأخذه المكتب. جواب واحد كتبه وللمكتب جواب حيّ لا يراه: ينتقل إليه (جوابه) أو يصير نسخة منه (جواب غيره)، فيُعرض كاملاً قبل أن يُرسل.
  * وما عداها (confirmed chosen closed taken gone card newer '') يُنسخ نصه إلى lost أولاً، ولا يُحذف من lost إلا بيده.
  */
-import { BLOCKER_WITH, CHOICES, STAGES, blockerAnswer, cardBody, cleanText, dayText, kindOf, newDraft, sameAnswer, updatedThisWeek, wireRow } from './card-rules.js';
+import { BLOCKER_WITH, CHOICES, STAGES, blockerAnswer, cardBody, cleanText, dayText, kindOf, newDraft, reqRows, sameAnswer, updatedThisWeek, wireRow } from './card-rules.js';
 
 const QUIET = ['sent', 'cleared', 'same'], TRY = '#try', FLIGHT = 30000;   /* أقصى عمر لطلب لم يعد ردّه: مهلة الصفحة 25 ثانية */
 const MAX = { entries: 40, cards: 30, cut: 400 };
@@ -81,6 +81,8 @@ export function createStore({ read, write, now = () => Date.now(), uuid = () => 
   const over = (req, val) => { const o = ['place', 'docs'].includes(req.kind) && !val.copy && !val.remove && !alive(req, true) && alive(req, false); return o ? { ...Object.fromEntries(kindOf(req.kind).fields.map(f => [f, o[f] ?? ''])), ...val, copy: true } : val; };
   /* نسخة أُفرغت وليس لها عند المكتب شيء: لا يُطلب حذفها */
   const hollow = (key) => { const r = S.rows[key]; return !!r?.val.remove && !!r.val.was?.copy && !r.known && !inFlight(key); };
+  /* السطر كما خرج في المحاولة التي لم تُحسم: قد يكون عند المكتب الآن */
+  const flown = (key) => { if (!inFlight(key)) return null; const { card, mid } = split(key), id = S.rows[key]?.id; return S.try.body.cards.find(c => c.id === card)?.entries?.find(e => e.req === mid && e.id === id && !e.remove) || null; };
   const inFlight = (key) => !!S.try && !S.try.sure && Object.hasOwn(S.try.ats, key);
 
   /* ─── المخرج الواحد ─── */
@@ -105,9 +107,10 @@ export function createStore({ read, write, now = () => Date.now(), uuid = () => 
     if (patch.remove) return clear(card, req, slot);
     const base = !cur ? {} : cur.val.remove ? cur.val.was || {} : cur.val, val = stored || slot ? { ...base, ...patch } : over(req, { ...base, ...patch });
     if (patch.choice && !patch.again) delete val.again;
-    if (req.kind === 'decision' && patch.choice && !Object.hasOwn(patch, 'on') && patch.choice !== (base.choice ?? stored?.choice)) val.on = patch.choice === stored?.choice ? stored.on || '' : '';   /* عاد إلى المحفوظ: يومه معه */
+    if (req.kind === 'decision' && patch.choice && !Object.hasOwn(patch, 'on') && patch.choice !== (base.choice ?? stored?.choice)) { const was = flown(key) || stored; val.on = patch.choice === was?.choice ? was.on || '' : ''; }   /* عاد إلى المحفوظ أو إلى ما أُرسل: يومه معه */
     const full = { ...stored, ...val };
-    if (bare(req.kind, full) && (stored || !full.stage || full.stage === 'named')) { leave(key, id, !!stored || !!cur?.known, { ...about(card, req, stored), label: named(stored) || cur?.of.label || '' }, val); return { id, saved: save() }; }
+    const day = req.kind === 'dates' && (stored || cur?.known || inFlight(key));   /* يوم عند المكتب لا يُسحب بمسح حقله: يُسأل عن بديله، والحذف بزره وحده */
+    if (!day && bare(req.kind, full) && (stored || !full.stage || full.stage === 'named')) { leave(key, id, !!stored || !!cur?.known, { ...about(card, req, stored), label: named(stored) || cur?.of.label || '' }, val); return { id, saved: save() }; }
     set(key, { id, val, known: !!stored || !!cur?.known, of: about(card, req, stored) }, req, stored);
     return { id, saved: save() };
   }
@@ -147,9 +150,20 @@ export function createStore({ read, write, now = () => Date.now(), uuid = () => 
   /* «البديل»: قبول لم يصل إلى المكتب يُلغى، والمحفوظ يبقى حتى يكتب يوماً. ويوم سابق غيره: إصرار عليه أمام اليوم الجديد */
   function other(cardRef, req, slot) {
     load(); const key = keyOf(cardRef?.id ?? cardRef, req.id, slot), cur = rowAt(key), stored = entryBy(req, cur?.id || slot);
-    if (cur?.val.on === req.offer && !acceptance(req, stored)) { if (cleanText(cur.val.text) && cleanText(cur.val.text) !== cleanText(stored?.text) || !S.rows[key]) put(cardRef, req, slot, { on: '', offer: '' }); else undo(cardRef, req, slot); }
+    const out = flown(key) || (!S.rows[key] && ghost.rows[key]?.val) || null;   /* خرج من الجهاز: كالمحفوظ */
+    if (cur?.val.on === req.offer && !acceptance(req, out || stored)) { if (out?.on) return put(cardRef, req, slot, { on: out.on, offer: req.offer }); if (cleanText(cur.val.text) && cleanText(cur.val.text) !== cleanText(stored?.text)) put(cardRef, req, slot, { on: '', offer: '' }); else undo(cardRef, req, slot); }
     const now = rowAt(key), on = now?.val.remove ? '' : now?.val.on ?? stored?.on; if (on && on !== req.offer) return put(cardRef, req, slot, { on, offer: req.offer });
     return { saved };
+  }
+  /* مسح اليوم البديل: يعود القبول الذي عند المكتب أو في الطريق، وإلا يُسأل عن يوم */
+  function emptied(cardRef, req, slot) {
+    load(); const key = keyOf(cardRef?.id ?? cardRef, req.id, slot), cur = rowAt(key), stored = entryBy(req, cur?.id || slot), out = flown(key) || (!S.rows[key] && ghost.rows[key]?.val) || null;
+    return !acceptance(req, out || stored) ? put(cardRef, req, slot, { on: '', offer: '' }) : out ? put(cardRef, req, slot, { on: out.on, offer: req.offer }) : undo(cardRef, req, slot);
+  }
+  /* «تم»: رفعها وإرسالها في الطريق يُطلب، وعن علامة أعادها المكتب تراجع لا سحب */
+  function tick_(cardRef, req) {
+    load(); const card = cardRef?.id ?? cardRef, v = reqRows(req, { entries: rows(card) }).find(e => e.mine !== false);
+    return !v || (v.state === 'returned' && !v.local) ? put(card, req, '', {}) : v.state === 'returned' && !inFlight(keyOf(card, req.id, '')) ? undo(card, req, '') : clear(card, req, '');
   }
   /* القرار. «لم يُقرَّر بعد» فوق مثله من أسبوع سابق جواب هذا الأسبوع، ولو ضغط غيره قبله */
   function choose(cardRef, req, choice, today) {
@@ -168,13 +182,16 @@ export function createStore({ read, write, now = () => Date.now(), uuid = () => 
   }
 
   /* ─── القراءة للصفحة ─── */
-  const rows = (card) => Object.fromEntries(Object.entries({ ...ghost.rows, ...S.rows }).filter(([k]) => split(k).card === card && !hollow(k)).map(([k, r]) => { const { mid, slot } = split(k); return [slot === 'closed' ? `closed:${mid}` : r.id, { req: mid, slot, ...r.val }]; }));
+  const rows = (card) => Object.fromEntries(Object.entries({ ...ghost.rows, ...S.rows }).filter(([k]) => split(k).card === card && !hollow(k)).map(([k, r]) => { const { mid, slot } = split(k); return [slot === 'closed' ? `closed:${mid}` : r.id, { req: mid, slot, ...r.val, ...(r.of.kind === 'dates' && r.val.on && (!S.rows[k] || flown(k)?.on === r.val.on) ? { sent: true } : {}) }]; }));   /* sent: خرج هذا اليوم من الجهاز، ولم يُحسم أو لم يُقرأ */
   function upd(card, mineOnly = false) {
     const g = (f) => (S.upd[`${card}|${f}`] || (!mineOnly && ghost.upd[`${card}|${f}`]))?.val, b = g('block'), gate = g('gate') || null, done = g('done') || '', next = g('next') ?? null;
     return !b && !gate && !done && next == null ? null : { done, next, block: b?.block || null, blocker: b?.blocker || '', from: b?.from || '', with: b?.with || '', gate };
   }
   const mine = (id) => [...Object.keys(S.rows), ...Object.keys(S.upd)].filter(k => split(k).card === id && !hollow(k));
   const unsent = () => (page?.cards || []).map(c => c.id).filter(id => mine(id).length);
+
+  /* كُتب أثناء إرسال ولم يكتمل (قرار بلا يومه، بديل بلا يوم): يبقى في الجهاز ولا يُفسد غيره. والصفحة تسأل عنه قبل كل إرسال */
+  const unready = (req, r) => { const e = !r.val.remove && r.id !== 'closed' && ['dates', 'decision'].includes(req.kind) && reqRows(req, { entries: { [r.id]: { req: req.id, ...r.val } } }).find(x => x.id === r.id); return !!e && !!(req.kind === 'dates' ? !e.on : 'choice' in e && e.choice !== 'waiting' && !e.on); };
 
   /* ─── الإرسال ─── */
   function begin(ids, { nothing = false } = {}) {
@@ -185,7 +202,7 @@ export function createStore({ read, write, now = () => Date.now(), uuid = () => 
       const keys = mine(c.id);
       if (!keys.length) { if (nothing) cards.push({ id: c.id }); continue; }
       const sent = keys.filter(k => S.rows[k]).sort((a, b) => S.rows[a].at - S.rows[b].at).slice(0, MAX.entries), got = {}, entries = [];
-      for (const k of sent) { const r = S.rows[k], req = reqBy(c.id, split(k).mid); if (!req) continue; entries.push(wireRow(req, { ...r.val, ...(r.id === 'closed' ? {} : { id: r.id }) }, entryBy(req, r.id))); got[k] = r.at; }
+      for (const k of sent) { const r = S.rows[k], req = reqBy(c.id, split(k).mid); if (!req || unready(req, r)) continue; entries.push(wireRow(req, { ...r.val, ...(r.id === 'closed' ? {} : { id: r.id }) }, entryBy(req, r.id))); got[k] = r.at; }
       for (const k of keys) if (S.upd[k] && !(S.upd[k].val.block === 'yes' && !cleanText(S.upd[k].val.blocker))) got[k] = S.upd[k].at;
       const b = { ...cardBody(c.id, { ...newDraft(), ...upd(c.id, true), entries: {} }), ...(entries.length ? { entries } : {}) };
       if (onlyId(b)) continue;
@@ -244,6 +261,7 @@ export function createStore({ read, write, now = () => Date.now(), uuid = () => 
       if (n) { if (n.at === at) drop(key, mid === 'gate' ? gateFate(t, card, n.val, reply) : 'sent'); continue; }
       if (!r) continue;
       const req = reqBy(card, mid), there = entryBy(req, r.id); r.known = r.id !== 'closed';
+      if (r.at !== at && r.val.again && there?.choice === 'waiting') { const { again, ...val } = r.val; S.rows[key] = { ...r, known: true, val }; }   /* وصل جواب هذا الأسبوع، ثم ضغط غيره وعاد */
       if (r.at !== at || !req) continue;
       if (r.val.remove ? !there : sameAnswer(req, r.val, there)) { drop(key, 'sent'); continue; }
       const skip = (reply?.skipped || []).find(x => x.entry === r.id);
@@ -277,6 +295,7 @@ export function createStore({ read, write, now = () => Date.now(), uuid = () => 
       if (hasDay(req)) { drop(key, sameAnswer(req, r.val, there) ? 'same' : 'chosen'); continue; }
       if (!there) { if (r.known && MANY.includes(req.kind) && !full(req, r.val)) drop(key, ''); else if (r.known) S.rows[key] = { ...r, id: uuid(), known: false }; continue; }   /* سُحب سطره أو حلّ غيره محله: ما كتبه يبقى سطراً جديداً */
       if (!r.known) r.known = true;
+      if (r.val.remove && req.kind === 'tick' && there.state === 'returned') { drop(key, 'same'); continue; }   /* لم تصل «تم» التي رفعها */
       if (settled(req, r.val, there)) { drop(key, 'same'); continue; }
       if (there.state === 'confirmed') {
         const { name, title, ...rest } = r.val, moved = (v, w) => v !== undefined && cleanText(v) !== cleanText(w);
@@ -361,7 +380,7 @@ export function createStore({ read, write, now = () => Date.now(), uuid = () => 
 
   load();
   return {
-    put, clear, undo, accept, other, choose, note, rows, upd: (card) => upd(card), unsent, begin, landed, failed, trying, adopt, left, take,
+    put, clear, undo, accept, other, emptied, tick: tick_, choose, note, rows, upd: (card) => upd(card), unsent, begin, landed, failed, trying, adopt, left, take,
     behind,
     /* رابط مرفوض: لا صفحة يُحوَّل عليها السجل القديم، ونصه يبقى لصاحبه */
     merge: absorb,
