@@ -205,7 +205,12 @@ test('عدّ الأعضاء: المعتذر والمُعاد لا يُحسبان
 test('تغيّر اليوم المقترح: يُسأل من جديد، وجواب بلا offer لا يتغيّر', () => {
   const d = (x, offer = '2027-02-11') => { const c = council(); c.reqs[1] = q('d', 'dates', { offer, entries: [e('a', 'proposed', x)] }); return byKey(c, 'dates'); };
   const old = d({ on: '2027-02-04', offer: '2027-02-04' }); assert.deepEqual([old.moved, old.state, old.done], [true, 'empty', false]);
-  assert.equal(d({ on: '2027-02-04' }).state, 'office', 'بلا offer'); assert.equal(d({ on: '2027-02-11', offer: '2027-02-04' }).moved, false, 'اختار اليوم الجديد من قبل'); assert.equal(d({ on: '2027-02-04', offer: '2027-02-11' }).moved, false, 'أصرّ على يومه'); assert.equal(d({ on: '2027-02-04', offer: '2027-02-04' }, null).moved, false);
+  assert.equal(d({ on: '2027-02-04' }).state, 'office', 'بلا offer'); assert.equal(d({ on: '2027-02-11', offer: '2027-02-04' }).moved, false, 'اختار اليوم الجديد من قبل'); assert.equal(d({ on: '2027-02-04', offer: '2027-02-11' }).moved, false, 'أصرّ على يومه'); 
+  /* سُحب المقترح (v6_120): قبوله له يُسأل عنه من جديد، ما لم يمضِ يومه. ويوم مضى يخفيه الخادم وحده ليس سحباً */
+  assert.equal(d({ on: '2027-02-04', offer: '2027-02-04' }, null).moved, true, 'سُحب'); assert.equal(d({ on: '2027-02-09', offer: '2027-02-04' }, null).moved, false, 'يومه هو'); assert.equal(d({ on: '2027-02-04' }, null).moved, false, 'بلا مقترح من الأصل'); assert.equal(d({ on: '2026-12-02', offer: '2026-12-02' }, null).moved, false, 'مضى');
+  const gone = q('d', 'dates', { offer: null, entries: [e('a', 'proposed', { on: '2027-02-04', offer: '2027-02-04' })] }), kept = gone.entries[0];
+  assert.equal(R.movedDay(gone, kept, '2027-02-04'), true); assert.equal(R.movedDay(gone, null, '2027-02-05'), false);
+  assert.equal(R.sameAnswer(gone, { on: '2027-02-04' }, kept), false, 'كتب اليوم نفسه بعد السحب: جواب جديد'); assert.equal(R.wireRow(gone, { id: 'a', on: '2027-02-04' }, kept).offer, ''); assert.equal(R.wireRow(gone, { id: 'a', text: 'عصراً' }, kept).offer, '2027-02-04');
   const c = council(); c.reqs[1] = q('d', 'dates', { offer: '2027-02-11', entries: [e('a', 'proposed', { on: '2027-02-04', offer: '2027-02-04' })] }); assert.ok(R.cardNow(c, T).due.some(r => r.id === 'd'), '«عليه الآن» عند المكتب مثله');
   assert.equal(byKey(c, 'dates', { a: { req: 'd', on: '2027-02-04', offer: '2027-02-11' } }).state, 'device');
 });

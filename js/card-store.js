@@ -185,7 +185,7 @@ export function createStore({ read, write, now = () => Date.now(), uuid = () => 
   const rows = (card) => Object.fromEntries(Object.entries({ ...ghost.rows, ...S.rows }).filter(([k]) => split(k).card === card && !hollow(k)).map(([k, r]) => { const { mid, slot } = split(k); return [slot === 'closed' ? `closed:${mid}` : r.id, { req: mid, slot, ...r.val, ...(r.of.kind === 'dates' && r.val.on && (!S.rows[k] || flown(k)?.on === r.val.on) ? { sent: true } : {}) }]; }));   /* sent: خرج هذا اليوم من الجهاز، ولم يُحسم أو لم يُقرأ */
   function upd(card, mineOnly = false) {
     const g = (f) => (S.upd[`${card}|${f}`] || (!mineOnly && ghost.upd[`${card}|${f}`]))?.val, b = g('block'), gate = g('gate') || null, done = g('done') || '', next = g('next') ?? null, ask = g('ask') || '';
-    return !b && !gate && !done && next == null && !ask ? null : { done, next, block: b?.block || null, blocker: b?.blocker || '', from: b?.from || '', with: b?.with || '', gate, ask };
+    return !b && !gate && !done && next == null && !ask ? null : { done, next, block: b?.block || null, blocker: b?.blocker || '', from: b?.from || '', with: b?.with || '', gate, ...(ask ? { ask } : {}) };
   }
   const mine = (id) => [...Object.keys(S.rows), ...Object.keys(S.upd)].filter(k => split(k).card === id && !hollow(k));
   const unsent = () => (page?.cards || []).map(c => c.id).filter(id => mine(id).length);

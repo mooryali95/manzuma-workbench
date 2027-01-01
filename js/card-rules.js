@@ -292,12 +292,14 @@ const asked = (req) => Object.hasOwn(req, 'offer');   /* قاعدة v6_119 */
 const fieldsOf = (req, row, stored) => kindOf(req.kind).fields.filter(f => f === 'choice' ? 'choice' in row || !!stored?.choice : f === 'on' && req.kind === 'decision' ? 'choice' in row || !!stored?.choice : f !== 'offer' || asked(req));
 const plain = (f, v) => f === 'on' || f === 'offer' ? String(v ?? '').slice(0, 10) : f === 'stage' ? v || 'named' : cleanText(v);
 const STAGE_ONLY = ['stage', 'org'];
+/* سُحب المقترح وكتب يومه نفسه من جديد: هذه المرة يومه هو، لا قبول لمقترح */
+const ownNow = (req, row, stored) => req.kind === 'dates' && !req.offer && !!row.on && !!stored && movedDay(req, stored);
 export function wireRow(req, row, stored = null) {
   const head = { ...(row.id ? { id: row.id } : {}), req: req.id };
   if (row.remove) return { ...head, remove: true };
   if ('closed' in row) return { req: req.id, closed: !!row.closed };
   const x = overlay(req, stored, row), out = { ...head }, fields = fieldsOf(req, row, stored), unread = (f) => !!stored && !Object.hasOwn(stored, f);   /* حقل لم يصل في المحفوظ أصلاً: لا نعرف ما فيه، فلا نمسحه */
-  if (req.kind === 'dates' && asked(req) && !Object.hasOwn(row, 'offer')) x.offer = stored && plain('on', x.on) === plain('on', stored.on) ? stored.offer : req.offer;
+  if (req.kind === 'dates' && asked(req) && !Object.hasOwn(row, 'offer')) x.offer = stored && !ownNow(req, row, stored) && plain('on', x.on) === plain('on', stored.on) ? stored.offer : req.offer;
   if (stored && req.kind === 'members' && ['proposed', 'confirmed'].includes(stored.state) && ['name', 'title'].every(f => plain(f, x[f]) === plain(f, stored[f]))) { for (const f of STAGE_ONLY) { const v = plain(f, x[f]); if (v || !unread(f)) out[f] = v; } return out; }
   for (const f of fields) { const v = f === 'stage' && !x.stage ? '' : plain(f, x[f]); if (!v && unread(f)) continue; if (stored || row.copy) out[f] = f === 'stage' ? v || 'named' : v; else if (v) out[f] = v; }
   return out;
@@ -307,6 +309,7 @@ export function sameAnswer(req, row, stored = null) {
   if (row.remove) return !stored || stored.state === 'withdrawn';
   if ('closed' in row) return !!row.closed === !!(req.closed ?? req.closed_at);
   if (!stored || stored.state === 'withdrawn') return false;
+  if (ownNow(req, row, stored) && !Object.hasOwn(row, 'offer')) return false;
   const x = overlay(req, stored, row);
   return fieldsOf(req, row, stored).every(f => (f === 'offer' && !Object.hasOwn(row, 'offer')) || plain(f, x[f]) === plain(f, stored[f]));
 }
