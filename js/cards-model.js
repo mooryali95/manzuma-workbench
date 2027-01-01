@@ -8,7 +8,7 @@ import { addDays, clockTime, riyadhDay, riyadhToday, stampTime } from './dates.j
 import { resolveHome } from './hierarchy-model.js';
 import { SEAT_STATES, personSeatIn, seatsOf } from './seats-model.js';
 import { candidates, labelOf, whyOf, withoutTitle, nameText } from './person-names-model.js';
-import { cardNow, dayText, latestLine, openBlocker, nextMeeting, updatedThisWeek, weekStart, membersInfo, count } from './card-rules.js';
+import { cardNow, dayText, latestLine, openBlocker, nextMeeting, updatedThisWeek, weekStart, membersInfo, count, wireRow } from './card-rules.js';
 import { brandCouncils } from './brand-journey-model.js';
 import { fixCouncilName } from './terms.js';
 import { normName } from './resources-model.js';
@@ -93,8 +93,8 @@ export function cardView(full, item, { canWrite = true, owner = true, today = ri
       return { id: S(r.id), title: S(r.title), kind: r.kind, gate: r.phase_id == null ? null : S(r.phase_id), row: r, entries, known: canWrite, ...(v119 ? { offer: r.kind === 'dates' && r.offer_on >= today ? r.offer_on : null } : {}),   /* من لا يكتب لا تصله السطور، فلا يُقال له «لم يُسجَّل» */
         ...(members ? reqCount(full, r, { canRead: canWrite, owner }) : r.kind === 'list' ? { needed: r.needed ?? null, closed: !!r.closed_at, filled: entries.filter(e => e.state === 'recorded').length } : {}) };
     });
-  const boss = v119 ? cardOwner(full, item) : null;
-  return { id: S(item.id), name: cardName(full, item), type: item.card_type, item, main, ...(v119 ? { owner: boss, head: { who: main?.name_ar ?? boss, partner: item.card_partner || null, return_on: item.card_return_on || null } } : {}), contributors: contributorsOf(full, item.id), gates, reqs, updates: updatesOf(full, item.id) };
+  const updates = updatesOf(full, item.id), boss = v119 ? cardOwner(full, item) : null;
+  return { id: S(item.id), name: cardName(full, item), type: item.card_type, item, main, ...(v119 ? { owner: boss, head: { who: main?.name_ar ?? boss, partner: item.card_partner || null, return_on: item.card_return_on || null } } : {}), contributors: contributorsOf(full, item.id), gates, reqs, updates, mine_at: main ? updates.find(u => same(u.person_id, main.id))?.at || null : null };
 }
 
 /* المجلس لقائمة الأعضاء: مجالس البراند المباشرة أولاً، ثم ما يكتب فيه. لا يُملأ شيء مسبقاً */
@@ -157,6 +157,11 @@ export const canOk = (e) => e.state === 'recorded' && !e.ok && e.choice !== 'wai
 /* ما ظهر على الشاشة من السطر، بلا الفارغ. يقبل سطر cardView وصف القاعدة */
 export const entrySeen = (e) => Object.fromEntries([['name', e.name], ['on', e.on ?? e.value_on], ['text', e.text ?? e.value_text], ['time', e.time ?? e.time_text], ['choice', e.choice], ['org', e.org]].filter(([, v]) => v != null && v !== ''));
 export const decideRows = (entries) => entries.map(e => ({ entry: e.id, seen: entrySeen(e) }));
+/* مسودة «حدّث نيابة عنه» كما تُرسل: كل سطر يبنيه wireRow فوق المحفوظ منه. draft.entries: { [المعرّف]: سطر بحقول نوعه كلها } */
+export const wireDraft = (card, draft) => ({ ...draft, entries: Object.fromEntries(Object.entries(draft.entries).map(([id, e]) => {
+  const r = card.reqs.find(q => q.id === e.req);
+  return [id, r ? wireRow(r, { id, ...e }, r.entries.find(x => x.id === id) || null) : e];
+})) });
 /* «من إدارة الجهة» (v6_119) أو «عند المكتب» */
 export const blockerWhere = (b) => (b?.from ? ` من ${b.from}` : b?.withAr ? ` عند ${b.withAr}` : '');
 

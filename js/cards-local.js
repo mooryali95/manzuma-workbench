@@ -391,7 +391,7 @@ export function runCard(s, fn, a, c, { answers: v119 = localAnswersOn() } = {}) 
     if (s.card_updates.some(u => u.send_key === a.p_key && same(u.item_id, a.p_item))) return { result: { again: true, skipped: [] } };
     return { result: write(s, a.p_item, a.p_person || null, a.p_card, a.p_key, c, v119) };
   }
-  if (fn === 'dates') { const { phase, ...result } = dates(s, a, c, v119); return { result, phase }; }
+  if (fn === 'dates') { const { phase, ...result } = dates(s, a, c, v119); return { result, phase: phase || undefined }; }
   if (fn === 'members') return { result: members(s, a.p_req, a.p_rows, c) };
   if (fn === 'return') {
     const reason = text(a.p_reason, 300, 'السبب'), e = s.card_entries.find(x => same(x.id, a.p_entry)) || deny('السطر غير موجود');
