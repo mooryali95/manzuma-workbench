@@ -827,7 +827,7 @@ steps.D = async () => {
 /* بطاقة بمجلسين لبوابة من شهرين، وقرار لم يُعتمد */
 const TWO = (() => { const d = structuredClone(ANSWERS); d.councils.push({ id: 'co2', name_ar: 'مجلس الأمناء', icon: '🏛', color: '#8B6914', sort_order: 20, is_active: true, status: 'active', seat_count: 6 });
   Object.assign(d.project_phases.find(p => p.id === 'g2'), { end_date: '2027-03-31' }); d.card_reqs.find(r => r.id === 'r2').offer_on = '2027-02-04'; Object.assign(d.card_entries.find(e => e.id === 'v3'), { choice: 'declined', value_text: 'الميزانية أعلى من الحد' });
-  d.card_reqs.push(R('b1', 'w1', 'members', 'أعضاء مجلس الأمناء', 'g2', { council_id: 'co2', sort_order: 6 }), R('b2', 'w1', 'dates', 'موعد انعقاد الأمناء', 'g2', { sort_order: 7 }), R('b3', 'w2', 'place', 'الوقت والمكان', 'h1', { sort_order: 3 }));
+  d.card_reqs.push(R('b1', 'w1', 'members', 'أعضاء مجلس الأمناء', 'g2', { council_id: 'co2', sort_order: 6 }), R('b2', 'w1', 'dates', 'موعد انعقاد الأمناء', 'g2', { offer_on: '2027-02-18', sort_order: 7 }), R('b3', 'w2', 'place', 'الوقت والمكان', 'h1', { sort_order: 3 }));
   d.card_entries.push(E('n1', 'b1', 'w1', 'proposed', { name: 'عضو أول', stage: 'agreed', channel: 'office' }), E('n2', 'b1', 'w1', 'proposed', { name: 'عضو ثان', stage: 'agreed' }), E('o1', 'b2', 'w1', 'proposed', { value_on: '2027-03-10' }), E('q1', 'b3', 'w2', 'recorded', { time_text: '5 مساءً' })); return d; })();
 steps.E = async () => {
   for (const [w, touch] of [[1280, false], [390, true]]) {
@@ -838,6 +838,9 @@ steps.E = async () => {
     /* الأيام: البوابة بعد تأكيد أول يوم */
     await req(page, 'r2').locator('[data-e="d1"][data-a="day"]').click(); await page.waitForTimeout(800); check((await last()).startsWith('براند المثال: اختير 10 فبراير'), 'رسالة اليوم باسم البطاقة', await last());
     const d2 = await text(req(page, 'b2')); check(!d2.includes('خارج شهر الخطة') && d2.includes('البوابة الآن على 10 فبراير، آخر يوم مؤكد'), 'يوم المجلس الثاني ليس «خارج شهر الخطة»', d2);
+    /* الرأس: موعد كل مجلس باسمه، وما في المجلس الواحد لا ينكسر بين سطرين (U+00A0) */
+    const hd = card(page, 'w1').locator('[data-head]'), raw = (await hd.textContent()); check((await text(hd)).replace(/\u00a0/g, ' ').includes('التاريخ: التأسيسي: 10 فبراير · الأمناء: 18 فبراير (مقترح)') && raw.includes('الأمناء:\u00a018\u00a0فبراير'), 'الرأس يسمّي موعد كل مجلس', raw);
+    const fit = await hd.evaluate(e => e.scrollWidth - e.clientWidth); check(fit <= 0 && await overflow(page) <= 0, 'ولا يفيض', String(fit)); if (SHOTS) { await hd.evaluate(e => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: join(SHOTS, `head-${w}.png`) }); }
     /* القرار بجوابه */
     await req(page, 'a3').locator('[data-a="ok"]').click(); await page.waitForTimeout(800); const chipEl = req(page, 'a3').locator('h4 .plc-chip'); check((await last()).includes('براند المثال: أُكد جواب «اعتماد النموذج»: لم يُعتمد') && (await text(chipEl)) === 'لم يُعتمد · أكّده المكتب' && await chipEl.getAttribute('data-tone') === 'mute', 'تأكيد قرار لم يُعتمد يقول جوابه بلون محايد', `${await last()} | ${await text(chipEl)}`);
     await req(page, 'a1').locator('[data-a="ok"]').click(); await page.waitForTimeout(800); const one = await last(); await req(page, 'b3').locator('[data-a="ok"]').click(); await page.waitForTimeout(800); check(one.includes('أُكد «الوقت والمكان» في براند المثال') && (await last()).includes('أُكد «الوقت والمكان» في مشروع الجهات'), 'الرسالتان لبطاقتين لا تتشابهان', await last()); check(await page.locator('.toast-undo').count() === 2, 'ولا تبقى إلا آخر رسالتين', String(await page.locator('.toast-undo').count()));
