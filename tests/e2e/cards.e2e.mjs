@@ -718,7 +718,7 @@ steps.A = async () => {
     TAG = `(A ${w})`; const { page, ctx } = await open({ data: ANSWERS, w, touch }), m = req(page, 'r1'), dt = req(page, 'r2'), pl = req(page, 'a1'), dc = req(page, 'a3'), said = (l) => text(l), entry = async (id) => (await LS(page)).card_entries.find(e => e.id === id);
     const snap = async (name, l) => { if (SHOTS) { await l.scrollIntoViewIfNeeded(); await page.mouse.move(0, 0); await l.screenshot({ path: join(SHOTS, `${name}-${w}.png`) }); } };
     /* الفعل بجانب نصه: في صفه نفسه على الشاشة الواسعة، وتحته مباشرة داخل صفه على الجوال */
-    const beside = () => page.evaluate(() => [...document.querySelectorAll('[data-card="w1"] .plc-ent > .plc-acts')].filter(a => a.getBoundingClientRect().width).filter(a => { const r = a.getBoundingClientRect(), x = a.parentElement.querySelector('.plc-ent-t').getBoundingClientRect(); return innerWidth > 700 ? r.top > x.bottom || r.bottom < x.top || r.right > x.left + 4 : r.top - x.bottom > 12; }).length);
+    const beside = () => page.evaluate(() => [...document.querySelectorAll('[data-card="w1"] .plc-ent:not(.plc-wait) > .plc-acts')].filter(a => a.getBoundingClientRect().width).filter(a => { const r = a.getBoundingClientRect(), x = a.parentElement.querySelector('.plc-ent-t').getBoundingClientRect(); return innerWidth > 700 ? r.top > x.bottom || r.bottom < x.top || r.right > x.left + 1 || x.left - r.right > 24 : r.top - x.bottom > 12; }).length);
     const clipped = () => page.evaluate(() => [...document.querySelectorAll('[data-card="w1"] *')].filter(e => e.children.length === 0 && e.textContent.trim() && e.clientWidth && (e.scrollWidth > e.clientWidth + 1) && !['INPUT', 'SELECT', 'TEXTAREA', 'OPTION'].includes(e.tagName)).map(e => e.textContent.trim().slice(0, 40)));
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `list-${w}.png`), fullPage: true });
     check(await beside() === 0, 'كل فعل بجانب نصه'); check(!(await clipped()).length, 'لا نص مقطوع', (await clipped()).join(' | ')); check(await overflow(page) <= 0, 'لا تمرير أفقي');
@@ -726,8 +726,8 @@ steps.A = async () => {
     check((await said(card(page, 'w1'))).includes('عائق من إدارة الجهة: لا مالك للبراند'), 'العائق: ممن');
     /* الأعضاء */
     const mt = await said(m); check(mt.includes('وزارة المثال') && mt.includes('جوابه: مؤكد') && mt.includes('لم يُسأل بعد'), 'الجهة والجواب', mt);
-    check(await m.locator('[data-declined="e3"]').count() === 1 && await m.locator('[data-declined="e3"] [data-a="member"]').count() === 0 && (await said(m.locator('[data-declined="e3"]'))).includes('معتذر'), 'المعتذر بلا خانة تأكيد');
-    check((await said(page.locator('.plc-side'))).includes('اسمان في'), 'ولا يُعدّ مما ينتظر'); check((await said(m.locator('h4'))).includes('1 من 6') && mt.includes('اعتذر بعد التأكيد. فرّغ مقعده من صفحة المجلس'), 'من اعتذر بعد تأكيده: مقعده لا يُحسب، ورابط تفريغه', await said(m.locator('h4')));
+    check(await m.locator('[data-declined="e3"]').count() === 1 && await m.locator('[data-declined="e3"] [data-a="mem"]').count() === 0 && (await said(m.locator('[data-declined="e3"]'))).includes('معتذر'), 'المعتذر بلا خانة تأكيد');
+    check((await said(page.locator('.plc-side'))).includes('اسمان في'), 'ولا يُعدّ مما ينتظر'); check(mt.includes('1 من 6 مقاعد') && mt.includes('اعتذر بعد التأكيد. فرّغ مقعده من صفحة المجلس'), 'من اعتذر بعد تأكيده: مقعده لا يُحسب، ورابط تفريغه', mt);
     await snap('members', m);
     /* اليوم المقترح */
     const dd = await said(dt); check(dd.includes('اليوم المقترح: الأربعاء 10 فبراير') && dd.includes('وافق على المقترح') && dd.includes('بدل 10 فبراير') && dd.includes('وافق عليه قبل تغيير المقترح'), 'اليوم المقترح وجوابه في كل حال', dd); await snap('dates', dt);
@@ -758,7 +758,7 @@ steps.A = async () => {
     /* من اعتذر بعد التأكيد: يُفرَّغ مقعده من صفحة المجلس، فيخرج من البطاقة ويؤكد بديله */
     await m.locator('[data-out] a').click(); await page.waitForTimeout(900); check(/council\?id=co1/.test(page.url()), 'الرابط يفتح مقاعد المجلس', page.url());
     await page.evaluate(() => window.__manzuma.store.actUpdate('council_seats', 's5', { status: 'vacant', individual_id: null })); await go(page, PV); check(await m.locator('[data-out]').count() === 0, 'فُرّغ مقعده: خرج من البطاقة');
-    await m.locator('[data-entry="e2"] [data-a="member-new"], [data-entry="e2"] [data-a="member"]').first().click(); await page.waitForTimeout(900); check((await entry('e2')).state === 'confirmed' || await page.locator('.modal[data-open="true"]').count() === 1, 'وبديله يؤكد مكانه');
+    await m.locator('[data-entry="e2"] [data-fresh]').click(); await page.waitForTimeout(900); check((await entry('e2')).state === 'confirmed', 'وبديله يؤكد مكانه');
     await ctx.close();
   }
   TAG = '(A)'; const past = structuredClone(ANSWERS); past.card_reqs.find(r => r.id === 'r2').offer_on = '2027-01-05'; const o = await open({ data: past }); check((await text(req(o.page, 'r2'))).includes('اليوم المقترح مضى'), 'مقترح مضى يومه: يُقال'); await o.ctx.close();

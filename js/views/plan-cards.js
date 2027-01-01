@@ -341,6 +341,7 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     const c = cardOf(d.c);
     if (d.close) { const at = Object.entries(draft.entries).find(([, e]) => e.req === d.close && 'closed' in e)?.[0] || crypto.randomUUID(); draft.entries[at] = { req: d.close, closed: t.checked }; return false; }
     if (!d.f) return false;
+    if (form.err?.field === 'req:' + d.r) { form.err = null; t.closest('fieldset')?.querySelector('[data-err]')?.remove(); }   /* يصححه الآن، فلا يبقى الخطأ فوقه */
     const r = c.reqs.find(q => q.id === d.r), old = r.entries.find(e => e.id === d.e), base = draft.entries[d.e]?.remove ? null : draft.entries[d.e];
     draft.entries[d.e] = { ...(base || fullRow(r, old)), [d.f]: t.type === 'checkbox' ? t.checked : t.value };
     if (d.f === 'on' && r.offer) draft.entries[d.e].offer = r.offer;   /* لمس اليوم جواب عن المقترح الحالي، ولو بقي اليوم نفسه. وتعديل الوقت وحده ليس كذلك */

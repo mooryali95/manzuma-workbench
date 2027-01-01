@@ -42,11 +42,17 @@
 .plc-gate{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
 .plc-last, .plc-line{ margin:0; overflow-wrap:anywhere; }
 .plc-last b{ font-weight:600; }
+/* رأس ورقته: التاريخ والشريك ويوم الإعادة */
+.plc-sheet{ margin:0; display:flex; flex-wrap:wrap; gap:4px var(--s-4); color:var(--ink-3); font-size:13px; }
+.plc-sheet span{ min-width:0; overflow-wrap:anywhere; }
+.plc-sheet b{ color:var(--ink-1); font-weight:600; }
+.plc-sheet [data-late], .plc-sheet [data-late] b{ color:var(--danger); }
+.plc-offer{ margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:4px var(--s-3); }
 .plc-line a, .plc-ent a, .plc-ok a, .plc-err a{ color:var(--gold-ink); text-decoration:underline; }
 .plc-blk{ margin:0; border-inline-start:3px solid var(--danger); padding-inline-start:var(--s-3); overflow-wrap:anywhere; }
 .plc-blk > b{ color:var(--danger); }
 .plc-blk small{ display:block; color:var(--ink-2); font-size:13px; }
-.plc-ok{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--s-2); background:var(--gold-bg-soft); border-radius:var(--r-md); padding:var(--s-2) var(--s-3); }
+.plc-ok{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2) var(--s-4); background:var(--gold-bg-soft); border-radius:var(--r-md); padding:var(--s-2) var(--s-3); }
 .plc-ok p{ margin:0; overflow-wrap:anywhere; }
 
 .plc-req{ border-top:1px dashed var(--line); padding-top:var(--s-2); display:grid; gap:var(--s-2); min-width:0; }
@@ -61,7 +67,8 @@
 .plc-ents, .plc-days{ list-style:none; margin:0; padding:0; display:grid; }
 .plc-ent, .plc-day{ display:flex; flex-wrap:wrap; align-items:center; gap:4px var(--s-3); padding:6px 0; border-bottom:1px solid var(--line); min-width:0; }
 .plc-ent:last-child, .plc-day:last-child{ border-bottom:0; }
-.plc-ent-t{ flex:1 1 200px; min-width:0; overflow-wrap:anywhere; }
+/* الفعل بجانب نصه لا في طرف الصفحة */
+.plc-ent-t{ flex:0 1 440px; min-width:0; overflow-wrap:anywhere; }
 .plc-ent-t small{ display:block; color:var(--ink-3); font-size:var(--m-sm, 12px); }
 .plc-day .plc-ent-t .plc-soft{ margin-inline-start:8px; }
 .plc-wait > .plc-acts{ flex-basis:100%; }
@@ -81,7 +88,9 @@
 .plc-fs{ border:1px solid var(--line); border-radius:var(--r-md); margin:0; padding:var(--s-2) var(--s-3) var(--s-3); display:grid; gap:var(--s-2); min-width:0; justify-items:start; background:var(--paper); }
 .plc-fs > .plc-f{ width:100%; }
 .plc-fs legend{ font-weight:700; padding:0 4px; }
-.plc-fr{ display:flex; flex-wrap:wrap; align-items:end; gap:var(--s-2); width:100%; padding-bottom:var(--s-2); border-bottom:1px dashed var(--line); }
+.plc-fr > .plc-back, .plc-fr > .plc-soft{ flex-basis:100%; margin:0; }
+.plc-fr > .btn{ align-self:end; }
+.plc-fr{ display:flex; flex-wrap:wrap; align-items:start; gap:var(--s-2); width:100%; padding-bottom:var(--s-2); border-bottom:1px dashed var(--line); }
 .plc-check{ display:inline-flex; align-items:center; gap:8px; min-height:44px; margin-inline-end:var(--s-3); cursor:pointer; }
 .plc-check input{ width:20px; height:20px; }
 .plc-none{ background:var(--paper); border:1px solid var(--line); border-radius:var(--r-lg); padding:var(--s-5); text-align:center; }
@@ -164,6 +173,7 @@
 .ph-upd b{ color:var(--danger); }
 
 @media (max-width: 900px){
+  .plc-ent-t{ flex:1 1 200px; }
   .plc{ grid-template-columns:minmax(0, 1fr); }
   .plc-main, .plc-side{ grid-column:1; grid-row:auto; }
   .plc-side{ position:static; max-height:none; scroll-margin-top:80px; }
