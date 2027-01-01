@@ -65,7 +65,7 @@ footer{ text-align:center; color:var(--ink-3); font-size:14px; padding:10px 8px 
 .gc{ font-size:15px; font-weight:700; color:var(--id-teal); }
 .gl{ font-size:22px; line-height:1.35; }
 .ga{ font-size:15px; color:var(--ink-2); }
-.gd{ font-size:16px; font-weight:700; color:var(--gold-ink); } .gd.late,.late{ color:var(--danger); }
+.gn{ white-space:nowrap; font-weight:400; } .gd{ font-size:16px; font-weight:700; color:var(--gold-ink); } .gd.late,.late{ color:var(--danger); }
 .guide .btn{ margin-top:12px; }
 
 /* ─── الخطوات ─── */
@@ -158,11 +158,11 @@ summary::after{ content:''; width:9px; height:9px; margin-inline-start:auto; mar
 
 /* ─── الشريط ─── */
 .bar{ position:sticky; bottom:0; z-index:2; background:var(--paper); border-top:1px solid var(--line-strong); padding:8px max(12px, calc(50vw - 268px)) calc(8px + env(safe-area-inset-bottom)); }
-.bar:empty,.bar.low:not(:has(.sl,.btn.line,.btn[data-do="retry"])){ display:none; }
+.bar:empty,.bar.low:not(:has(.sl:not(.dup),.btn.line)){ display:none; }
 .bar .sl{ font-size:14px; color:var(--ink-3); text-align:center; line-height:1.5; } .bar .warn{ color:var(--danger); font-weight:700; }
 .bar .sl + *{ margin-top:6px; }
 .two{ display:flex; gap:8px; } .two > *{ flex:1 1 0; min-width:0; } .two .btn{ font-size:16px; min-height:48px; padding-inline:8px; }
-.bar.low .only,.bar.low .two:not(:has(.line)){ display:none; }
+.bar.low .only,.bar.low .dup,.bar.low .two:not(:has(.line)){ display:none; }
 .ok{ text-align:center; font-weight:700; color:var(--good-ink); padding:8px; }
 .typing .bar{ padding-block:3px; } .typing .bar > :not(.sl,.keep){ display:none; }
 

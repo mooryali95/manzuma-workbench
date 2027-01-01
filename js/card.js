@@ -5,8 +5,8 @@
  */
 import { SUPABASE } from '../config.js';
 import { riyadhToday } from './dates.js';
-import { VIEWS, barBox, blockNow, calmView, dayHint, errorField, fid, firstTab, guideBox, infoOf, liveDays, namesOf, otherOf, plan, planOf, stateChip, stepsBox, updateLines, weekOnly } from './card-draw.js';
-import { LIMITS, cardError, datesInfo, kindOf, membersInfo, planNext, reqRows, rowError } from './card-rules.js';
+import { VIEWS, barBox, blockNow, calmView, dayHint, errorField, fid, firstTab, guideBox, infoOf, liveDays, namesOf, otherOf, plan, planOf, stateChip, stepsBox, stillWaiting, undone, updateLines, weekOnly } from './card-draw.js';
+import { LIMITS, cardError, cleanText, datesInfo, draftError, kindOf, membersInfo, newDraft, planNext, reqRows, rowError } from './card-rules.js';
 import { createStore } from './card-store.js';
 import { printer } from './card-print.js';
 
@@ -75,7 +75,8 @@ function paint({ all = false } = {}) {
   if (!X.page) return;
   if (X.view.v === 'list') { put($('bar'), barBox(X, null)); return; }
   const c = X.view.v === 'card' && here(); if (!c) return;
-  const g = planOf(X, c); put($('bar'), barBox(X, g)); put($('steps'), stepsBox(X, g)); if (all || !typing()) put($('guide'), guideBox(X, g));
+  const now = planOf(X, c), g = typing() && now.reason === 'bad' ? { ...now, reason: 'fill', label: now.title } : now;   /* نصف كلمة ليست خطأ: لا يُقال قبل أن يترك الحقل */
+  put($('bar'), barBox(X, g)); put($('steps'), stepsBox(X, g)); if (all || !typing()) put($('guide'), guideBox(X, g));
   for (const s of g.secs) { put(root.querySelector(`[data-state="${CSS.escape(s.key)}"]`), stateChip(s)); if (s.key === 'members') for (const r of s.reqs) { const m = membersInfo(r, reqRows(r, { entries: g.rows })), el = root.querySelector(`[data-count="${CSS.escape(r.id)}"] bdi`); if (el) el.textContent = Math.min(m.have, m.needed); } }
 }
 /* ما دامت لوحة الدليل في الشاشة فزرها هو الذهبي الوحيد، والشريط يبقى لما حُفظ وللإرسال */
@@ -93,16 +94,19 @@ function enter(v) { X.view = v; X.err = null; X.note = ''; X.ask = ''; X.landed 
 function go(v, { replace = false } = {}) { const n = (history.state?.n || 0) + (replace ? 0 : 1); enter(v); history[replace ? 'replaceState' : 'pushState']({ view: v, n }, ''); render({ head: true }); }
 
 /* إلى القسم، وعلى أول ما ينقصه */
-function goTo(key) {
+/* حيث يقول الدليل */
+function lead(g) { if (g.reason === 'send') reveal(root.querySelector('#guide .btn')); else if (g.err) showError(g.card, g.err); else goTo(g.sec || 'week', g.req); }
+function goTo(key, req = '') {
   const c = here(), s = key === 'week' ? null : infoOf(X, c).secs.find(x => x.key === key);
   if (s?.key === 'members') {
-    const rows = store.rows(c.id), bad = (r) => r.entries.find(e => e.state === 'returned' && e.mine !== false && !rows[e.id]), cur = s.reqs.find(r => r.id === X.ui.tab[c.id]), lack = (r) => { const m = membersInfo(r, reqRows(r, { entries: rows })); return m.have < m.needed; }, r = s.reqs.find(bad) || (cur && lack(cur) ? cur : s.reqs.find(lack)) || cur;
+    const rows = store.rows(c.id), bad = (r) => r.entries.find(e => e.state === 'returned' && e.mine !== false && !rows[e.id]), cur = s.reqs.find(r => r.id === X.ui.tab[c.id]), lack = (r) => { const m = membersInfo(r, reqRows(r, { entries: rows })); return m.have < m.needed; }, r = s.reqs.find(bad) || s.reqs.find(x => x.id === req && lack(x)) || (cur && lack(cur) ? cur : s.reqs.find(lack)) || cur;
     X.ui.tab[c.id] = r.id; openNext(c, r, bad(r)?.id);
   }
   render();
   const box = $('s-' + key); if (!box) return;
-  const el = [...box.querySelectorAll('input,textarea,[data-do="accept"],[data-do="tick"],[data-do="mine"],[data-do="block"],[data-do="choice"]')].find(e => e.matches('input,textarea') ? !e.value : !e.parentElement.querySelector('[aria-pressed="true"]')) || box.querySelector('input,textarea') || box.querySelector('h2');
-  box.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true });
+  const one = (s?.reqs.length > 1 && req && box.querySelector(`[data-rq="${CSS.escape(req)}"]`)) || box, r0 = s?.reqs.find(r => r.id === (req || s.q?.id)), shut = r0?.kind === 'list' && !r0.needed && s.state !== 'back' && one.querySelector('[data-do="closed"][aria-pressed="false"]');
+  const el = shut || [...one.querySelectorAll('input,textarea,[data-do="accept"],[data-do="tick"],[data-do="mine"],[data-do="block"],[data-do="choice"]')].find(e => e.matches('input,textarea') ? !e.value : !e.parentElement.querySelector('[aria-pressed="true"]')) || one.querySelector('input,textarea') || box.querySelector('h2');
+  (one === box ? box : one.previousElementSibling || one).scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true });
   const r = el.getBoundingClientRect(), b = $('bar')?.offsetHeight || 0; if (r.bottom > innerHeight - b - 8) el.scrollIntoView({ block: 'center' });
 }
 /* السطر التالي الفارغ يُفتح، أو لا شيء */
@@ -193,6 +197,16 @@ function settle() {
 /* أُوقف الرابط: ما كتبه يبقى أمامه لينسخه */
 function stopped(text) { const words = store?.text() || ''; X.page = null; root.innerHTML = calmView(text, { copy: words }); }
 
+/* ترك حقلاً فيه ما لا يُقبل: السبب تحته، ولا يتحرك الحقل الذي انتقل إليه */
+function check(id) {
+  const el = $(id), c = here(), f = el?.dataset.f; if (!c || !f || X.busy || X.err || el === document.activeElement || !cleanText(el.value)) return;
+  const r = el.dataset.req && reqOf(el.dataset.req), one = r && kindOf(r.kind).one, e = r ? reqRows(r, { entries: store.rows(c.id) }).filter(x => x.local && (one ? x.mine !== false : x.id === el.dataset.slot)).at(-1) : draftError({ ...newDraft(), ...store.upd(c.id), entries: {} }, X.today);
+  const text = r ? e && rowError(r, e, X.today) : e?.field === f ? e.text : ''; if (!text || (r && errorField(r.kind, text) !== f)) return;
+  X.err = { req: r ? r.id : '', text, at: id }; const old = document.activeElement, y = old?.getBoundingClientRect().top;
+  el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', [el.getAttribute('aria-describedby'), id + '-e'].filter(Boolean).join(' ')); el.closest('.fd').insertAdjacentHTML('beforeend', `<p class="bad" id="${id}-e" role="alert"></p>`); $(id + '-e').textContent = text;
+  if (typing()) scrollBy(0, old.getBoundingClientRect().top - y);
+}
+
 /* ─── الأفعال ─── */
 const edit = (r, slot, patch) => { const c = here(), x = store.put(c.id, r, slot, patch); if (X.err?.req === r.id) X.err = null; return x; };
 const slotOf = (r, b) => kindOf(r.kind).one ? '' : b.slot;
@@ -201,8 +215,8 @@ const setBlock = (patch) => { const c = here(), v = { ...blockNow(c, store.upd(c
 const ACT = {
   back() { if (history.state?.n) history.back(); else go({ v: 'list' }, { replace: true }); },
   go: (b) => go({ v: b.v, ...(b.card ? { card: b.card } : {}) }),
-  start(b) { go({ v: 'card', card: b.card }); const g = planOf(X, cardOf(b.card)); if (g.reason === 'send') reveal(root.querySelector('#guide .btn')); else goTo(g.sec || 'week'); },
-  fill(b) { const g = planOf(X, cardOf(b.card)); goTo(g.sec || 'week'); },
+  start(b) { go({ v: 'card', card: b.card }); lead(planOf(X, cardOf(b.card))); },
+  fill: (b) => lead(planOf(X, cardOf(b.card))),
   sec: (b) => goTo(b.key),
   send: (b) => send([b.card]),
   sendall: () => send(store.unsent()),
@@ -216,8 +230,8 @@ const ACT = {
   alt(b) { const c = here(), r = reqOf(b.req), v = liveDays(r, store.rows(c.id)).find(e => e.id === b.slot); X.ui.alt[r.id] = true; if (v?.on && v.on !== r.offer) edit(r, b.slot, { on: v.on, offer: r.offer }); render({ focus: fid(r.id, b.slot, 'on') }); },
   another(b) { X.ui.extra[b.req] = (X.ui.extra[b.req] || 0) + 1; const c = here(), r = reqOf(b.req); if (r.kind === 'dates') { render(); const all = root.querySelectorAll(`[data-rq="${CSS.escape(r.id)}"] input[type="date"]`); reveal(all[all.length - 1]); } else { const id = openNext(c, r); render({ focus: fid(r.id, id, 'name') }); } },
   mine(b) { const r = reqOf(b.req), o = otherOf(r); edit(r, '', { copy: true, ...Object.fromEntries(kindOf(r.kind).fields.filter(f => o[f]).map(f => [f, o[f]])) }); render(); reveal(root.querySelector(`[data-rq="${CSS.escape(r.id)}"] input, [data-rq="${CSS.escape(r.id)}"] textarea`)); },
-  tick(b) { const c = here(), r = reqOf(b.req); if (reqRows(r, { entries: store.rows(c.id) }).some(e => e.mine !== false)) store.clear(c.id, r, ''); else edit(r, '', {}); render(); },
-  choice(b) { const c = here(), r = reqOf(b.req), v = reqRows(r, { entries: store.rows(c.id) }).filter(e => e.mine !== false).at(-1); if (v?.choice !== b.val || v.state === 'returned') edit(r, '', { choice: b.val }); render(); },
+  tick(b) { const c = here(), r = reqOf(b.req), v = reqRows(r, { entries: store.rows(c.id) }).find(e => e.mine !== false); if (!v || undone(v)) edit(r, '', {}); else if (v.state === 'returned') store.undo(c.id, r, ''); else store.clear(c.id, r, ''); render(); },
+  choice(b) { const c = here(), r = reqOf(b.req), v = reqRows(r, { entries: store.rows(c.id) }).filter(e => e.mine !== false).at(-1); if (b.val === 'waiting' && stillWaiting(X, c, v)) edit(r, '', { choice: b.val, again: true }); else if (v?.choice !== b.val || v.state === 'returned') edit(r, '', { choice: b.val }); render(); },
   tab(b) { X.ui.tab[X.view.card] = b.req; render(); },
   open(b) { const r = reqOf(b.req); X.ui.open[r.id] = b.slot; render(); const el = $(fid(r.id, b.slot, 'name')) || root.querySelector('.nm.open .opt, .nm.open input'); reveal(el); },
   next(b) { const c = here(), r = reqOf(b.req), id = openNext(c, r); render(); reveal(id ? $(fid(r.id, id, 'name')) : $('r-' + b.slot)); },
@@ -251,7 +265,7 @@ root.addEventListener('input', (ev) => {
   paint();
 });
 root.addEventListener('keydown', (ev) => { const el = ev.target; if (ev.key !== 'Enter' || ev.isComposing || el.tagName !== 'INPUT') return; ev.preventDefault(); const all = [...(el.closest('.nm, .sec')?.querySelectorAll('input,textarea,[data-do="next"]') || [])], n = all[all.indexOf(el) + 1]; if (n) n.focus(); else el.blur(); });
-root.addEventListener('focusin', keyboard); root.addEventListener('focusout', () => { setTimeout(keyboard, 60); setTimeout(settle, 400); });   /* بعد النقرة التي أخرجته من الحقل */
+root.addEventListener('focusin', keyboard); root.addEventListener('focusout', (ev) => { const id = ev.target.dataset?.f && ev.target.id; setTimeout(keyboard, 60); setTimeout(() => { settle(); if (id) check(id); }, 400); });   /* بعد النقرة التي أخرجته من الحقل */
 visualViewport?.addEventListener('resize', keyboard);
 addEventListener('popstate', (ev) => { if (!X.page) return; enter(ev.state?.view || { v: 'list' }); render({ head: true }); });
 addEventListener('hashchange', () => { if (location.hash.slice(1).trim() !== token) location.reload(); });
