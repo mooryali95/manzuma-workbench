@@ -378,7 +378,7 @@ async function review(browser, w, h) {
   await page.locator('[data-wt-del="x2"]').focus(); await page.keyboard.press('Enter');
   await is('data-wt-del=x3', 'بعد حذف مهمة: زر التالية');
   await undo(page); await is('data-wt-del=x2', 'وبعد «تراجع»: زر العائدة');
-  await page.locator('[data-wt-tick="task:x1"]').focus(); await page.keyboard.press('Space'); await toast(page, 'أُنجزت'); await undo(page);
+  await page.locator('[data-wt-tick="task:x1"]').focus(); await page.keyboard.press('Space'); await toast(page, 'أُنجزت'); await focusOn(page, /^data-wt-tick=task:/, 'data-wt-tick=task:x1'); await undo(page);
   await is('data-wt-tick=task:x1', 'تراجع الإنجاز: خانته');
   await page.locator('[data-wp-stage="phase"]').first().focus(); await page.keyboard.press('Enter');
   await page.locator('#modal-body [data-name="name_ar"]').fill('إضافية'); await page.locator('#modal-body [data-name="end_date"]').fill(day(40)); await page.locator('#modal-confirm').click();
@@ -497,8 +497,8 @@ async function keyboard(page) {
   const label = await page.evaluate(() => document.activeElement.getAttribute('aria-label'));
   check(label === 'أنجزت: مهمة «بالمفاتيح»', 'باسمها لقارئ الشاشة', label);
   await page.keyboard.press('Space');
-  check(await toast(page, 'أُنجزت «بالمفاتيح»'), 'Space ينجزها'); await page.waitForTimeout(300);
-  check(await focusAttr(page) !== 'body', 'والتركيز لا يضيع', await focusAttr(page));
+  check(await toast(page, 'أُنجزت «بالمفاتيح»'), 'Space ينجزها');
+  await page.waitForTimeout(300); const [kept, on] = await focusOn(page, { test: x => x !== 'body' }); check(kept, 'والتركيز لا يضيع', on);
   const v = await axe(page, '.toast-undo');
   check(!v.length, 'axe: تنبيه «تراجع»', v.join(' | '));
 }
