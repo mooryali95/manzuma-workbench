@@ -1,4 +1,5 @@
-/* v6_118 «بطاقات الخطة» فوق ترحيلات الريبو كلها (PGlite). في الريبو: tests/sql/plan-cards.mjs. أسماء مخترعة وحدها. */
+/* v6_118 «بطاقات الخطة» فوق ترحيلات الريبو كلها (PGlite). في الريبو: tests/sql/plan-cards.mjs. أسماء مخترعة وحدها.
+   CARDS_119=1: الفحص نفسه على دوال v6_119 التي حلّت محل دوال v6_118. ولا يتفرّع إلا ما غيّرته v6_119 (مفاتيح الرد، وskipped بسببه، وحدّ الأيام لكل شخص) */
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -30,6 +31,12 @@ await db.exec(sql);
 const verify = (await db.exec(sql)).at(-1).rows[0];
 assert.deepEqual(Object.entries(verify).filter(([, v]) => v !== true), []); ok('الترحيل مرتين، وجدول التحقق كله true');
 assert.deepEqual((await db.query(await text('docs/sql/v6_118_verify.sql'))).rows[0], verify);
+const N119 = process.env.CARDS_119 === '1';
+if (N119) { await db.exec(await text('supabase/migrations/v6_119_card_answers.sql')); assert.deepEqual((await db.query(await text('docs/sql/v6_118_verify.sql'))).rows[0], verify); ok('v6_119 فوقه، وتحقق v6_118 ما زال كله true'); }
+/* سطر متروك: v6_119 يقول أي مطلوب ولماذا */
+const skip = (entry, req, why) => N119 ? { entry, req, why } : { entry };
+/* عينة card-open.json تشترك فيها الصفحتان، وقد تحمل مفاتيح v6_119: المقارنة على مفاتيح v6_118 */
+const bare = (p) => ({ ...p, cards: p.cards.map(({ head: _h, ...c }) => ({ ...c, reqs: c.reqs.map(({ offer: _o, ...q }) => q), updates: [] })) });
 
 const val = async (s, p) => Object.values((await db.query(s, p)).rows[0] || {})[0];
 /* تنفيذ بهوية مستخدم n (0 = الخادم) */
@@ -66,7 +73,7 @@ assert.ok(!JSON.stringify((await db.query('select * from wb_audit')).rows).inclu
 /* ─── الفتح: القائمة الثابتة ─── */
 let P = await open(T);
 assert.deepEqual(P.cards.map(c => c.id).sort(), ['k1', 'k2']);
-const CARD = ['carries', 'gates', 'id', 'mine_at', 'name', 'owner', 'portfolio', 'reqs', 'role', 'type', 'updates'];
+const CARD = ['carries', 'gates', 'id', 'mine_at', 'name', 'owner', 'portfolio', 'reqs', 'role', 'type', 'updates', ...(N119 ? ['head'] : [])].sort();
 for (const c of P.cards) assert.deepEqual(Object.keys(c).sort(), CARD);
 assert.deepEqual(Object.keys(P).sort(), ['cards', 'ok', 'person', 'today', 'until']);
 assert.deepEqual(Object.keys(P.cards[0].gates[0]).sort(), ['done_on', 'end', 'id', 'name', 'reported_on', 'start', 'status', 'when']);
@@ -96,7 +103,7 @@ for (const [c, code] of bads) assert.equal((await send(T, { key: U(i++), cards: 
 assert.equal(await val('select count(*) from wb_card_updates'), n0); ok('المرفوض يُرفض كله ولا يُحفظ منه شيء');
 /* المساهم لا يمس سطر غيره */
 r = await send(Q, { key: U(300), cards: [{ id: 'k1', entries: [{ id: E1, req: 'r1', name: 'تغيير' }] }] });
-assert.deepEqual(r.skipped, [{ entry: E1 }]); assert.equal(await val('select name from wb_card_entries where id=$1', [E1]), 'عضو أول'); ok('لا يعدّل أحد سطر غيره');
+assert.deepEqual(r.skipped, [skip(E1, 'r1', 'taken')]); assert.equal(await val('select name from wb_card_entries where id=$1', [E1]), 'عضو أول'); ok('لا يعدّل أحد سطر غيره');
 
 /* ─── من يقرأ ─── */
 const rows = (n, t) => as(n, `select count(*)::int from ${t}`);
@@ -120,11 +127,11 @@ P = await open(T); let R = P.cards.find(c => c.id === 'k1').reqs[0]; assert.deep
 m = await mem('r1', [{ entry: E2, person: 'p' }]); assert.equal(m.rows[0].seat, 3); const undo2 = m.undo;
 await calm(); await send(T, { key: U(301), cards: [{ id: 'k1', entries: [{ id: E4, req: 'r1', name: 'رابع' }, { id: U(5), req: 'r1', name: 'سالم آخر' }] }] });
 m = await mem('r1', [{ entry: E4 }, { entry: U(5), person: 'p' }]); assert.deepEqual(m.rows.map(x => x.code || x.already), ['full', true]); assert.equal((await open(T)).cards.find(c => c.id === 'k1').reqs[0].entries.length, 4); ok('الامتلاء يقف ويسأل، ومن له مقعد يُربط به بلا تكرار');
-r = await send(T, { key: U(302), cards: [{ id: 'k1', entries: [{ id: E1, req: 'r1', name: 'بعد التأكيد' }] }] }); assert.deepEqual(r.skipped, [{ entry: E1 }]);
+r = await send(T, { key: U(302), cards: [{ id: 'k1', entries: [{ id: E1, req: 'r1', name: 'بعد التأكيد' }] }] }); assert.deepEqual(r.skipped, [skip(E1, 'r1', 'confirmed')]);
 /* العينة التي تعمل عليها صفحة الجوال وصفحة المكتب بشكل ما تعيده القاعدة نفسه */
 await calm();
 const shape = (v) => Array.isArray(v) ? '[]' : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(x => [x, shape(v[x])])) : 0;
-const fixture = JSON.parse(await text('tests/fixtures/card-open.json')), real = await open(T);
+const fixture = bare(JSON.parse(await text('tests/fixtures/card-open.json'))), real = bare(await open(T));
 assert.deepEqual(shape(fixture), shape(real));
 for (const part of ['gates', 'reqs']) for (const x of fixture.cards[0][part]) assert.deepEqual(shape(x), shape(real.cards.find(c => c.id === 'k1')[part][0]));
 ok('عينة الاختبار بحقول القاعدة نفسها');
@@ -193,7 +200,7 @@ assert.equal(m.rows[0].code, 'taken'); assert.equal(await val(`select individual
 /* 3 «وافق» بعد التأكيد: على سطره وحده، والمقعد لا يتغير؛ والاسم لا يُقبل */
 r = await zs({ entries: [{ id: U(601), req: 'zr', stage: 'agreed' }] }); assert.deepEqual(r.skipped, []);
 let zq = await zreq('zr'); assert.deepEqual([zq.entries[0].stage, zq.entries[0].seat], ['agreed', 'proposed']); assert.deepEqual((await zc()).updates[0].recs, [{ req: 'zr', title: 'أعضاء', kind: 'members', stages: 1 }]);
-r = await zs({ entries: [{ ...zm(U(601), 'تغيير'), stage: 'named' }] }); assert.deepEqual(r.skipped, [{ entry: U(601) }]); ok('بعد التأكيد يُبلّغ أنه وافق، ولا يغيّر الاسم ولا المقعد');
+r = await zs({ entries: [{ ...zm(U(601), 'تغيير'), stage: 'named' }] }); assert.deepEqual(r.skipped, [skip(U(601), 'zr', 'confirmed')]); ok('بعد التأكيد يُبلّغ أنه وافق، ولا يغيّر الاسم ولا المقعد');
 /* 4 دمج المورد: العضو يبقى على البطاقة */
 await db.exec(`insert into wb_individuals(id,name_ar) values('mg','المدموج فيه')`); await db.query(`update wb_council_seats set individual_id='mg' where council_id='a2' and individual_id=$1`, [who]); await db.query('update wb_individuals set deleted_at=now() where id=$1', [who]);
 assert.equal((await zreq('zr')).entries[0].name, 'المدموج فيه'); await db.query('update wb_individuals set deleted_at=null where id=$1', [who]); await db.query(`update wb_council_seats set individual_id=$1 where council_id='a2' and individual_id='mg'`, [who]); ok('دمج المورد لا يُخفي العضو');
@@ -253,7 +260,7 @@ for (const t of cases.refused) await no(db.query(`select wb_card_text($1,300,'x'
   assert.equal(await states(), 'proposed,proposed,proposed'); assert.deepEqual(await gate(), { s: '2030-02-01', e: '2030-02-28', status: 'not_started' });
   /* الاختيار داخل الشهر يثبّت البوابة، ومكتبي ثانٍ لا يختار غيره، والتراجع يعيد كل شيء */
   s0 = await seen(); let c = await pick('dd', s0, U(801)); assert.deepEqual([c.ok, c.why, c.on, c.gate], [true, 'fixed', '2030-02-10', 'dg']); assert.deepEqual(await gate(), { s: '2030-02-01', e: '2030-02-10', status: 'not_started' }); assert.equal(await states(), 'confirmed,unchosen,unchosen');
-  assert.equal((await pick('dd', s0, U(802), null, 1)).code, 'chosen'); assert.deepEqual((await go([D(802, '2030-02-20'), D(809, '2030-02-21')])).skipped, [{ entry: U(802) }, { entry: U(809) }]); assert.equal(await states(), 'confirmed,unchosen,unchosen');
+  assert.equal((await pick('dd', s0, U(802), null, 1)).code, 'chosen'); assert.deepEqual((await go([D(802, '2030-02-20'), D(809, '2030-02-21')])).skipped, [skip(U(802), 'dd', 'closed'), skip(U(809), 'dd', 'chosen')]); assert.equal(await states(), 'confirmed,unchosen,unchosen');
   await no(as(1, 'select wb_card_undo($1)', [c.undo]), /بعد فعلك/); await as(2, 'select wb_card_undo($1)', [c.undo]); assert.equal(await states(), 'proposed,proposed,proposed'); assert.equal((await gate()).e, '2030-02-28'); await no(as(2, 'select wb_card_undo($1)', [c.undo]), /بعد فعلك/); ok('المكتب يختار ما رآه، والثاني يُخبَر، واليوم يثبت على البوابة والتراجع يعيده');
   /* حُرّكت البوابة بعد الاختيار: لا تراجع */
   c = await pick('dd', await seen(), U(801)); await as(2, `update wb_project_phases set end_date='2030-02-20' where id='dg'`); await no(as(2, 'select wb_card_undo($1)', [c.undo]), /تغيّرت البوابة/); await as(2, `update wb_project_phases set end_date='2030-02-10' where id='dg'`); await as(2, 'select wb_card_undo($1)', [c.undo]);
@@ -327,6 +334,7 @@ for (const t of cases.refused) await no(db.query(`select wb_card_text($1,300,'x'
   assert.equal((await as(1, `select wb_snap_capture('project','ks','لقطة')`)).rollup.phases_late, 2); ok('اللقطة: بلاغ في موعده لا يُعدّ متأخراً');
 }
 assert.equal(Number(await val(`select count(*) from wb_audit where err is not null`)), 0);
+if (N119) await db.exec(await text('docs/sql/v6_119_rollback.sql'));
 const back2 = await readFile(new URL('docs/sql/v6_118_rollback.sql', ROOT), 'utf8');
 await db.exec(back2); assert.equal(Number(await val(`select count(*) from pg_proc where proname like 'wb\\_card\\_%'`)), 0);
 assert.equal(await val(`select prosrc from pg_proc where proname='wb_snap_capture_core'`), CORE, 'ودالة اللقطة كما كانت'); await db.exec(sql); ok('التراجع نظيف، والترحيل يعود بعده');
