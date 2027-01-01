@@ -117,7 +117,7 @@ export function openCardHead(store, id, { ask: from = null, after = () => {} } =
       const { council } = reqCouncil(store.full, r.row, owner), all = council ? allSeats(council.id) : 0;
       return input('s:' + r.id, 'عدد المقاعد', 'number', { notes: [council ? `${esc(fixCouncilName(council.name_ar))} · <a href="#council?id=${attr(encodeURIComponent(council.id))}&sec=seats">${esc(seatsText(all).split('. ')[0])}</a>` : 'لم يُحدَّد المجلس بعد. تختاره من البطاقة.'] });
     }
-    return `<p class="ch-n">${esc(kindOf(r.kind).label)}</p>`;
+    const kind = kindOf(r.kind).label; return kind === r.title ? '' : `<p class="ch-n">${esc(kind)}</p>`;
   }
   const allSeats = (cid) => reqCount(store.full, { id: '', council_id: cid, needed: null }, { owner }).needed;
   const live = (r) => r.entries.length;
