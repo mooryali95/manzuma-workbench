@@ -266,7 +266,8 @@ export function openMergeDialog(store, router, { from, into, plans = [], redraw 
   const done = async () => { redraw(); };
   async function save() {
     st.state = 'saving'; st.err = ''; render();
-    let r; try { r = await unify(store, st.from, st.into, { ...st.opts }, picks(), st.p.seal, () => {}); } catch (e) { r = { error: S(e?.message || e) }; }
+    let now = true; const after = () => { if (!now) return reread(store).then(redraw); now = false; };   /* بعد «تراجع» من الرسالة: تُقرأ الحال ويُعاد الرسم */
+    let r; try { r = await unify(store, st.from, st.into, { ...st.opts }, picks(), st.p.seal, after); } catch (e) { r = { error: S(e?.message || e) }; }
     if (r?.ok) { await reread(store); close(); landing(st.into); await done(); return; }
     if (r?.stale) { await load('تغيّر شيء بعد المعاينة. راجعها من جديد'); return; }
     st.state = 'error'; st.retry = save; st.err = r?.busy ? (typeof r.busy === 'string' ? r.busy : 'المنصة مشغولة الآن. أعد بعد لحظة') : S(r?.error) || 'لم نعرف هل تم. أعد المحاولة'; render('err');
