@@ -34,15 +34,18 @@ const short = (name) => S(name).split(' · ')[0];
 const list = (v) => (Array.isArray(v) ? v : v ? [v] : []).filter(Boolean);
 
 /* ═══ ما قُرر من قبل: يُقرأ مرة ويُحدَّث بعد كل فعل، ولا يُطلب شيء قبل v6_120 ولا لغير المالك ═══ */
-const seen = { data: null, error: '', at: 0, wait: null };
+const seen = { data: null, error: '', at: 0, wait: null, sig: '' };
+/* ما وُحّد الآن في البيانات: إن تغيّر (نافذة أخرى، جهاز آخر) تُقرأ الحال من جديد بلا انتظار */
+const sigOf = (full) => TABLES.flatMap(([t]) => (full?.[t] || []).filter(x => x.unified_into).map(x => `${x.id}>${x.unified_into}`)).sort().join();
 const FRESH = 60000;
 const laterMap = () => prefs.getJSON('mw-merge-later', {}, isObject) || {};
 async function read(store, force = false) {
   if (seen.wait) return seen.wait;
+  const sig = sigOf(store.full); force ||= sig !== seen.sig;
   seen.wait = (async () => {
     const was = JSON.stringify([seen.data, seen.error]);
     try { const r = await loadState(store, { force }); if (r?.error) seen.error = S(r.error); else if (r) { seen.data = { not: r.not || [], done: r.done || [] }; seen.error = ''; } } catch (e) { seen.error = S(e?.message || e); }
-    seen.at = Date.now();
+    seen.at = Date.now(); seen.sig = sig;
     return JSON.stringify([seen.data, seen.error]) !== was;
   })();
   try { return await seen.wait; } finally { seen.wait = null; }
@@ -51,7 +54,7 @@ const on = (store) => unifyOn(store?.full) && isCardOwner(store);
 /* ما يُعرض الآن، ويُعاد الرسم مرة حين تصل القراءة بجديد. null: لا شيء لهذا المستخدم */
 export function mergeNow(store, redraw) {
   if (!on(store)) return null;
-  if (!seen.wait && Date.now() - seen.at > FRESH) read(store).then(changed => { if (changed) redraw?.(); });
+  if (!seen.wait && (Date.now() - seen.at > FRESH || seen.sig !== sigOf(store.full))) read(store).then(changed => { if (changed) redraw?.(); });
   const ready = !!seen.data && !seen.error;
   return { rows: ready || (seen.data && store.online === false) ? suggestions(store.full, { not: seen.data.not, later: laterMap(), today: riyadhToday() }) : [], done: seen.data?.done || [], not: seen.data?.not || [], error: seen.error };
 }
