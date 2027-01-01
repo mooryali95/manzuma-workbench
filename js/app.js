@@ -239,7 +239,7 @@ class Router {
         .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
       try { history.replaceState(history.state, '', location.pathname + location.search + '#' + view + '?' + qs); } catch {}
       this.currentRoute = { view, params: uni.params };
-      toastInfo(`وُحّد «${uni.name}» في هذا السجل`);
+      if (uni.name) toastInfo(`وُحّد «${uni.name}» في هذا السجل`);
       return this.render(arrive);
     }
     /* v6.64: رابط بمجلس حُذف أو دُمج أو أُرشف ← «كل المجالس»، ويُعاد كتابة الرابط بلا المجلس مع تنبيه مرة واحدة */

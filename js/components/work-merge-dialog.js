@@ -135,7 +135,9 @@ export function shell(cls, label, { busy = () => false } = {}) {
   const prev = document.activeElement, back = document.createElement('div'), m = document.createElement('div');
   back.className = 'backdrop'; back.dataset.open = 'true';
   m.className = `modal ${cls}`; m.dataset.open = 'true'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', label);
-  const close = () => { back.remove(); m.remove(); document.removeEventListener('keydown', key); if (prev?.isConnected) prev.focus?.({ preventScroll: true }); };
+  /* الزر الذي فتحها، أو نظيره إن أُعيد رسم الصفحة تحتها */
+  const twin = () => { const d = Object.entries(prev?.dataset || {}); return d.length ? [...document.querySelectorAll(prev.tagName)].find(x => d.every(([k, v]) => x.dataset[k] === v)) : null; };
+  const close = () => { back.remove(); m.remove(); document.removeEventListener('keydown', key); (prev?.isConnected ? prev : twin())?.focus?.({ preventScroll: true }); };
   const ask = () => { if (!busy()) close(); };
   const key = (e) => {
     if (m !== [...document.querySelectorAll('.modal[data-open="true"]')].pop()) return;
@@ -309,7 +311,10 @@ function landing(id, tries = 25) {
 /* ═══ الروابط القديمة ═══ */
 /* { params, name } لصفحة السجل الموحد بالتبويب والمستوى نفسيهما، أو null. old=1: السجل المحفوظ كما هو */
 export function unifiedRoute(full, view, params = {}) {
-  const key = view === 'item' || view === 'project' ? 'id' : view === 'brands' ? 'b' : ''; if (!key || !params[key] || params.old === '1') return null;
+  const key = view === 'item' || view === 'project' ? 'id' : view === 'brands' ? 'b' : '';
+  /* «الشجرة»: at=item:<القديم> يقف على الموحد */
+  if (params.at && unifiedKey(full, params.at) !== S(params.at)) return { params: { ...params, at: unifiedKey(full, params.at) }, name: '' };
+  if (!key || !params[key] || params.old === '1') return null;
   const kind = key === 'b' ? 'brand' : 'work', id = resolveUnified(full, kind, params[key]); if (!id) return null;
   const was = kind === 'work' ? findWork(full, params[key])?.row : (full.brands || []).find(b => S(b.id) === S(params[key]));
   return { params: { ...params, [key]: id }, name: nm(was?.name || '') };

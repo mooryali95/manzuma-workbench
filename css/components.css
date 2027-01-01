@@ -1510,9 +1510,9 @@ body.mt-open #entity-bar, body.cb-printing #entity-bar, body.mt-open #page-crumb
 .wm-note{ margin:0 0 12px; padding:10px 14px; border-radius:var(--r-md); background:var(--gold-bg-soft); border:1px solid var(--gold-mid); font-size:14px; line-height:1.7; color:var(--ink-1); }
 .wm-stop{ padding:12px 14px; border:1px solid var(--danger); border-radius:var(--r-md); background:var(--danger-bg); color:var(--ink-1); font-size:15px; line-height:1.7; }
 .wm-stop p{ margin:0; } .wm-stop p + p{ margin-top:6px; }
-.wm-modal{ width:640px; max-height:calc(100dvh - 48px); }
+.wm-modal{ width:640px; max-height:calc(100dvh - 176px); }   /* رسالة «تراجع» أسفل الشاشة لا تغطي أزرارها */
 .wm-modal .modal-head h3{ font-size:20px; outline:none; }
-.wm-modal .modal-foot .btn{ min-height:44px; min-width:104px; justify-content:center; font-size:15px; } .wm-modal .btn.sm{ font-size:14px; }
+.wm-modal .modal-foot .btn{ min-height:44px; min-width:104px; justify-content:center; font-size:15px; } .wm-modal .btn.sm{ font-size:14px; } .wm-modal .modal-body .btn{ font-size:14px; }
 .wm-modal .field input{ min-height:46px; font-size:16px; } .wm-modal .field label{ font-size:14px; font-weight:600; }
 .wm-step{ display:block; margin-top:2px; font-size:13px; color:var(--ink-3); }
 .wm-state{ margin:0; padding:10px 22px; border-top:1px solid var(--line); font-size:14px; color:var(--ink-2); }
