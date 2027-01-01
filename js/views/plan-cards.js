@@ -28,7 +28,7 @@ const S = (v) => (v == null ? '' : String(v));
    busy: فعل يُحفظ الآن، فالأزرار كلها تنتظر ولو أعيد الرسم · at: آخر زر ضُغط، يعود إليه المؤشر */
 const ui = { forms: new Map(), seat: new Map(), codes: new Map(), busy: false, at: null };
 const GATE_TONE = { done: 'good', pending: 'gold', late: 'bad', active: 'info', todo: 'mute' };
-const quote = (t) => `<p class="plc-back">أعاده المكتب: ${esc(t)}</p>`;
+const quote = (t, to = null) => `<p class="plc-back">أعاده المكتب${to ? ` إلى ${esc(nm(to.name_ar))}` : ''}: ${esc(t)}</p>`;
 
 /* ═══ رسّام لكل نوع مطلوب: (card, req, ctx) ← الجسم ═══ */
 const by = (e, ctx) => `${e.by ? `أضافه ${esc(nm(e.by.name_ar))}` : 'أضافه المكتب'} · ${esc(whenText(e.at, ctx.today))}`;
@@ -140,7 +140,7 @@ function reqForm(c, r, form, ctx) {
   if (!list.length && !F.many) list.push({ id: form.ids[r.id] ||= crypto.randomUUID() });
   const day = (e) => r.kind !== 'decision' || ['accepted', 'declined'].includes(e.choice);   /* «لم يُقرَّر بعد» بلا يوم */
   const was = (e) => { const s = ctx.v119 && r.kind === 'decision' && r.entries.find(x => x.id === e.id); return s && !s.choice && s.text ? `<p class="plc-soft">الجواب السابق: ${esc(s.text)}</p>` : ''; };
-  const row = (e) => `<div class="plc-fr">${e.state === 'returned' ? quote(e.reason) : ''}${was(e)}${F.f.filter(f => f[0] !== 'on' || day(e)).map(f => fieldHtml(f, f[0] === 'ok' ? (e.local ? !!e.ok : e.state === 'recorded') : was(e) && !e.local ? '' : e[f[0]], { c: c.id, r: r.id, e: e.id, v119: ctx.v119, min: ['dates', 'docs'].includes(r.kind), max: ['date', 'decision'].includes(r.kind) }, ctx.today)).join('')}${F.many ? btn('f-del', 'احذف السطر', { cls: 'plc-link', data: { c: c.id, r: r.id, e: e.id } }) : ''}</div>`;
+  const row = (e) => `<div class="plc-fr">${e.state === 'returned' ? quote(e.reason, e.mine === false ? e.by : null) : ''}${was(e)}${F.f.filter(f => f[0] !== 'on' || day(e)).map(f => fieldHtml(f, f[0] === 'ok' ? (e.local ? !!e.ok : e.state === 'recorded') : was(e) && !e.local ? '' : e[f[0]], { c: c.id, r: r.id, e: e.id, v119: ctx.v119, min: ['dates', 'docs'].includes(r.kind), max: ['date', 'decision'].includes(r.kind) }, ctx.today)).join('')}${F.many ? btn('f-del', 'احذف السطر', { cls: 'plc-link', data: { c: c.id, r: r.id, e: e.id } }) : ''}</div>`;
   const close = Object.values(form.draft.entries).find(e => e.req === r.id && 'closed' in e);
   return `<fieldset class="plc-fs"><legend>${esc(r.title)}</legend><small>${esc(kindOf(r.kind).fills)}</small>${left}
     ${r.offer && !list.some(e => e.on === r.offer && e.offer === r.offer) ? `<p class="plc-offer">اليوم المقترح: <b>${esc(dayText(r.offer, { weekday: true }))}</b> ${btn('f-offer', 'المقترح مناسب', { data: { c: c.id, r: r.id } })}</p>` : ''}${list.map(row).join('')}
@@ -342,7 +342,7 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     if (d.close) { const at = Object.entries(draft.entries).find(([, e]) => e.req === d.close && 'closed' in e)?.[0] || crypto.randomUUID(); draft.entries[at] = { req: d.close, closed: t.checked }; return false; }
     if (!d.f) return false;
     if (form.err?.field === 'req:' + d.r) { form.err = null; t.closest('fieldset')?.querySelector('[data-err]')?.remove(); }   /* يصححه الآن، فلا يبقى الخطأ فوقه */
-    const r = c.reqs.find(q => q.id === d.r), old = r.entries.find(e => e.id === d.e), base = draft.entries[d.e]?.remove ? null : draft.entries[d.e];
+    const r = c.reqs.find(q => q.id === d.r), old = r.entries.find(e => e.id === d.e), cleared = draft.entries[d.e]?.remove, base = cleared ? fullRow(r) : draft.entries[d.e];   /* مُسح ثم كُتب فيه: لا يعود ما مُسح */
     draft.entries[d.e] = { ...(base || fullRow(r, old)), [d.f]: t.type === 'checkbox' ? t.checked : t.value, ...(old?.mine === false && ['place', 'docs'].includes(r.kind) ? { copy: true } : {}) };   /* جواب غيره: تُرسل حقوله كلها */
     if (d.f === 'on' && r.offer) draft.entries[d.e].offer = r.offer;   /* لمس اليوم جواب عن المقترح الحالي، ولو بقي اليوم نفسه. وتعديل الوقت وحده ليس كذلك */
     if (d.f === 'choice') { draft.entries[d.e].on = ''; return true; }   /* يوم القرار السابق ليس يوم هذا */

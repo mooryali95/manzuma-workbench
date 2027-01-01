@@ -11,6 +11,7 @@
  *  (i) «بطاقاته» في ملف الفرد، والشخص المضاف يظهر في «الموارد» داخل كيانه، والمطلوبات ليست مهاماً.
  *  (1) البطاقات تتحدث وحدها بلا حدث وبلا تحميل كامل، و(2) بخادم وبث مزيفين: شارة الاتصال، والحدث لا يسرق المؤشر.
  *  (A) v6_119: الجهة والمعتذر ومقعد من اعتذر بعد التأكيد، واليوم المقترح، والوقت والمكان والوثائق والقرار و«تأكيد» و«أعده بسبب» و«تراجع»، و«حدّث نيابة عنه» بها، على 1280 و390.
+ *  (C) ما مُسح لا يعود بالكتابة، وما أُعيد إلى غيره باسمه.
  *  (B) قاعدة v6_118 وحدها: لا شيء من ذلك، والإعادة بالدالة السابقة.
  *   node tests/e2e/cards.e2e.mjs      (يحتاج playwright)
  */
@@ -769,6 +770,16 @@ steps.A = async () => {
   await card(np, 'w1').locator('[data-a="form"]').click(); const nf = np.locator('[data-form="w1"]'); await nf.locator('[data-a="f-offer"]').click(); await np.waitForTimeout(300); check(await nf.locator('[data-r="r2"][data-f="on"]').inputValue() === '2027-02-10' && await nf.locator('[data-a="f-offer"]').count() === 0 && await overflow(np) <= 0, '«المقترح مناسب» يملأ يومه، بضغطة على 320px');
   await nf.locator('[type=submit]').click(); await np.waitForTimeout(900); const ne = (await LS(np)).card_entries.find(e => e.req_id === 'r2'); check(ne?.value_on === '2027-02-10' && ne.offer_seen === '2027-02-10' && (await text(req(np, 'r2'))).includes('وافق على المقترح'), 'ويُحفظ موافقةً على المقترح', J(ne)); await n.ctx.close();
   const lead = await open({ data: ANSWERS, mode: 'lead' }); check(await lead.page.locator('[data-a="ok"]:visible, [data-a="back"]:visible, [data-a="ok-all"]:visible').count() === 0 && (await text(req(lead.page, 'a1'))).includes('القاعة الكبرى'), '«القيادة» تقرأ بلا أفعال'); await lead.ctx.close();
+};
+steps.C = async () => {
+  const data = structuredClone(ANSWERS); Object.assign(data.card_entries.find(e => e.id === 'v2'), { state: 'returned', reason: 'من بالاسم؟', person_id: 'p2', decided_at: AT }); data.card_people.push({ id: 'cpC', item_id: 'w1', individual_id: 'p2', role: 'contributor', updated_at: AT });
+  const { page, ctx } = await open({ data }), f = page.locator('[data-form="w1"]'), fld = (r, k) => f.locator(`[data-r="${r}"][data-f="${k}"]`), entries = async (r) => (await LS(page)).card_entries.filter(e => e.req_id === r && e.state !== 'withdrawn');
+  await card(page, 'w1').locator('[data-a="form"]').click(); check((await text(f)).includes('أعاده المكتب إلى هند النموذج: من بالاسم؟'), 'ما أُعيد إلى غيره يُقال إلى من', (await text(f)).slice(0, 900));
+  /* مسح كل الحقول ثم خطأ في حقل آخر ثم كتابة: ما يظهر هو ما يُحفظ */
+  await fld('a1', 'time').fill(''); await fld('a1', 'text').fill(''); await f.locator('[data-d="done"]').fill('اتصل بي 0551234567'); await f.locator('[type=submit]').click(); await page.waitForTimeout(400);
+  check(await fld('a1', 'time').inputValue() === '' && await fld('a1', 'text').inputValue() === '', 'بقي فارغاً بعد الخطأ'); await fld('a1', 'text').pressSequentially('قاعة جديدة'); check(await fld('a1', 'time').inputValue() === '', 'والكتابة لا تعيد الوقت الممسوح');
+  await fld('a2', 'on').fill(''); await f.locator('[data-d="done"]').fill('تم'); await f.locator('[type=submit]').click(); await page.waitForTimeout(900);
+  const [p1, d1] = [await entries('a1'), await entries('a2')]; check(p1.length === 1 && p1[0].value_text === 'قاعة جديدة' && !p1[0].time_text, 'المكان وحده يُحفظ كما ظهر', J(p1)); check(d1.length === 1 && d1[0].value_text === 'مكتب المشروع' && !d1[0].value_on, 'ومسح يوم وثائق كتبها غيره يبقى مسحاً', J(d1)); await ctx.close();
 };
 steps.B = async () => {
   const data = structuredClone(FIXTURE); data.card_reqs.push(R('a3', 'w1', 'decision', 'اعتماد النموذج', 'g2', { sort_order: 5 })); data.card_entries.push(E('v3', 'a3', 'w1', 'recorded', { value_text: 'اعتمدنا النموذج' }));

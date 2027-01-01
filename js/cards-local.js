@@ -110,8 +110,8 @@ function write(s, item, person, card, key, c, v119) {
     }
     if (q.kind === 'dates' && s.card_entries.some(x => same(x.req_id, q.id) && x.state === 'confirmed')) { skip(e, q, 'chosen'); continue; }
     if (e.remove) { if (cur) { Object.assign(cur, SINGLE_GONE, wiped, { name: null, title: null, updated_at: at }); touched.set(q, touched.get(q) || 0); } continue; }
-    /* سطر جديد في «الوقت والمكان» أو «الوثائق» وعليه جواب غيره: ما لم يذكره يبقى مما كتبه غيره، والفارغ يمحو */
-    const old = cur || (v119 && ['place', 'docs'].includes(q.kind) ? s.card_entries.filter(x => same(x.req_id, q.id) && ['recorded', 'returned'].includes(x.state) && S(x.person_id) !== S(person)).sort((x, y) => S(y.updated_at).localeCompare(S(x.updated_at)) || S(x.id).localeCompare(S(y.id)))[0] : null);
+    /* سطر جديد في «الوقت والمكان» أو «الوثائق» ولمطلوبه جواب قائم، أياً كان كاتبه: ما لم يذكره يبقى منه، والفارغ يمحو */
+    const old = cur || (v119 && ['place', 'docs'].includes(q.kind) ? s.card_entries.filter(x => same(x.req_id, q.id) && ['recorded', 'returned'].includes(x.state)).sort((x, y) => S(y.updated_at).localeCompare(S(x.updated_at)) || S(x.id).localeCompare(S(y.id)))[0] : null);
     const v = valueOf(q, cur || !old || 'text' in e ? e : { ...e, text: old.value_text }, old, today, v119, stages, day), many = MANY.has(q.kind);
     if (v119) v.ok_at = null;
     if (!many) for (const x of s.card_entries) if (same(x.req_id, q.id) && !same(x.id, e.id) && ['recorded', 'returned'].includes(x.state)) Object.assign(x, SINGLE_GONE, wiped, { updated_at: at });
