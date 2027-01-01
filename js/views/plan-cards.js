@@ -10,7 +10,7 @@ import { riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nameText as nm } from '../terms.js';
 import { ANSWERS, BLOCKER_WITH, CHOICES, LIMITS, LOST_WHY, OFFICE_OK, STAGES, count, dayText, draftError, gateWhen, headOf, isEmptyCard, kindOf, newDraft, planNext, reqComplete, reqRows, reqStatus, staleDay, textError } from '../card-rules.js';
-import { MIGRATION_NOTE, answerText, answersOn, blockerWhere, canOk, cardItem, cardView, cardsOn, councilChoices, daysPanel, daysSeen, decidable, liveDraft, meetingText, memberRow, membersPanel, offerNote, officeModel, settleDraft, touchRow, waitingOf, whenText, wireDraft } from '../cards-model.js';
+import { MIGRATION_NOTE, answerText, answersOn, blockerWhere, canOk, cardItem, cardView, cardsOn, councilChoices, daysPanel, daysSeen, decidable, landDraft, liveDraft, lostText, meetingText, memberRow, membersPanel, offerNote, officeModel, settleDraft, touchRow, waitingOf, whenText, wireDraft } from '../cards-model.js';
 import { CODE_TEXT, canWriteCard, chooseCouncil, chooseDay, confirmAnswers, confirmGate, confirmMembers, endBlocker, fullText, isCardOwner, lastUndos, officeSend, replyTo, returnDays, returnEntry, returnGate } from '../cards-actions.js';
 import { canWriteCouncil } from '../council-gate.js';
 import { canEditSeats, setSeatStatus } from '../seats-actions.js';
@@ -132,11 +132,15 @@ const { declined: _no, ...STAGES_118 } = STAGES;
 /* السطور التي تُعدّل هنا: ما لم يُؤكد بعد، وما كُتب الآن */
 const editable = (r, draft) => reqRows(r, draft).filter(e => ['draft', 'proposed', 'recorded', 'returned'].includes(e.state));
 /* وصل جواب بعد أن بدأ المكتب يكتب: يُقال ما هو، ويختار. ما لم يلمسه يتبعه وحده */
-const newerHtml = (c, r, form) => settleDraft(c, form.draft).newer.filter(x => x.req.id === r.id).map(x => `<div class="plc-newer" data-newer="${attr(x.id)}" role="${form.told ? 'alert' : 'status'}"><p>${x.gone ? 'حُذف بعد أن بدأت:' : 'وصل جواب أحدث:'} <b>${esc(answerText(r, x.now))}</b></p>
+/* ظهر مفتاح آخر محاولة في المحفوظ: وصلت وضاع ردها. ما أُرسل فيها ليس جواباً من غير المكتب، ولا يُرسل ثانية */
+const landed = (c, form) => !!form.last && !!form.tried && c.updates.some(u => u.send_key === form.last.key);
+const typed = (c, form) => (landed(c, form) ? landDraft(c, form.draft, JSON.parse(form.tried), form.last.body.cards[0]) : form.draft);
+const leftHtml = (x, title = '') => `<p class="plc-err" data-left>${title ? `«${esc(title)}»: ` : ''}${x.text ? `<b>${esc(x.text)}</b> · ` : ''}لم يُحفظ: ${esc(x.why)}</p>`;
+const newerHtml = (c, r, form) => settleDraft(c, typed(c, form)).newer.filter(x => x.req.id === r.id).map(x => `<div class="plc-newer" data-newer="${attr(x.id)}" role="${form.told ? 'alert' : 'status'}"><p>${x.gone ? 'حُذف بعد أن بدأت:' : 'وصل جواب أحدث:'} <b>${esc(answerText(r, x.now))}</b></p>
   <small>${x.gone ? 'إن حفظت كُتب من جديد كما تراه هنا.' : x.remove ? 'إن حفظت حُذف.' : 'إن حفظت بقي ما كتبته أنت، وما لم تغيّره يبقى كما وصل.'}</small>${btn('f-take', x.gone ? 'اتركه محذوفاً' : 'خذ الجواب الأحدث', { data: { c: c.id, r: r.id, e: x.id } })}</div>`).join('');
 function reqForm(c, r, form, ctx) {
   const F = formOf(r.kind, ctx.v119), draft = liveDraft(c, form.draft), rows = editable(r, draft), err = form.err?.field === 'req:' + r.id ? form.err.text : '';
-  const locked = r.kind === 'dates' && r.entries.some(e => e.state === 'confirmed'), left = (form.left || []).filter(x => x.req === r.id).map(x => `<p class="plc-err" data-left>${x.text ? `<b>${esc(x.text)}</b> · ` : ''}لم يُحفظ: ${esc(x.why)}</p>`).join('');
+  const locked = r.kind === 'dates' && r.entries.some(e => e.state === 'confirmed'), left = (form.left || []).filter(x => x.req === r.id).map(x => leftHtml(x)).join('');
   if (locked) return left ? `<fieldset class="plc-fs"><legend>${esc(r.title)}</legend>${left}</fieldset>` : '';
   const list = F.many ? rows : rows.slice(-1);
   if (!list.length && !F.many) list.push({ id: form.ids[r.id] ||= crypto.randomUUID() });
@@ -151,8 +155,9 @@ function reqForm(c, r, form, ctx) {
     ${err ? `<p class="plc-err" role="alert">${esc(err)}</p>` : ''}</fieldset>`;
 }
 function formHtml(c, ctx) {
-  const form = ui.forms.get(c.id), d = form.draft, err = (f) => (form.err?.field === f ? `<p class="plc-err" role="alert">${esc(form.err.text)}</p>` : ''), id = (k) => attr(`pcd-${c.id}-${k}`);
+  const form = ui.forms.get(c.id), d = form.draft, known = (form.known ||= {}), err = (f) => (form.err?.field === f ? `<p class="plc-err" role="alert">${esc(form.err.text)}</p>` : ''), id = (k) => attr(`pcd-${c.id}-${k}`);
   const area = (k, label, v, hint = '') => `<div class="plc-f"><label for="${id(k)}">${label}</label><textarea id="${id(k)}" rows="2" maxlength="${LIMITS.text}" data-d="${k}" data-c="${attr(c.id)}">${esc(v)}</textarea>${hint ? `<small>${hint}</small>` : ''}${err(k)}</div>`;
+  for (const r of c.reqs) known[r.id] = { title: r.title, kind: r.kind };   /* قد يُحذف المطلوب والنموذج مفتوح */
   /* العلامة على البوابة التي وُضعت عليها، ولو تغيّرت بوابة البطاقة. وإن أُبلغ بها أو أُغلقت بعد ذلك أُزيلت وقيل */
   const marked = d.gate && c.gates.find(x => x.id === d.gate.id);
   /* البلاغ بلاغك إن حمل مفتاح محاولتك (أو وصلت علامة البوابة قبل سطرها): تبقى، فتُعاد بمفتاحها ولا يتكرر التحديث */
@@ -160,6 +165,7 @@ function formHtml(c, ctx) {
   if (d.gate && (!marked || (!mine && (marked.reported_on || marked.status === 'completed')))) { form.note = marked ? `وصل إغلاق «${marked.name}» من قبل، فأُزيلت علامتك هنا.` : 'لم تعد البوابة في البطاقة، فأُزيلت علامتك هنا.'; d.gate = null; }
   const g = d.gate ? marked : c.now.gate, radio = (v, t) => `<label class="plc-check"><input type="radio" name="${id('block')}" value="${v}" data-d="block" data-c="${attr(c.id)}"${d.block === v ? ' checked' : ''}> ${t}</label>`;
   return `<form class="plc-form" data-form="${attr(c.id)}"${form.sending ? ' inert aria-busy="true"' : ''} aria-label="${attr(`تحديث ${c.name}`)}">
+    ${(form.left || []).filter(x => !c.reqs.some(r => r.id === x.req)).map(x => leftHtml(x, x.title || (x.req === 'gate' ? 'البوابة' : ''))).join('')}
     ${area('done', 'تم', d.done)}${area('next', 'القادم', d.next ?? d.plan, d.plan && d.next == null ? 'مأخوذ من الخطة. عدّله إن اختلف.' : '')}
     <fieldset class="plc-fs"><legend>العائق</legend>${radio('no', 'لا عائق')}${radio('yes', 'يوجد عائق')}
       ${d.block === 'yes' ? `${area('blocker', 'ما العائق؟', d.blocker)}${ctx.v119 ? `<div class="plc-f"><label for="${id('from')}">ممن؟ (اختياري)</label><input type="text" id="${id('from')}" maxlength="${LIMITS.from}" data-d="from" data-c="${attr(c.id)}" placeholder="مثل إدارة الجهة" value="${attr(d.from)}">${err('from')}</div>` : `<div class="plc-f"><label for="${id('with')}">عند من؟</label><select id="${id('with')}" data-d="with" data-c="${attr(c.id)}"><option value="">غير محدد</option>${Object.entries(BLOCKER_WITH).map(([k, t]) => `<option value="${k}"${d.with === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`}` : ''}</fieldset>
@@ -367,9 +373,14 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     ui.at = { data: null, card: 'plc-' + shown.id };
     /* آخر ما وصل قبل الحفظ. وإن تعذّرت القراءة أو طالت حُفظ فوق ما نعرفه */
     if (form.last || Object.keys(form.draft.entries).length) await during(() => Promise.race([readCards(store).catch(e => console.warn('cards read:', e?.message || e)), new Promise(r => setTimeout(r, 4000))]), ev.submitter);
-    const c = cardNowOf(shown), same = !!form.last && form.tried === JSON.stringify(form.draft), ready = settleDraft(c, form.draft), { newer } = ready;
-    if (same && c.updates.some(u => u.send_key === form.last.key)) { ui.forms.delete(c.id); toastSuccess(`حُفظ تحديث ${c.name}`); ui.at = { data: { a: 'form', c: c.id }, card: 'plc-' + c.id }; draw(); return; }   /* حُفظ وضاع رده */
+    const c = cardNowOf(shown), again = landed(c, form), same = !!form.last && form.tried === JSON.stringify(form.draft), base = typed(c, form), ready = settleDraft(c, base), { newer } = ready;
+    const lost = ready.lost.map(e => { const q = form.known?.[e.req] || { kind: 'text', title: '' }; return { req: e.req, title: q.title, text: lostText(q, e), why: LOST_WHY.gone }; }).filter(x => x.text);
+    const leave = (left) => { if (left.length) ui.forms.set(c.id, { draft: newDraft(planNext(c, today)), last: null, err: null, ids: {}, left }); else ui.forms.delete(c.id); };
     const err = draftError(ready.check, today, c.reqs), draft = wireDraft(c, ready.draft);
+    if ((again || lost.length) && isEmptyCard(draft)) {   /* حُفظ وضاع رده، أو لم يُكتب إلا في مطلوب حُذف */
+      leave(lost); if (again) toastSuccess(`حُفظ تحديث ${c.name}`); if (lost.length) toastWarn(`لم يُحفظ سطر في ${c.name}: حُذف مطلوبه. ما كتبته باقٍ في البطاقة`);
+      ui.at = { data: { a: 'form', c: c.id }, card: 'plc-' + c.id }; draw(); return;
+    }
     setForm(c.id, { err });
     if (err) { draw(); formEl(c)?.querySelector('.plc-err')?.scrollIntoView({ block: 'center' }); return; }
     /* وصل جواب يمس ما كتبه المكتب: يقف الحفظ مرة واحدة لكل جواب */
@@ -377,14 +388,19 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     if (hard.length && form.told !== told) { form.told = told; toastWarn(`لم يُحفظ بعد: وصل جواب أحدث في ${c.name}. راجعه ثم احفظ`); draw(); const at = formEl(c)?.querySelector(`[data-newer="${CSS.escape(hard[0].id)}"]`); at?.scrollIntoView({ block: 'center' }); at?.querySelector('button')?.focus({ preventScroll: true }); return; }
     /* لم يُكتب شيء، و«القادم» الظاهر من الخطة وحده: لا يُسجَّل «لا جديد» إلا بقصد */
     const send = () => during(async () => {
-      form.sending = true; const f = formEl(c); form.tried = JSON.stringify(form.draft);
+      form.sending = true; const f = formEl(c), resend = same && !newer.length && !ready.lost.length;
+      if (!resend) {   /* المسودة بعد الإرسال هي ما أُرسل: بلا ما وصل من قبل، والسطر المحذوف بمعرّفه الجديد */
+        if (again) { form.draft = base; form.last = null; }
+        for (const [id, at] of Object.entries(ready.moved)) { const { was, ...e } = form.draft.entries[id]; delete form.draft.entries[id]; form.draft.entries[at] = { ...was, ...e, was: null }; }
+      }
+      form.tried = JSON.stringify(form.draft);
       if (f) { f.inert = true; f.setAttribute('aria-busy', 'true'); f.querySelector('[type=submit]').textContent = 'جارٍ الحفظ…'; }
       ui.at = { data: { a: 'form', c: c.id }, card: 'plc-' + c.id };
       let r = null;
-      try { r = await officeSend(store, c, same && !newer.length ? null : draft, form.last, null); form.last = r.last; } finally { form.sending = false; }
+      try { r = await officeSend(store, c, resend ? null : draft, form.last, null); form.last = r.last; } finally { form.sending = false; }
       if (r.ok) {   /* ما تركه الخادم يبقى أمام المكتب باسمه وسببه */
-        const left = (r.skipped || []).map(x => { const e = ready.check.entries[x.entry], q = c.reqs.find(y => y.id === x.req); return { req: x.req || 'gate', why: LOST_WHY[x.why] || LOST_WHY[''], text: e && q ? answerText(q, e) : '' }; });
-        if (left.length) ui.forms.set(c.id, { draft: newDraft(planNext(c, today)), last: null, err: null, ids: {}, left }); else ui.forms.delete(c.id);
+        const left = lost.concat((r.skipped || []).map(x => { const e = ready.check.entries[x.entry], q = c.reqs.find(y => y.id === x.req); return { req: x.req || 'gate', why: LOST_WHY[x.why] || LOST_WHY[''], text: e && q ? answerText(q, e) : '' }; }));
+        leave(left);
       }
       draw();
     });
