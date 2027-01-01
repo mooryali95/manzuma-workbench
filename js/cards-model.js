@@ -148,7 +148,7 @@ export function offerNote(e, offer) {
 /* ما ينتظر المكتب في المطلوب، ومصدره هذا وحده: أسماء تُؤكد (لا من اعتذر)، وأيام يُختار منها، ووقت ومكان ووثائق وقرار لم تؤكد بعد.
    «لم يُقرَّر بعد» لا ينتظر المكتب. ويوم الحدث والنص والعلامة والقائمة تقبل التأكيد ولا تُحسب */
 const isWaiting = (e) => e.state === 'proposed' && e.stage !== 'declined';
-const AWAITS = { members: isWaiting, dates: (e) => e.state === 'proposed', place: (e) => e.state === 'recorded' && !e.ok, docs: (e) => e.state === 'recorded' && !e.ok,
+const AWAITS = { members: isWaiting, dates: (e) => e.state === 'proposed', place: (e) => e.state === 'recorded' && e.ok === false, docs: (e) => e.state === 'recorded' && e.ok === false,
   decision: (e) => e.state === 'recorded' && !e.ok && ['accepted', 'declined'].includes(e.choice) };
 export const waitingOf = (req) => (Object.hasOwn(AWAITS, req.kind) ? req.entries.filter(AWAITS[req.kind]).length : 0);
 /* ─── تأكيد الأجوبة (wb_card_decide): كل نوع إلا الأعضاء والأيام ─── */
