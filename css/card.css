@@ -164,7 +164,7 @@ summary::after{ content:''; width:9px; height:9px; margin-inline-start:auto; mar
 .two{ display:flex; gap:8px; } .two > *{ flex:1 1 0; min-width:0; } .two .btn{ font-size:16px; min-height:48px; padding-inline:8px; }
 .bar.low .only,.bar.low .two:not(:has(.line)){ display:none; }
 .ok{ text-align:center; font-weight:700; color:var(--good-ink); padding:8px; }
-.typing .bar{ padding-block:3px; } .typing .bar > :not(.sl){ display:none; }
+.typing .bar{ padding-block:3px; } .typing .bar > :not(.sl,.keep){ display:none; }
 
 @media (max-width:359px){ .sh{ flex-wrap:wrap; row-gap:4px; } .sh .ss{ margin-inline-start:auto; } .box{ padding:14px 12px; } .in{ padding-inline:16px; } .cells > div{ padding-inline:16px; } .top h1{ font-size:23px; } .gl{ font-size:20px; } .step{ font-size:13px; } .days{ grid-template-columns:minmax(0,1fr); } }
 @media (max-width:344px){ .seg.n3{ grid-template-columns:minmax(0,1fr); } }

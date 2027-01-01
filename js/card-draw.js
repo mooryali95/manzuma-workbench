@@ -72,11 +72,11 @@ function drawDates(X, card, req, rows) {
   const all = liveDays(req, rows), live = all.filter(e => !staleDay(req, e)), back = all.filter(e => staleDay(req, e)), moved = movedDay(req) && !live.some(e => e.local), others = reqRows(req, { entries: rows }).filter(e => e.mine === false && e.state === 'proposed');
   const theirs = others.length ? `<p class="quiet">اقترح غيرك: ${others.map(e => `<b>${t(full(e.on))}</b>${e.text ? ` · ${t(e.text)}` : ''}`).join('، ')}</p>` : '', reason = back.length ? `<p class="why"><b>أُعيد بسبب:</b> ${t(back[0].reason)}</p>${back.some(e => e.on) ? `<p class="quiet">كان جوابك: ${back.map(e => t(full(e.on))).join('، ')}</p>` : ''}` : '';
   if (req.offer && live.length < 2) {
-    const v = live[0], ok = v && !moved && v.on === req.offer, alt = !ok && (X.ui.alt[req.id] || (v && !moved && v.on !== req.offer)), slot = v?.id || back[0]?.id || seat(X, req, rows, 1)[0];
+    const v = live[0], ok = v && !moved && v.on === req.offer, alt = X.ui.alt[req.id] || (v && !moved && !ok), slot = v?.id || back[0]?.id || seat(X, req, rows, 1)[0];
     return `${reason}${moved ? `<p class="why"><b>تغيّر اليوم المقترح. اختر من جديد</b><br>جوابك السابق: ${t(full(v.on))}</p>` : ''}
-      <div class="days" role="group" aria-label="اليوم"><button type="button" class="pick" id="o-accept-${a(req.id)}" data-do="accept" data-req="${a(req.id)}" data-slot="${a(slot)}" aria-pressed="${!!ok}"><i aria-hidden="true"></i><span><b>المقترح مناسب</b><small>${t(dayText(req.offer, { weekday: true }))}</small></span></button>
+      <div class="days" role="group" aria-label="اليوم"><button type="button" class="pick" id="o-accept-${a(req.id)}" data-do="accept" data-req="${a(req.id)}" data-slot="${a(slot)}" aria-pressed="${!!ok && !alt}"><i aria-hidden="true"></i><span><b>المقترح مناسب</b><small>${t(dayText(req.offer, { weekday: true }))}</small></span></button>
       <button type="button" class="pick" id="o-alt-${a(req.id)}" data-do="alt" data-req="${a(req.id)}" data-slot="${a(slot)}" aria-pressed="${!!alt}"><i aria-hidden="true"></i><span><b>البديل</b><small>أقترح يوماً آخر</small></span></button></div>
-      ${alt ? field(X, req, slot, 'on', 'اليوم البديل', v?.on || '', { type: 'date', min: X.today, max: '2035-12-31' }) : ''}${theirs}${loose(X, req)}`;
+      ${alt ? field(X, req, slot, 'on', 'اليوم البديل', v && v.on !== req.offer ? v.on : '', { type: 'date', min: X.today, max: '2035-12-31' }) : ''}${theirs}${loose(X, req)}`;
   }
   const month = g ? gateWhen(g, card.reqs) : '', shown = seat(X, req, rows, Math.max(live.length ? 0 : 1, X.ui.extra[req.id] || 0), live.map(e => e.id)).slice(0, LIMITS.days);
   return `${reason}<p class="hint">${req.offer ? `المقترح ${t(full(req.offer))}. ` : ''}اقترح يوماً إلى ثلاثة${month ? ` في ${t(month)}` : ''}، والمكتب يختار.</p>
@@ -86,6 +86,8 @@ function drawDates(X, card, req, rows) {
 /* سطور فارغة بمعرّف ثابت: يكتب فيها فتصير سطراً في مكانها، بلا إعادة رسم ولا قفز. keep: ما فيه كتابة */
 function seat(X, req, rows, blanks, keep = []) {
   const order = (X.ui.order[req.id] ??= []), busy = new Set([...(req.entries || []).map(e => e.id), ...Object.entries(rows).filter(([, e]) => e.req === req.id).map(([id]) => id)]);
+  const was = (X.ui.was[req.id] ??= new Set()); for (const e of req.entries || []) was.add(e.id);
+  for (let i = order.length - 1; i >= 0; i--) if (!busy.has(order[i]) && was.has(order[i])) order.splice(i, 1);   /* سطر سُحب عند المكتب: معرّفه لا يُكتب به ثانية */
   for (const id of keep) if (!order.includes(id)) order.push(id);
   while (order.filter(id => !busy.has(id)).length < blanks) order.push(X.uuid());
   const free = order.filter(id => !busy.has(id)).slice(0, blanks);
@@ -171,6 +173,7 @@ export function barBox(X, g) {
   const words = X.busy ? 'نرسل…' : !X.store.saved() ? 'لم يُحفظ في جهازك. لا تغلق الصفحة' : fail ? fail.text || (fail.unsure ? 'لم نتأكد من وصول إرسالك الأخير. ما كتبته محفوظ في جهازك' : 'لم يصل بعد. ما كتبته محفوظ في جهازك') : any ? 'محفوظ في جهازك، ولم يُرسل' : '';
   const line = words ? `<p class="sl${!X.store.saved() || fail ? ' warn' : ''}">${t(words)}</p>` : '';
   if (X.busy) return line;
+  if (X.landed) return `<p class="sl ok2">${any ? 'وصل ما أرسلته. وما كتبته بعده محفوظ في جهازك' : 'وصل ما أرسلته'}</p>` + btn('seen', 'اعرض ما وصل', { cls: 'line keep' });
   if (fail) return line + btn('retry', 'أعد الإرسال', { cls: 'gold' });
   if (!g) return line;
   const sec = g.secs.find(s => s.key === g.sec), main = g.reason === 'back' ? btn('fill', `صحّح «${t(sec.title)}»`, { cls: 'gold', data: { card: g.id } }) : g.reason === 'send' ? btn('send', 'أرسل البطاقة', { cls: 'gold', data: { card: g.id } }) : ['moved', 'fill'].includes(g.reason) ? btn('fill', `التالي: ${t(sec.label)}`, { cls: 'gold', data: { card: g.id } }) : g.reason === 'week' ? btn('fill', 'اكتب تحديث الأسبوع', { cls: 'gold', data: { card: g.id } }) : '<p class="ok">لا شيء عليك الآن</p>';

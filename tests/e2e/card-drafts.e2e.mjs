@@ -56,4 +56,33 @@ const quiet = async (pg) => { await pg.evaluate(() => document.activeElement.blu
 { /* «استعملها» كتابة، وغير المكتوب لا يُرسل */
   const r = await L.open([project('c', 'مشروع المنصة', { reqs: [req('ct', 'text', 'رابط الخطة', { gate: 'g1' })] })]), { pg } = r; assert.match(await text(pg, '.planned'), /في الخطة: رابط الخطة/); await pg.fill(note('done'), 'خبر'); await send(pg); await arrive(pg); assert.equal(r.sends()[0].cards[0].next, undefined, 'ما في الخطة ليس كلامه'); await pg.click('text=عد إلى البطاقة'); await pg.click('[data-do="planned"]'); assert.equal(await pg.inputValue(note('next')), 'رابط الخطة'); await done(r); ok('«القادم» من الخطة لا يُرسل إلا إذا استعمله');
 }
+/* ─── مراجعة 704ffd5 ─── */
+const later = (pg) => pg.evaluate(() => { const t = Date.now() + 120000; Date.now = () => t; document.dispatchEvent(new Event('visibilitychange')); });
+{ /* غيّر المكتب الوقت وهو يكتب المكان، ثم أرسل فوراً (3) */
+  for (const read of [true, false]) {
+    const r = await L.open([council('b', 'براند النخلة', { p: { entries: [{ id: 'p1', state: 'recorded', time: '7:00 مساءً' }] } })]), { pg, srv } = r; srv.write('b', 'سالم التجريبي', { id: 'b', entries: [{ id: 'p1', req: 'bp', time: '9:00 مساءً' }] }, 'kq', 'office');
+    await pg.locator('#s-place input').nth(1).fill('القاعة'); if (read) { await later(pg); await wait(250); assert.equal(r.net.calls.filter(c => c.action === 'open').length, 2); } else await pg.evaluate(() => { const t = Date.now() + 120000; Date.now = () => t; });
+    await send(pg); await arrive(pg); assert.deepEqual(srv.live('bp').map(e => [e.time, e.text]), [['9:00 مساءً', 'القاعة']]); await done(r);
+  } ok('غيّر المكتب الوقت وهو يكتب المكان: الأحدث يبقى، سواء قُرئ أو لم يُقرأ');
+}
+{ /* أرسلت نافذة أخرى (4) */
+  const r = await L.open(one()), a = r.pg, s2 = await L.open(null, { world: r.srv, ctx: r.ctx }), b = s2.pg, place = (p) => p.locator('#s-place input').nth(1); await place(b).fill('القاعة الكبرى'); await quiet(b); r.net.slow = 500; await send(b); await arrive(b);
+  await wait(100); assert.equal(await place(a).inputValue(), 'القاعة الكبرى', 'لا تُرسم فارغة قبل القراءة'); await wait(900); r.net.slow = 0; assert.equal(await place(a).inputValue(), 'القاعة الكبرى'); await a.locator('#s-place input').nth(0).fill('8:00 مساءً'); await send(a); await arrive(a);
+  assert.deepEqual(r.srv.live('bp').map(e => [e.time, e.text]), [['8:00 مساءً', 'القاعة الكبرى']]); await done(r); ok('أرسلت نافذة أخرى: الأولى تقرأ الصفحة، والوقت يُضاف إلى المكان ولا يمحوه');
+}
+{ /* سجل v6.118 لرابط أُوقف أو جُدّد (5)، ونافذة قديمة تعيد كتابته (6) */
+  const rec = JSON.stringify({ drafts: { b: { done: 'خبر قديم', next: null, plan: '', block: null, blocker: '', with: '', gate: null, entries: {} } }, forms: {}, last: null, fail: null }), put = (t) => `localStorage.setItem('${keyOf('mw.card.', t)}', ${JSON.stringify(rec)});`;
+  const r = await L.open(one()); await r.pg.evaluate(put(TOKEN)); r.net.link = 'هذا الرابط لم يعد يعمل. اطلب من المكتب رابطاً جديداً.'; await r.pg.reload(); await r.pg.waitForSelector('.tx'); assert.match(await text(r.pg, 'main'), /لم يعد يعمل[\s\S]*خبر قديم/); r.net.link = '';
+  const b = await L.open(null, { world: r.srv, ctx: r.ctx, token: 'demo-token-NEW-456' }); assert.match(await text(b.pg, '.lost'), /كتبت في رابطك السابق ما لم يُرسل[\s\S]*خبر قديم/); await b.pg.click('[data-do="take"]'); await send(b.pg); await arrive(b.pg); await b.pg.evaluate(put('demo-token-NEW-456')); await b.pg.reload(); await b.pg.waitForSelector('#steps');
+  assert.equal(await b.pg.inputValue(note('done')), ''); assert.equal(await b.pg.locator('#bar [data-do="send"]').count(), 0); assert.equal(r.srv.S.updates.b.length, 1); await done(r); ok('سجل الصفحة السابقة: يُعرض لرابط موقوف أو مجدَّد، ولا يُرسل مرتين');
+}
+{ /* وصل الإرسال وهو يكتب (7) */
+  const r = await L.open(one()), { pg, net } = r; let free; await pg.fill(note('done'), 'الأول'); net.hold = new Promise(x => { free = x; }); await send(pg); await pg.locator(note('next')).click(); await pg.keyboard.type('نصف جم'); net.hold = null; free(); await pg.waitForSelector('[data-do="seen"]'); await pg.keyboard.type('لة');
+  assert.equal(await pg.inputValue(note('next')), 'نصف جملة'); assert.match(await text(pg, '#bar'), /وصل ما أرسلته/); assert.equal(await pg.locator('.arr').count(), 0); await pg.click('[data-do="seen"]'); await arrive(pg); assert.match(await text(pg, '.arr'), /الأول/); await pg.click('[data-do="go"][data-v="card"]'); assert.equal(await pg.inputValue(note('next')), 'نصف جملة'); await done(r); ok('وصل وهو يكتب: لا يُنقل من حقله، والإيصال بضغطة');
+}
+{ /* «البديل» على يوم قُبل (17) */
+  const r = await L.open([council('b', 'براند النخلة', { d: { entries: [{ id: 'd1', state: 'proposed', on: '2027-02-04', offer: '2027-02-04' }] } }), project('c', 'مشروع المنصة')]), { pg, srv } = r, on = (p) => pg.getAttribute(`[data-do="${p}"]`, 'aria-pressed'); await pg.click('#c-b'); assert.equal(await on('accept'), 'true'); await pg.click('[data-do="alt"]');
+  assert.deepEqual([await on('accept'), await on('alt'), await pg.inputValue('#s-dates input')], ['false', 'true', '']); assert.equal(await pg.evaluate(() => localStorage.length), 0, 'لم يُكتب شيء'); await pg.fill('#s-dates input', '2027-02-10'); await pg.fill('#s-dates input', ''); await pg.goBack(); await pg.click('#c-b'); assert.equal(await on('accept'), 'true'); await pg.fill(note('done'), 'خبر'); await send(pg); await arrive(pg); assert.equal(r.sends()[0].cards[0].entries, undefined);
+  assert.deepEqual(srv.live('bd').map(e => e.on), ['2027-02-04']); await done(r); ok('«البديل» بلا يوم: لا يسحب ما قُبل');
+}
 await L.close(); console.log(`card-drafts: ${n}`);

@@ -14,8 +14,8 @@ const API = SUPABASE.url + '/functions/v1/card', AGE = 60000;
 const root = document.getElementById('app'), live = document.getElementById('say');
 const token = location.hash.slice(1).trim();
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
-let store = null, askedAt = 0, held = null, lastNothing = null;   /* held: قراءة وصلت وهو يكتب */
-const X = { page: null, today: '', store: null, view: { v: 'list' }, ui: { tab: {}, open: {}, order: {}, extra: {}, alt: {}, more: {} }, err: null, busy: false, fail: null, note: '', ask: '', receipts: {}, single: false, uuid };
+let store = null, askedAt = 0, held = null, lastNothing = null, catching = false;   /* held: قراءة وصلت وهو يكتب. catching: نافذة أخرى أرسلت ونقرأ الصفحة */
+const X = { page: null, today: '', store: null, view: { v: 'list' }, ui: { tab: {}, open: {}, order: {}, was: {}, extra: {}, alt: {}, more: {} }, err: null, busy: false, fail: null, landed: '', note: '', ask: '', receipts: {}, single: false, uuid };
 const $ = (id) => document.getElementById(id);
 const cardOf = (id) => X.page?.cards.find(c => c.id === id) || null;
 const here = () => cardOf(X.view.card);
@@ -39,9 +39,9 @@ async function openStore() {
   store = X.store = createStore({
     uuid, read: () => id ? safe(() => localStorage.getItem(KEY), null) : null, write: (v) => !!id && safe(() => { localStorage.setItem(KEY, v); return true; }, false),
     old: () => id ? safe(() => localStorage.getItem(OLD), null) : null, erase: (k) => safe(() => localStorage.removeItem(k || OLD)),
-    others: () => safe(() => Object.keys(localStorage).filter(k => k.startsWith('mw.card2.') && k !== KEY).map(key => ({ key, raw: localStorage.getItem(key) })), []),
+    others: () => safe(() => Object.keys(localStorage).filter(k => /^mw\.card2?\./.test(k) && k !== KEY && k !== OLD).map(key => ({ key, raw: localStorage.getItem(key) })), []),
   });
-  addEventListener('storage', (ev) => { if (ev.key !== KEY || !ev.newValue) return; store.merge(ev.newValue); if (X.page && !typing() && !X.busy) { failNow(); render(); } else paint(); });
+  addEventListener('storage', (ev) => { if (ev.key !== KEY || !ev.newValue) return; store.merge(ev.newValue); if (X.page && store.behind()) catchUp(); else if (X.page && !typing() && !X.busy) { failNow(); render(); } else paint(); });
 }
 /* كل صفحة تصل تمر من هنا: تُعتمد في المسودة، ثم تُعرض */
 function adopt(res) { const wrong = X.page?.wrong; store.adopt(res); take(res); if (wrong) X.page.wrong = true; }
@@ -56,7 +56,7 @@ function failNow(text = '') {
 const typing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
 const put = (el, html) => { if (el && el.innerHTML !== html) { const d = document.createElement('div'); d.innerHTML = html; if (d.innerHTML !== el.innerHTML) el.replaceChildren(...d.childNodes); } };
 function render({ head = false, focus = '' } = {}) {
-  if (!X.page) return;
+  if (!X.page || (catching && !X.busy && !head)) return;   /* ما وصل من نافذة أخرى لا يُرسم فارغاً قبل أن تُقرأ الصفحة */
   if (X.view.card && !cardOf(X.view.card)) X.view = { v: 'list' };
   if (X.single && X.view.v === 'list') X.view = { v: 'card', card: X.page.cards[0].id };
   if (X.view.v === 'receipt' && !X.receipts[X.view.card]) X.view = { v: 'card', card: X.view.card };
@@ -89,7 +89,7 @@ function watch() {
 const keyboard = () => document.body.classList.toggle('typing', typing() && (visualViewport?.height ?? innerHeight) < 420);
 
 /* ─── التنقل: الحالة في history، والرمز ليس فيها ─── */
-function enter(v) { X.view = v; X.err = null; X.note = ''; X.ask = ''; if (v.v === 'card') { delete X.ui.tab[v.card]; for (const r of cardOf(v.card)?.reqs || []) { delete X.ui.open[r.id]; delete X.ui.extra[r.id]; delete X.ui.alt[r.id]; } } }
+function enter(v) { X.view = v; X.err = null; X.note = ''; X.ask = ''; X.landed = ''; if (v.v === 'card') { delete X.ui.tab[v.card]; for (const r of cardOf(v.card)?.reqs || []) { delete X.ui.open[r.id]; delete X.ui.extra[r.id]; delete X.ui.alt[r.id]; } } }
 function go(v, { replace = false } = {}) { const n = (history.state?.n || 0) + (replace ? 0 : 1); enter(v); history[replace ? 'replaceState' : 'pushState']({ view: v, n }, ''); render({ head: true }); }
 
 /* إلى القسم، وعلى أول ما ينقصه */
@@ -135,11 +135,15 @@ function showError(c, e) {
 }
 async function send(ids, { nothing = false } = {}) {
   if (X.busy) return;
-  for (const id of ids) { const c = cardOf(id), e = c && store.unsent().includes(id) && errorOf(c); if (e) { showError(c, e); return; } }
+  const wrong = () => { for (const id of ids) { const c = cardOf(id), e = c && store.unsent().includes(id) && errorOf(c); if (e) { X.busy = false; showError(c, e); return true; } } return false; };
+  if (typing()) document.activeElement.blur();
+  if (held) adopt(held);   /* قراءة وصلت وهو يكتب: تُعتمد قبل أن يُبنى ما يُرسل، فلا يعود جواب المكتب الأحدث إلى ما قبله */
+  if (wrong()) return;
   X.busy = true; X.err = null; X.note = ''; X.fail = null; lastNothing = nothing ? ids : null; paint({ all: true }); if (X.view.v === 'list') render(); say('نرسل');
   const before = new Set(store.lost().map(x => x.id)), keys = [], got = new Set(); let res = null, stop = '';
   const open = async () => { const r = await post({ action: 'open' }); if (r.ok) adopt(r); return r; };
   const t0 = store.trying();
+  if (!(t0 && !t0.sure) && (store.behind() || Date.now() - askedAt > AGE)) { const r = await open(); if (r.code === 'link') stop = 'link'; else if (r.ok && wrong()) return; res = r; }   /* صفحة قديمة: تُقرأ أولاً */
   if (t0 && !t0.sure) { keys.push(t0.key); res = await open(); if (!res.ok) stop = res.code === 'link' ? 'link' : 'net'; else if (store.trying()?.key !== t0.key) t0.ids.forEach(id => got.add(id)); }   /* المحاولة السابقة تُحسم قبل غيرها */
   for (let i = 0; i < 4 && !stop; i++) {
     const was = store.trying(), b = store.begin(ids.filter(id => !(nothing && got.has(id) && !store.unsent().includes(id))), { nothing }); if (!b) break;
@@ -163,19 +167,27 @@ function arrived(ids, keys, before) {
   for (const x of lost.filter(y => !ids.includes(y.card))) { const at = cards.find(y => y.id === x.card); if (at) at.lost.push(x); else cards.push({ id: x.card, name: x.name, lines: [], lost: [x], gone: true }); }
   if (!ids.length) { X.note = lost.length ? '' : 'لا جديد يُرسل.'; render(); return; }
   const r = { at: X.page.sent_at || new Date().toISOString(), cards }; for (const id of ids) X.receipts[id] = r;
+  if (typing()) { X.landed = ids[0]; paint(); say('وصل'); return; }   /* يكتب: لا ننقله من حقله */
   go({ v: 'receipt', card: ids[0] }); say(lost.length ? 'وصل، إلا ما هو مذكور' : 'وصلت');
 }
 
 /* ─── قراءة صامتة حين يعود إلى الصفحة: لا مؤقت، ولا تُقاطع كتابته ─── */
 async function reread() {
-  if (document.hidden || !X.page || X.busy || Date.now() - askedAt <= AGE) return;
+  if (document.hidden || !X.page || X.busy || (Date.now() - askedAt <= AGE && !store.behind())) return;
   askedAt = Date.now(); const was = X.page, res = await post({ action: 'open' });
   if (X.page !== was || X.busy) return;
   if (!res.ok) { if (res.code === 'link') stopped(res.error); return; }
   held = res; settle();
 }
+async function catchUp() {
+  if (catching || X.busy) return;
+  catching = true; const was = X.page, res = await post({ action: 'open' }); catching = false;
+  if (X.page !== was || X.busy) return;
+  if (res.ok) { held = res; settle(); } else if (res.code === 'link') stopped(res.error); else paint();
+}
 function settle() {
   if (X.busy || typing()) return;
+  if (X.landed) { if (held) adopt(held); go({ v: 'receipt', card: X.landed }); return; }
   if (held) { adopt(held); failNow(); render(); } else paint();
 }
 /* أُوقف الرابط: ما كتبه يبقى أمامه لينسخه */
@@ -199,8 +211,9 @@ const ACT = {
   askrest() { X.ask = 'rest'; render(); reveal($('ask')?.querySelector('h2')); }, noask() { X.ask = ''; render(); },
   restall() { X.ask = ''; send(weekOnly(plan(X)).map(g => g.id), { nothing: true }); },
   accept(b) { const r = reqOf(b.req); X.ui.alt[r.id] = false; edit(r, b.slot, { on: r.offer, offer: r.offer }); render(); },
-  /* «البديل» وفيه يوم سابق: إصرار عليه أمام اليوم الجديد. وبلا يوم: يُسأل عنه */
-  alt(b) { const c = here(), r = reqOf(b.req), v = liveDays(r, store.rows(c.id)).find(e => e.id === b.slot); X.ui.alt[r.id] = true; if (v?.on && v.on !== r.offer) edit(r, b.slot, { on: v.on, offer: r.offer }); else if (v) edit(r, b.slot, { on: '', offer: '' }); render({ focus: fid(r.id, b.slot, 'on') }); },
+  seen: () => go({ v: 'receipt', card: X.landed }),
+  /* «البديل» وفيه يوم سابق: إصرار عليه أمام اليوم الجديد. وبلا يوم: يُسأل عنه، ولا يُكتب شيء حتى يكتبه */
+  alt(b) { const c = here(), r = reqOf(b.req), v = liveDays(r, store.rows(c.id)).find(e => e.id === b.slot); X.ui.alt[r.id] = true; if (v?.on && v.on !== r.offer) edit(r, b.slot, { on: v.on, offer: r.offer }); render({ focus: fid(r.id, b.slot, 'on') }); },
   another(b) { X.ui.extra[b.req] = (X.ui.extra[b.req] || 0) + 1; const c = here(), r = reqOf(b.req); if (r.kind === 'dates') { render(); const all = root.querySelectorAll(`[data-rq="${CSS.escape(r.id)}"] input[type="date"]`); reveal(all[all.length - 1]); } else { const id = openNext(c, r); render({ focus: fid(r.id, id, 'name') }); } },
   mine(b) { const r = reqOf(b.req), o = otherOf(r); edit(r, '', { copy: true, ...Object.fromEntries(kindOf(r.kind).fields.filter(f => o[f]).map(f => [f, o[f]])) }); render(); reveal(root.querySelector(`[data-rq="${CSS.escape(r.id)}"] input, [data-rq="${CSS.escape(r.id)}"] textarea`)); },
   tick(b) { const c = here(), r = reqOf(b.req); if (reqRows(r, { entries: store.rows(c.id) }).some(e => e.mine !== false)) store.clear(c.id, r, ''); else edit(r, '', {}); render(); },
@@ -229,7 +242,7 @@ root.addEventListener('toggle', (ev) => { const k = ev.target.dataset?.more; if 
 /* كل حرف يُحفظ، ولا يُعاد الرسم أثناء الكتابة */
 root.addEventListener('input', (ev) => {
   const el = ev.target, f = el.dataset.f, c = here(); if (!f || !c) return;
-  if (el.dataset.req) { const r = reqOf(el.dataset.req); if (!r) return; edit(r, slotOf(r, el.dataset), { [f]: el.value, ...(r.kind === 'dates' && f === 'on' && 'offer' in r ? { offer: el.value ? r.offer ?? '' : '' } : {}) }); } else {
+  if (el.dataset.req) { const r = reqOf(el.dataset.req); if (!r) return; if (f === 'on' && !el.value && X.ui.alt[r.id] && r.entries.some(e => e.id === el.dataset.slot && e.on === r.offer)) store.undo(c.id, r, el.dataset.slot); else edit(r, slotOf(r, el.dataset), { [f]: el.value, ...(r.kind === 'dates' && f === 'on' && 'offer' in r ? { offer: el.value ? r.offer ?? '' : '' } : {}) }); } else {
     if (X.err && !X.err.req) X.err = null;
     if (f === 'blocker' || f === 'from') setBlock({ [f]: el.value }); else if (f === 'gate_on' || f === 'evidence') store.note(c.id, 'gate', { ...store.upd(c.id)?.gate, [f === 'gate_on' ? 'on' : f]: el.value }); else store.note(c.id, f, el.value);
   }
