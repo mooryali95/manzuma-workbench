@@ -1,10 +1,11 @@
 /**
  * tests/e2e/card-link.e2e.mjs · صفحة صاحب البطاقة /card (v6.119)، بأسماء مخترعة وخادم مصغّر بقواعد القاعدة (fixtures/card-world.mjs).
  * بعرض 320 و360 و390 (لمس) وبسياسة CSP الحقيقية: القائمة والدليل والأقسام، والإيصال لكل بطاقة، واليوم الذي تغيّر، والمجلسان، وقاعدة v6_118، والطباعة بلا رمز.
- *   node tests/e2e/card-link.e2e.mjs      (playwright وaxe-core؛ CL_PART=look|fill|rev|old|print|fit لقسم وحده)
+ *   node tests/e2e/card-link.e2e.mjs      (playwright وaxe-core؛ CL_PART=look|fill|rev|old|print|fit|ask لقسم وحده)
  */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { cardServer } from '../fixtures/card-world.mjs';
 import { NAME, TODAY, TOKEN, council, four, launch, project, req } from '../fixtures/card-page.mjs';
 
 const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js'), PART = process.env.CL_PART || '', L = await launch(), on = (p) => !PART || PART === p;
@@ -25,6 +26,7 @@ async function look(pg, name) {
   assert.deepEqual(bad, [], name);
   await pg.evaluate(await (await import('node:fs/promises')).readFile(AXE, 'utf8')); const v = await pg.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.map(x => x.id + ': ' + x.nodes.slice(0, 2).map(y => y.html.slice(0, 120)).join(' | '))); assert.deepEqual(v, [], 'axe ' + name);
 }
+const SHOTS = process.env.SHOTS || '', pic = async (pg, w, name) => { if (SHOTS && (w === 390 || w === 1280)) { await pg.evaluate(() => document.fonts.ready); await pg.screenshot({ path: `${SHOTS}/${w === 390 ? 'phone' : 'desk'}-${name}.png` }); } };
 const quietly = async (pg) => { await pg.evaluate(() => document.activeElement.blur()); await wait(500); };
 const golds = (pg) => pg.evaluate(() => [...document.querySelectorAll('.btn.gold')].filter(e => { const r = e.getBoundingClientRect(); return r.height && r.top < innerHeight && r.bottom > 0; }).length);
 
@@ -205,4 +207,48 @@ if (on('print')) {
     assert.deepEqual([got.svg, got.img], [['CMO', 'منظومة Manzoma'], 0]); assert.deepEqual(got.rows, ['1عضو تجريبي', '2مقعد عيّنه المكتب', '3مقعد عيّنه المكتب', '4', '5', '6']); await s.pg.evaluate(() => dispatchEvent(new Event('afterprint'))); await done(s); ok('الورقة بشعار منظومة، ومقاعد المكتب لا تُطبع فارغة'); }
   const s = await L.open([council('b', 'براند النخلة', { m: { needed: 16 } })], { width: 1280, height: 900 }); assert.equal(await s.pg.evaluate(() => { dispatchEvent(new Event('beforeprint')); return document.querySelectorAll('.paper').length; }), 2); assert.match(await s.pg.locator('.paper').nth(0).textContent(), /الوثائق[\s\S]*العائق[\s\S]*تاريخ التعبئة/); await done(s); ok('متصفح لا يطبع: يُقال له، ولا يضيع الرمز؛ وما زاد على 12 في صفحة ثانية');
 }
+/* ─── v6_120: «اطلب تعديلاً»، واليوم الذي سُحب، والموعدان ─── الخادم المصغّر ومعه الطلبات: على صف الإرسال نفسه، وطلب وحده ليس تحديث الأسبوع */
+function askServer(cards, asks = {}) {
+  const srv = cardServer({ person: NAME, today: TODAY, cards, clock: () => Date.parse('2027-01-05T09:00:00Z') }), all = Object.fromEntries(cards.map(c => [c.id, [...(asks[c.id] || [])]])), only = new Set();
+  const page = (p) => ({ ...p, cards: p.cards.map(c => { const ups = srv.S.updates[c.id].filter(u => u.send && !only.has(u.send + c.id)); return { ...c, mine_at: srv.S.updates[c.id].some(u => u.send) ? ups[0]?.at ?? null : c.mine_at, asks: all[c.id].slice(0, 5) }; }) });
+  return { ...srv, all, page: () => page(srv.page()), send(b) {
+    const bad = b.cards.find(c => /05\d{8}/.test(c.ask || '')); if (bad) return { ok: false, code: 'contact', error: 'احذف رقم الجوال من «الطلب»' };
+    const again = srv.S.keys.has(b.key), r = srv.send({ key: b.key, cards: b.cards.map(({ ask: _a, ...c }) => c) }); if (!r.ok) return r;
+    if (!again) for (const c of b.cards) if (c.ask) { all[c.id].unshift({ at: r.sent_at, key: b.key, text: c.ask, reply: null, reply_at: null }); if (Object.keys(c).length === 2) only.add(b.key + c.id); }
+    return { ...page(r), again, skipped: r.skipped, sent_at: r.sent_at };
+  } };
+}
+if (on('ask')) {
+  for (const width of [320, 360, 390, 1280]) {
+    const world = askServer([council('b', 'براند النخلة')]), r = await L.open(null, { world, width, height: width === 320 ? 568 : width > 600 ? 900 : 780, scale: SHOTS ? 2 : 1 }), { pg } = r, go = (x) => (width > 600 ? pg.click(x) : pg.tap(x));
+    const inView = await pg.evaluate(() => ['.gw', '.gl', '.gd', '#guide .btn'].map(s => { const b = document.querySelector(s).getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight - (document.querySelector('#bar').offsetHeight || 0); })); assert.deepEqual(inView, [true, true, true, true], 'المطلوب يبقى في الشاشة الأولى ' + width);
+    await look(pg, 'سطر الطلب ' + width); await pic(pg, width, '30-request-link'); await go('[data-do="askhead"]'); assert.equal(await pg.evaluate(() => document.activeElement.dataset.note), 'ask'); assert.match(await text(pg, '#s-ask'), /ما الذي يحتاج تعديلاً؟[\s\S]*مثل: غيّر الموعد، أو أضف مجلساً\. المكتب هو من يغيّره/);
+    await go('[data-do="sendask"]'); assert.match(await text(pg, '#s-ask .bad'), /اكتب ما يحتاج تعديلاً/); assert.equal(r.sends().length, 0); await pg.fill('[data-note="ask"]', 'غيّر الموعد إلى آخر فبراير'); assert.equal(await pg.locator('#s-ask .bad').count(), 0); await look(pg, 'الطلب مكتوب ' + width); await pic(pg, width, '31-request-written');
+    await pg.reload(); await pg.waitForSelector('#s-ask'); assert.equal(await pg.inputValue('[data-note="ask"]'), 'غيّر الموعد إلى آخر فبراير', 'باقٍ بعد إعادة الفتح');
+    await go('[data-do="sendask"]'); await pg.waitForSelector('.arr'); const got = await text(pg, '.arr'); assert.match(got, /وصل طلبك إلى المكتب: «غيّر الموعد إلى آخر فبراير»\. المكتب هو من يغيّره/); assert.doesNotMatch(got, /لا جديد/); await look(pg, 'إيصال الطلب ' + width); await pic(pg, width, '32-request-receipt');
+    const body = r.sends()[0].cards; assert.deepEqual(body, [{ id: 'b', ask: 'غيّر الموعد إلى آخر فبراير' }], 'الطلب وحده لا يرسل تحديثاً'); assert.equal(world.page().cards[0].mine_at, null, 'ولا يُحسب تحديث الأسبوع'); assert.equal(world.page().cards[0].head.return_on, '2027-01-20', 'والرأس كما هو حتى يغيّره المكتب');
+    await pg.goBack(); await pg.waitForSelector('#s-ask'); assert.match(await text(pg, '#s-ask'), /طلبك · بانتظار المكتب[\s\S]*غيّر الموعد إلى آخر فبراير[\s\S]*اطلب تعديلاً آخر/); await look(pg, 'بانتظار المكتب ' + width); await pic(pg, width, '33-request-waiting');
+    Object.assign(world.all.b[0], { reply: 'عدّلناه', reply_at: '2027-01-05T10:00:00Z' }); await pg.reload(); await pg.waitForSelector('#s-ask'); assert.match(await text(pg, '#s-ask'), /ردّ المكتب: عدّلناه/); await pic(pg, width, '34-request-answered'); await done(r);
+  }
+  ok('الطلب: سطر تحت الرأس، وحقله محفوظ في الجهاز، وإيصاله، ثم «بانتظار المكتب» ثم رده؛ بعرض 320 و360 و390 و1280');
+
+  /* مع تحديث، ورد ضاع، ورفض */
+  let world = askServer([council('b', 'براند النخلة'), project('c', 'مشروع المنصة')]), r = await L.open(null, { world }), { pg } = r; await pg.click('#c-b'); await pg.fill('[data-note="done"]', 'اجتمعنا'); await pg.click('[data-do="askhead"]'); await pg.fill('[data-note="ask"]', 'أضف مجلس الأمناء'); await pg.locator('[data-note="ask"]').blur(); await pg.click('#bar [data-do="send"]:visible, #guide [data-do="send"]:visible'); await pg.waitForSelector('.arr');
+  assert.match(await text(pg, '.arr'), /تم: اجتمعنا[\s\S]*وصل طلبك إلى المكتب: «أضف مجلس الأمناء»/); assert.equal(r.sends().length, 1, 'إرسال واحد'); await done(r); ok('طلب مع تحديث: إرسال واحد وإيصال بالاثنين');
+  world = askServer([council('b', 'براند النخلة')]); r = await L.open(null, { world }); pg = r.pg; await pg.click('[data-do="askhead"]'); await pg.fill('[data-note="ask"]', 'غيّر الشريك'); r.net.lose = true; await pg.click('[data-do="sendask"]'); await pg.waitForSelector('[data-do="retry"]');
+  await pg.reload(); await pg.waitForFunction(() => /بانتظار المكتب/.test(document.querySelector('#s-ask')?.innerText || '')); assert.equal(world.all.b.length, 1); assert.equal(await pg.locator('[data-note="ask"]').count(), 0, 'وصل: لا يُعرض كأنه لم يُرسل'); await pg.fill('[data-note="done"]', 'كتبته بعدها'); await pg.locator('[data-note="done"]').blur(); await pg.click('#bar [data-do="send"]:visible, #guide [data-do="send"]:visible'); await pg.waitForSelector('.arr'); assert.equal(world.all.b.length, 1, 'ولا يُرسل الطلب مرتين'); assert.match(await text(pg, '.arr'), /كتبته بعدها/); await done(r); ok('رد ضاع ثم فُتحت الصفحة: الطلب عند المكتب مرة واحدة');
+  r = await L.open(null, { world: askServer([council('b', 'براند النخلة')]) }); pg = r.pg; await pg.click('[data-do="askhead"]'); await pg.fill('[data-note="ask"]', 'كلمني على 0512345678'); await pg.click('[data-do="sendask"]'); await pg.waitForSelector('#s-ask .bad'); assert.match(await text(pg, '#s-ask .bad'), /الطلب|رقم/); assert.equal(r.sends().length, 0, 'رقم جوال: لا يُرسل، والسبب تحت حقله'); await pg.fill('[data-note="ask"]', 'غيّر الشريك'); r.net.refuse = { code: 'contact', error: 'احذف وسيلة التواصل من «الطلب»' }; await pg.click('[data-do="sendask"]'); await pg.waitForSelector('#note'); assert.match(await text(pg, '#note'), /احذف وسيلة التواصل/); assert.equal(await pg.inputValue('[data-note="ask"]'), 'غيّر الشريك', 'رُفض وبقي ما كُتب'); await done(r);
+  r = await L.open([council('b', 'براند النخلة')]); assert.equal(await r.pg.locator('#s-ask').count(), 0, 'بلا asks (v6_119): لا طلب'); await done(r); ok('رُفض فبقي، وقبل v6_120 لا يظهر شيء');
+
+  /* اليوم المقترح تغيّر، ثم سُحب: يُسأل في المرتين */
+  const yes = [{ id: 'bd1', state: 'proposed', on: '2027-02-04', offer: '2027-02-04' }];
+  for (const [offer, re] of [['2027-02-11', /2027-02-11|11 فبراير/], [null, /سُحب اليوم المقترح\. اقترح يوماً/]]) { r = await L.open(null, { world: askServer([council('b', 'براند النخلة', { d: { offer, entries: yes } })]), scale: SHOTS ? 2 : 1 }); pg = r.pg; assert.match(await text(pg, '#s-dates'), re); assert.match(await text(pg, '#guide'), /التاريخ|الموعد|اليوم/); await pg.locator('#s-dates').scrollIntoViewIfNeeded(); await look(pg, 'اليوم ' + offer);
+    if (!offer) { await pic(pg, 390, '35-day-withdrawn'); assert.match(await text(pg, '#s-dates'), /الخميس 4 فبراير/, 'وجوابه السابق مذكور'); assert.equal(await pg.locator('#s-dates input[type="date"]').first().inputValue(), '', 'ولا يُملأ عنه'); await pg.fill('#s-dates input[type="date"] >> nth=0', '2027-02-18'); await pg.locator('#s-dates input[type="date"]').first().blur(); await pg.click('#bar [data-do="send"]:visible, #guide [data-do="send"]:visible'); await pg.waitForSelector('.arr'); assert.match(await text(pg, '.arr'), /يوم|18 فبراير|موعد/); } await done(r); }
+  ok('يوم وافق عليه ثم تغيّر أو سُحب: يُسأل من جديد في المرتين');
+
+  /* قائمة وموعدها لمجلس ثانٍ أضافهما المكتب: الرأس والورقة بموعدين مسمّيين */
+  const two = [council('b', 'براند النخلة', { d: { title: 'موعد المجلس التأسيسي' }, reqs: [req('bm2', 'members', 'أعضاء مجلس الأمناء', { needed: 8 }), req('bd2', 'dates', 'موعد مجلس الأمناء', { offer: '2027-02-18' })] })]; r = await L.open(null, { world: askServer(two), scale: SHOTS ? 2 : 1 }); pg = r.pg; assert.match(await text(pg, 'header'), /موعدان|التأسيسي[\s\S]*الأمناء/); assert.match(await text(pg, 'header'), /4\sفبراير[\s\S]*18\sفبراير/); await look(pg, 'موعدان'); await pic(pg, 390, '36-two-dates');
+  await pg.evaluate(() => { window.print = () => {}; }); await pg.click('[data-do="print"]'); await pg.waitForFunction(() => /الأمناء/.test(document.getElementById('paper')?.textContent || '')); assert.match(await pg.locator('#paper').textContent(), /التأسيسي[\s\S]*الأمناء/); await done(r); ok('مجلسان أُضيف ثانيهما: موعدان باسميهما في الرأس والورقة');
+}
+
 await L.close(); console.log(`card-link: ${n} (${TODAY})`);

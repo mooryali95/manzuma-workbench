@@ -271,7 +271,7 @@ root.addEventListener('input', (ev) => {
     if (f === 'blocker' || f === 'from') setBlock({ [f]: el.value }); else if (f === 'gate_on' || f === 'evidence') store.note(c.id, 'gate', { ...store.upd(c.id)?.gate, [f === 'gate_on' ? 'on' : f]: el.value }); else store.note(c.id, f, el.value);
   }
   if (el.type === 'date') { const h = $(el.id + '-h'); if (h) h.innerHTML = dayHint(el.value); }
-  if (el.getAttribute('aria-invalid')) { el.removeAttribute('aria-invalid'); el.closest('.rq, .sec')?.querySelectorAll('.bad').forEach(x => x.remove()); }
+  if (el.getAttribute('aria-invalid')) { el.removeAttribute('aria-invalid'); el.closest('.rq, .sec, .rqs')?.querySelectorAll('.bad').forEach(x => x.remove()); }
   paint();
 });
 root.addEventListener('keydown', (ev) => { const el = ev.target; if (ev.key !== 'Enter' || ev.isComposing || el.tagName !== 'INPUT') return; ev.preventDefault(); const all = [...(el.closest('.nm, .sec')?.querySelectorAll('input,textarea,[data-do="next"]') || [])], n = all[all.indexOf(el) + 1]; if (n) n.focus(); else el.blur(); });
