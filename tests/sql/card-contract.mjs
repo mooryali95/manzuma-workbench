@@ -195,6 +195,7 @@ async function run(v119) {
   await send('عضوان آخران', { entries: [S_(N(70), 'mb', { name: 'عضو سابع', org: 'جهة سابعة', stage: 'agreed' }), S_(N(71), 'mb', { name: 'عضو ثامن' })] });
   const got = await confirmM('تغيّرت جهته أو جوابه: لا يؤكد، وغيره يُجاب في مكانه', [mem(N(70), { new: true, org: 'غيرها' }), mem(N(71), { new: true, stage: 'agreed' }), mem(N(71), { person: 'nobody', org: '' }), mem(N(70), { new: true, org: null })]); assert.deepEqual(got.rows.map(r => r.code), Array(4).fill('gone'));
   await step('إعادة عضو تغيّرت جهته', 'return', { ...ret(N(70), 'عضو سابع'), p_seen_more: { org: null, stage: 'agreed' } }, { why: STALE }); await step('أو جوابه', 'return', { ...ret(N(70), 'عضو سابع'), p_seen_more: { org: 'جهة سابعة', stage: 'named' } }, { why: STALE });
+  await T.set(`update wb_card_entries set stage='declined' where id='${N(70)}'`, s => { s.card_entries.find(e => e.id === N(70)).stage = 'declined'; }); const late = await confirmM('اعتذر بعد رسم الشاشة', [mem(N(70), { new: true, stage: 'agreed' })]); assert.equal(late.rows[0].code, 'gone'); const { stage: _s, ...noStage } = mem(N(70), { new: true }); await confirmM('وشاشة لا ترسل جوابه', [noStage], { why: 'اعتذر عضو سابع، فلا يؤكد. حدّث الصفحة' });
   u = await step('وكما رآه يُعاد', 'return', { ...ret(N(70), 'عضو سابع'), p_seen_more: memberSeen(req('mb').entries.find(e => e.id === N(70))) }); await step('وتراجعها', 'undo', { p: u }); await send('ويُحذفان', { entries: [S_(N(70), 'mb', { remove: true }), S_(N(71), 'mb', { remove: true })] }); say('المعتذر قبل التأكيد وبعده، وما رآه المكتب من الجهة والجواب');
 
   /* ─── التأكيد والإعادة بسبب ─── */
@@ -262,6 +263,7 @@ async function fromPhone(T, N) {
   /* «عدّله»: زميله يكتب جواباً مكان جوابه، ثم يعدّل الأول فيعود إليه */
   const b = await phone('help'), old = b.rq('qp').entries[0]; assert.equal(old.mine, false); b.put('qp', '', { time: old.time || '', text: 'قاعة ب' }); await b.go('زميله يعدّل المكان'); assert.deepEqual(b.rq('qp').entries.map(e => [e.text, e.mine]), [['قاعة ب', true]]);
   await a.refresh(); assert.equal(a.rq('qp').entries[0].mine, false); a.put('qp', '', { time: '8:00 مساءً', text: 'قاعة ب' }); await a.go('ويعيده الأول بوقت');
+  await b.refresh(); b.put('qp', '', { time: '', text: 'قاعة ج', copy: true }); const copied = await b.go('«عدّله» ومسح وقت زميله'); assert.deepEqual([copied.entries[0].time, 'copy' in copied.entries[0], b.own('qp')[0].time ?? null, b.own('qp')[0].text], ['', false, null, 'قاعة ج']);
   /* أكده المكتب: لا يُكتب فوقه إلا بجواب جديد، والمعاد يُجاب ثانية */
   await step('أعاد المكتب القرار', 'decide', { p_rows: decideRows(a.rq('qc').entries.filter(e => e.state === 'recorded')), p_reason: 'أرفق المحضر' }); await a.refresh(); a.put('qc', '', { choice: 'declined', on: today, text: 'المحضر مرفق' }); await a.go('يجيب عن المعاد');
   ok('v6_119: ما ترسله صفحة الجوال من مخزنها، بالمسح والمقترح و«عدّله» والمعاد');
