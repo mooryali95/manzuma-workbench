@@ -278,7 +278,7 @@ $$;
 /* الأيام المقترحة: كما في v6_118، والبوابة بقاعدتها أعلاه. ما كان على الشاشة وتغيّر ونحن ننتظر القفل يُقرأ من جديد. يزيد gate_on: موعد البوابة بعد التثبيت */
 CREATE OR REPLACE FUNCTION public.wb_card_dates(p_req text, p_seen jsonb, p_pick text DEFAULT NULL, p_reason text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE q wb_card_reqs; q2 wb_card_reqs; g wb_project_phases; m wb_card_gate_memo; c record; d date; why text; back jsonb; r text := wb_card_text(p_reason, 300, 'السبب');
+DECLARE q wb_card_reqs; q2 wb_card_reqs; g wb_project_phases; m wb_card_gate_memo; v_s date; v_e date; d date; why text; back jsonb; r text := wb_card_text(p_reason, 300, 'السبب');
 BEGIN
   SELECT * INTO q FROM wb_card_reqs WHERE id = p_req AND kind = 'dates' AND deleted_at IS NULL;
   IF q.id IS NULL THEN RAISE EXCEPTION 'المطلوب غير موجود'; END IF;
@@ -312,11 +312,11 @@ BEGIN
   IF why = 'fixed' THEN
     back := back || jsonb_build_object('gate', g.id, 'start', g.start_date, 'end', g.end_date);
     INSERT INTO wb_card_gate_memo SELECT m.* ON CONFLICT (phase_id) DO UPDATE SET orig_start = EXCLUDED.orig_start, orig_end = EXCLUDED.orig_end, set_start = EXCLUDED.set_start, set_end = EXCLUDED.set_end, since = EXCLUDED.since;
-    SELECT * INTO c FROM wb_card_gate_calc(g.id);
-    UPDATE wb_project_phases SET start_date = c.s, end_date = c.e, updated_at = now() WHERE id = g.id AND (start_date, end_date) IS DISTINCT FROM (c.s, c.e);
-    UPDATE wb_card_gate_memo SET set_start = c.s, set_end = c.e WHERE phase_id = g.id;
+    SELECT c.s, c.e INTO v_s, v_e FROM wb_card_gate_calc(g.id) c;
+    UPDATE wb_project_phases SET start_date = v_s, end_date = v_e, updated_at = now() WHERE id = g.id AND (start_date, end_date) IS DISTINCT FROM (v_s, v_e);
+    UPDATE wb_card_gate_memo SET set_start = v_s, set_end = v_e WHERE phase_id = g.id;
   END IF;
-  RETURN jsonb_build_object('ok', true, 'on', d, 'why', why, 'gate', g.id, 'undo', back) || CASE WHEN why = 'fixed' THEN jsonb_build_object('gate_on', c.e) ELSE '{}' END;
+  RETURN jsonb_build_object('ok', true, 'on', d, 'why', why, 'gate', g.id, 'undo', back) || CASE WHEN why = 'fixed' THEN jsonb_build_object('gate_on', v_e) ELSE '{}' END;
 END $$;
 
 /* «تأكيد» الإجابات (وقت ومكان، وثائق، قرار، تاريخ، نص، علامة، قائمة) أو إعادة واحدة منها بسبب.

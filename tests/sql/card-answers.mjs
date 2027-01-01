@@ -190,8 +190,10 @@ const PL = 'c119-place-k1', DO = 'c119-docs-k1';
 
 /* ═══ 11) الذاكرة والرابط لا يصلان إلى شيء ═══ */
 {
+  const print = async () => { await as(1, `select wb_snap_capture('project','k1','بصمة')`); return val(`select encode(content_hash,'hex') from wb_snap where scope_id='k1' order by taken_at desc limit 1`); };
   const core = () => val(`select count(*)::int from wb_audit where table_name='wb_card_gate_memo'`), c0 = await K(), hash = async () => JSON.stringify(await q(`select * from wb_items where id='k1'`));
   const h0 = await hash(); await dates('dt', await days('dt'), U(1)); assert.equal(await val('select count(*)::int from wb_card_gate_memo'), 1); assert.equal(await core(), 0); assert.equal(await hash(), h0);
+  const p1 = await print(); await db.exec('begin; delete from wb_card_gate_memo'); const p2 = await print(); await db.exec('rollback'); assert.equal(p1, p2, 'بصمة اللقطة لا تتغير بالذاكرة');
   for (const r of ['anon', 'authenticated', 'service_role']) { await db.exec(`set role ${r}`); await no(db.query('select * from wb_card_gate_memo'), /42501/); await no(db.query('delete from wb_card_gate_memo'), /42501/); await db.exec('reset role'); }
   const c1 = JSON.stringify(await open(M)); for (const w of ['orig_', 'set_end', 'since', 'decided_by', 'phone', 'email', M]) assert.ok(!c1.includes(w), w);
   assert.ok(!(await val(`select coalesce(string_agg(new_row::text||old_row::text,''),'') from wb_audit where table_name like 'wb_card_%'`)).includes(M)); assert.deepEqual(Object.keys(c0).sort(), Object.keys(await K()).sort());
