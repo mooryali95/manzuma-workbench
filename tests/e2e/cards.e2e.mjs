@@ -760,6 +760,7 @@ steps.A = async () => {
     /* من اعتذر بعد التأكيد: يُفرَّغ مقعده من صفحة المجلس، فيخرج من البطاقة ويؤكد بديله */
     await m.locator('[data-out] a').click(); await page.waitForTimeout(900); check(/council\?id=co1/.test(page.url()), 'الرابط يفتح مقاعد المجلس', page.url());
     await page.evaluate(() => window.__manzuma.store.actUpdate('council_seats', 's5', { status: 'vacant', individual_id: null })); await go(page, PV); check(await m.locator('[data-out]').count() === 0, 'فُرّغ مقعده: خرج من البطاقة');
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('manzuma_wb_v4')); s.card_entries.find(e => e.id === 'e2').org = 'جهة وصلت الآن'; localStorage.setItem('manzuma_wb_v4', JSON.stringify(s)); }); await m.locator('[data-entry="e2"] [data-fresh]').click(); await page.waitForTimeout(900); check((await entry('e2')).state === 'proposed' && (await said(m.locator('[data-entry="e2"]'))).includes('تغيّرت بيانات هذا العضو') && (await said(m.locator('[data-entry="e2"]'))).includes('جهة وصلت الآن'), 'تغيّرت جهته وأنت هنا: لا يؤكد قبل أن تراها', await said(m.locator('[data-entry="e2"]')));
     await m.locator('[data-entry="e2"] [data-fresh]').click(); await page.waitForTimeout(900); check((await entry('e2')).state === 'confirmed', 'وبديله يؤكد مكانه');
     await ctx.close();
   }

@@ -343,7 +343,7 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     if (!d.f) return false;
     if (form.err?.field === 'req:' + d.r) { form.err = null; t.closest('fieldset')?.querySelector('[data-err]')?.remove(); }   /* يصححه الآن، فلا يبقى الخطأ فوقه */
     const r = c.reqs.find(q => q.id === d.r), old = r.entries.find(e => e.id === d.e), base = draft.entries[d.e]?.remove ? null : draft.entries[d.e];
-    draft.entries[d.e] = { ...(base || fullRow(r, old)), [d.f]: t.type === 'checkbox' ? t.checked : t.value };
+    draft.entries[d.e] = { ...(base || fullRow(r, old)), [d.f]: t.type === 'checkbox' ? t.checked : t.value, ...(old?.mine === false && ['place', 'docs'].includes(r.kind) ? { copy: true } : {}) };   /* جواب غيره: تُرسل حقوله كلها */
     if (d.f === 'on' && r.offer) draft.entries[d.e].offer = r.offer;   /* لمس اليوم جواب عن المقترح الحالي، ولو بقي اليوم نفسه. وتعديل الوقت وحده ليس كذلك */
     if (d.f === 'choice') { draft.entries[d.e].on = ''; return true; }   /* يوم القرار السابق ليس يوم هذا */
     return false;

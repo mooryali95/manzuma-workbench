@@ -166,7 +166,9 @@ export const wireDraft = (card, draft) => ({ ...draft, entries: Object.fromEntri
 export const blockerWhere = (b) => (b?.from ? ` من ${b.from}` : b?.withAr ? ` عند ${b.withAr}` : '');
 
 /* ما يُرسل للتأكيد: الاسم والصفة كما ظهرا على الشاشة */
-export const memberRow = (e, pick = {}) => ({ entry: e.id, name: e.name, title: e.title || null, ...pick });
+/* ما رآه المكتب من جهة العضو وجوابه، على v6_119 وحدها: تغيّر أحدهما فلا يُؤكد ولا يُعاد غير ما رآه */
+export const memberSeen = (e) => ('org' in e ? { org: e.org || null, stage: e.stage || null } : null);
+export const memberRow = (e, pick = {}) => ({ entry: e.id, name: e.name, title: e.title || null, ...memberSeen(e), ...pick });
 
 /* ─── صفحة المكتب ─── */
 const inScope = (full, item, f) => {

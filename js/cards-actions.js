@@ -14,7 +14,7 @@ import { own } from './own-action.js';
 import { afterAction, readCards } from './cards-live.js';
 import { uid } from './models.js';
 import { count, dayText, newDraft, sendBody } from './card-rules.js';
-import { answersOn, decidable, decideRows, linkMessage, linkUrl, reqCouncil, withoutCards } from './cards-model.js';
+import { answersOn, decidable, decideRows, linkMessage, linkUrl, memberSeen, reqCouncil, withoutCards } from './cards-model.js';
 import { createPerson } from './seats-actions.js';
 import { councilOrg } from './person-add.js';
 import { fixCouncilName, nameText as nm } from './terms.js';
@@ -62,7 +62,7 @@ export const returnGate = (store, card, u, reason, after) => act(store, 'review'
 export const replyTo = (store, u, text, after) => act(store, 'review', { p_update: u.id, p_action: 'reply', p_text: text }, 'أُرسل الرد. يظهر لصاحب البطاقة', after, 'لم يُحفظ الرد');
 /* الأعضاء بـwb_card_return كما كانوا. وكل جواب غيرهم في v6_119 بـwb_card_decide: يقارن السطر كله، فلا يُعاد جواب تغيّر وقته أو يومه أو قراره وحده */
 export const returnEntry = (store, req, e, reason, after) => act(store, ...(answersOn(store.full) && decidable(req.kind) ? ['decide', { p_rows: decideRows([e]), p_reason: reason }]
-  : ['return', { p_entry: e.id, p_reason: reason, p_seen: e.name || e.text || e.on || '' }]), 'أُعيد بسبب. السبب يظهر لصاحب البطاقة', after, 'لم يُعَد');
+  : ['return', { p_entry: e.id, p_reason: reason, p_seen: e.name || e.text || e.on || '', ...(req.kind === 'members' && memberSeen(e) ? { p_seen_more: memberSeen(e) } : {}) }]), 'أُعيد بسبب. السبب يظهر لصاحب البطاقة', after, 'لم يُعَد');
 /* تأكيد أجوبة مطلوب واحد. سبقك زميل إليها كلها: لا شيء لتراجع عنه */
 export async function confirmAnswers(store, req, entries, after) {
   try {
@@ -93,7 +93,7 @@ export const chooseDay = (store, req, seen, entry, after) => days(store, { p_req
 export const returnDays = (store, req, seen, reason, after) => days(store, { p_req: req.id, p_seen: seen, p_pick: null, p_reason: reason }, () => 'أُعيدت الأيام المقترحة. السبب يظهر لصاحب البطاقة', after);
 
 /* ─── الأعضاء ─── */
-export const CODE_TEXT = { no_council: 'اختر المجلس أولاً، ثم أكّد الأعضاء', gone: 'تغيّر هذا الاسم. راجعه ثم أكّد', same_name: 'في الموارد شخص بهذا الاسم. هل هو نفسه؟', choose_seat: 'بقيت مقاعد لها صفات. اختر المقعد', taken: 'هذا المقعد مشغول الآن. اختر غيره' };
+export const CODE_TEXT = { no_council: 'اختر المجلس أولاً، ثم أكّد الأعضاء', gone: 'تغيّرت بيانات هذا العضو. راجعها ثم أكّد', same_name: 'في الموارد شخص بهذا الاسم. هل هو نفسه؟', choose_seat: 'بقيت مقاعد لها صفات. اختر المقعد', taken: 'هذا المقعد مشغول الآن. اختر غيره' };
 export const fullText = (n) => `${n === 6 ? 'المقاعد الستة' : `المقاعد كلها (${n})`} ممتلئة`;
 /* يعيد { code? , rows: { entry: {code, free, seats} } } لما بقي بلا تأكيد */
 export async function confirmMembers(store, req, rows, after) {
