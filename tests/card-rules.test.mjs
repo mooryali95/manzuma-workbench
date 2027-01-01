@@ -293,7 +293,7 @@ test('قائمة بلا عدد: يُقال كيف تكتمل (11)', () => {
 test('ما بقي في البطاقة بأسماء أقسامه (8)', () => { const c = council(); c.reqs[1].entries = [e('1', 'proposed', { on: '2027-02-04' })]; c.reqs[2].entries = [e('2', 'recorded', { time: '7' })]; assert.equal(ask(c).left, 'بقي في هذه البطاقة: الأعضاء، الوثائق، العائق'); assert.deepEqual([ask(full()).left, ask(full()).full], ['', true]); });
 test('قواعد بلا فحص من قبل (22): بعض المؤكد ليس «أكّده المكتب»، والرأس لغير المحسوم، ولا مسؤول بدل الفارغ، ويوم باقٍ بعد اختيار المكتب', () => {
   const c = council(); c.reqs[0].entries = [e('1', 'confirmed', { name: 'عضو أول' }), e('2', 'proposed', { name: 'عضو ثان' }), e('3', 'proposed', { name: 'عضو ثالث' })]; c.reqs[0].filled = 1; assert.deepEqual([byKey(c, 'members').state, byKey(c, 'members').words], ['office', 'عند المكتب']);
-  const d = council(); d.reqs[1] = q('d', 'dates', { entries: [e('1', 'confirmed', { on: '2027-02-10' })] }); d.reqs.push(q('d2', 'dates', { offer: '2027-02-18' })); assert.deepEqual([R.headOf(d, T).dateLabel, R.headOf(d, T).date], ['التاريخ المقترح', 'الخميس 18 فبراير 2027']);
+  const d = council(); d.reqs[1] = q('d', 'dates', { entries: [e('1', 'confirmed', { on: '2027-02-10' })] }); d.reqs.push(q('d2', 'dates', { offer: '2027-02-18' })); assert.deepEqual([R.headOf(d, T).dateLabel, R.headOf(d, T).date], ['التاريخ', 'd: 10 فبراير · d2: 18 فبراير (مقترح)'].map((x, i) => i ? x.replace(/ (?!·|d2)/g, '\u00a0').replace('·\u00a0', '· ') : x));
   assert.equal(R.headOf(council({ owner: 'مالك البراند', head: { who: null, partner: null, return_on: null } }), T).who, '');
   const x = council({ reqs: [q('d', 'dates', { entries: [e('1', 'confirmed', { on: '2027-02-10' })] })] }); assert.equal(R.cardError(x, { z: { req: 'd', on: '2026-12-01' } }, null, T), null); assert.equal(R.draftError({ ...R.newDraft(), entries: { z: { req: 'd', on: '2026-12-01' } } }, T, x.reqs), null);
 });
@@ -309,6 +309,16 @@ test('الرأس: يوم واحد للبطاقة، والتاريخ باسمه،
   const two = [...council().reqs, q('m2', 'members', { title: 'أسماء المجلس الفقهي' })]; assert.equal(h({ reqs: two }).partner, 'مجلسان: التأسيسي والفقهي'); two[5].title = 'أعضاء المجلس'; assert.equal(h({ reqs: two }).partner, 'مجلسان'); assert.equal(h({ reqs: two, ...head({ partner: 'جهة شريكة' }) }).partner, 'جهة شريكة');
   const { head: _, ...old } = council({ owner: 'مالك البراند' }); assert.equal(R.headOf(old, T).who, 'مالك البراند', 'قبل v6_119');
   const c = council(head({ return_on: '2027-01-20' })); assert.equal(R.guide([row(c)], T)[0].day, R.headOf(c, T).day, 'الرأس والدليل بيوم واحد');
+});
+
+test('الرأس وفيه موعدان: كل مجلس بيومه وحاله، نصاً وبيانات، ولا يُنسب يوم مجلس إلى آخر', () => {
+  const NB = /\u00a0/g, two = (a, b, x = {}) => R.headOf(council({ reqs: [q('m', 'members', { title: 'أعضاء المجلس التأسيسي' }), q('m2', 'members', { title: 'أعضاء المجلس الفقهي' }), q('d', 'dates', { title: 'موعد المجلس التأسيسي', ...a }), q('d2', 'dates', { title: 'موعد المجلس الفقهي', ...b })], ...x }), T), on = (d) => ({ entries: [e('c' + d, 'confirmed', { on: d })] }), txt = (h) => [h.dateLabel, h.date.replace(NB, ' ')];
+  const h = two(on('2027-02-10'), { offer: '2027-02-18' }); assert.deepEqual(txt(h), ['التاريخ', 'التأسيسي: 10 فبراير · الفقهي: 18 فبراير (مقترح)']); assert.deepEqual(h.date.split(' '), ['التأسيسي:\u00a010\u00a0فبراير', '·', 'الفقهي:\u00a018\u00a0فبراير\u00a0(مقترح)'], 'لا ينكسر إلا بين مجلسين');
+  assert.deepEqual(h.dates.map(d => [d.req, d.name, d.state, d.on, d.text]), [['d', 'التأسيسي', '', '2027-02-10', 'الأربعاء 10 فبراير 2027'], ['d2', 'الفقهي', 'مقترح', '2027-02-18', 'الخميس 18 فبراير 2027']]);
+  assert.deepEqual(txt(two({ offer: '2027-02-10' }, { offer: '2027-02-18' })), ['التاريخ المقترح', 'التأسيسي: 10 فبراير · الفقهي: 18 فبراير']); assert.deepEqual(txt(two({ offer: '2027-02-10' }, { offer: '2027-02-10' })), ['التاريخ المقترح', 'الأربعاء 10 فبراير 2027'], 'يوم واحد يكفي'); assert.deepEqual(txt(two(on('2027-02-10'), on('2027-02-10'))), ['التاريخ', 'الأربعاء 10 فبراير 2027']);
+  assert.deepEqual(txt(two(on('2027-02-10'), { offer: '2027-02-10' })), ['التاريخ', 'التأسيسي: 10 فبراير · الفقهي: 10 فبراير (مقترح)'], 'اليوم نفسه بحالتين'); assert.deepEqual(txt(two({}, {})), ['شهر الخطة', 'فبراير 2027']);
+  assert.deepEqual(txt(two(on('2027-02-10'), {}, { gates: [GA, { ...GB, end: '2027-02-10' }] })), ['التاريخ', 'التأسيسي: 10 فبراير · الفقهي: فبراير (شهر الخطة)'], 'البوابة انتقلت إلى يوم الأول'); assert.match(txt(two({ offer: '2027-02-10' }, { gate: null }))[1], /الفقهي: لم يُحدَّد$/); assert.deepEqual(txt(two({ offer: '2027-12-30' }, { offer: '2028-01-06' }))[1], 'التأسيسي: 30 ديسمبر 2027 · الفقهي: 6 يناير 2028');
+  assert.deepEqual(two({ title: 'الموعد الأول', gate: 'ga' }, { offer: '2027-02-18' }).dates[0].name, 'الموعد الأول'); assert.deepEqual(R.headOf(council(), T).dates.length, 1);
 });
 
 test('أسماء الخطوات: كلمات كاملة، بلا كلمة الفعل، ولا يتشابه اثنان', () => {

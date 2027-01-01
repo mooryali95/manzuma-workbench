@@ -14,11 +14,11 @@ const PAGE = 12;   /* سطور الأعضاء في الصفحة الأولى */
 const lastOf = (req, rows) => reqRows(req, { entries: rows }).filter(e => ['recorded', 'confirmed', 'draft'].includes(e.state) || e.local).at(-1) || {};
 
 const BODY = {
-  dates(req, rows) {
+  dates(req, rows, tight = false) {   /* tight: موعدان فأكثر في القسم */
     const info = datesInfo(req); if (info.on) return `<div class="pr2">${sq(true, `<b>${t(full(info.on))}</b>`)}</div>`;
     const days = liveDays(req, rows).filter(e => e.on && (e.local || e.state === 'proposed')), v = movedDay(req) && !days.some(e => e.local) ? null : days[0], ok = v?.on === req.offer;
-    if (req.offer && days.length < 2) return `<div class="pr2">${sq(!!v && ok, `المقترح مناسب <small>(${t(full(req.offer))})</small>`)}${line('البديل', v && !ok ? full(v.on) : '')}</div>`;
-    return [0, 1, 2].map(i => line(`اليوم ${i + 1}`, days[i] ? [full(days[i].on), days[i].text].filter(Boolean).join(' · ') : '')).join('');
+    if (req.offer && days.length < 2) return `<div class="pr2">${sq(!!v && ok, `المقترح مناسب <small>(${t(tight ? dayText(req.offer, { weekday: true }) : full(req.offer))})</small>`)}${line('البديل', v && !ok ? full(v.on) : '')}</div>`;
+    return [0, 1, 2].slice(0, tight ? Math.max(2, days.length) : 3).map(i => line(`اليوم ${i + 1}`, days[i] ? [full(days[i].on), days[i].text].filter(Boolean).join(' · ') : '')).join('');
   },
   place: (req, rows) => { const v = lastOf(req, rows); return `<div class="pr2 wide">${line('الوقت', v.time)}${line('المكان', v.text)}</div>`; },
   docs: (req, rows) => { const v = lastOf(req, rows); return line('من يجهّزها', v.text) + line('جاهزة في', v.on ? full(v.on) : ''); },
@@ -38,8 +38,8 @@ export function sheetOf({ card, rows, upd }, today) {
   const secs = sections(card, rows, upd, today).filter(s => s.n), by = (k) => secs.find(s => s.key === k), h = headOf(card, today), council = by('members');
   const cells = [['المسؤول', h.who], [h.dateLabel, h.date], ['الشريك أو الجهة', h.partner]].filter(x => x[1]);
   const head = `<header><div><p>${t(cardKind(card))}</p><h1>${t(card.name)}</h1></div><div class="mk">${LOGO}<span class="bar"></span>${MANZOMA}</div></header>
-    <dl>${cells.map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${t(v)}</dd></div>`).join('')}<div class="g"><dt>${t(h.dayLabel)}</dt><dd>${t(full(h.day))}</dd></div></dl>`;
-  const bodies = (s) => s.reqs.map(r => `${s.reqs.length > 1 ? `<h3>${t(r.title)}</h3>` : ''}${(BODY[r.kind] || BODY.text)(r, rows)}`).join('');
+    <dl>${cells.map(([k, v]) => `<div${v.includes(' · ') && v === h.date ? ' class="wd"' : ''}><dt>${t(k)}</dt><dd>${t(v)}</dd></div>`).join('')}<div class="g"><dt>${t(h.dayLabel)}</dt><dd>${t(full(h.day))}</dd></div></dl>`;
+  const bodies = (s) => s.key === 'dates' && s.reqs.length > 1 ? s.reqs.map(r => `<div class="rw"><h3>${t(h.dates.find(d => d.req === r.id)?.name || r.title)}</h3><div>${BODY.dates(r, rows, true)}</div></div>`).join('') : s.reqs.map(r => `${s.reqs.length > 1 ? `<h3>${t(r.title)}</h3>` : ''}${(BODY[r.kind] || BODY.text)(r, rows)}`).join('');
   const few = secs.filter(s => !['dates', 'place', 'members', 'docs', 'block'].includes(s.key)), pair = (list) => list.length ? `<div class="two">${list.join('')}</div>` : '';
   /* سطور المجالس: 12 في الصفحة الأولى، موزعة جنباً إلى جنب، والباقي في الثانية */
   let left = PAGE; const first = [], rest = [];
@@ -57,7 +57,7 @@ export function sheetOf({ card, rows, upd }, today) {
   for (let i = 0; i < rest.length; i += 2) pages.push(`${head}${box(council, tables(rest.slice(i, i + 2)), 'mem')}${i + 2 >= rest.length ? pair(far.splice(0, 2).map(s => box(s, bodies(s)))) : ''}<div class="grow"></div>${foot}`);
   while (far.length) pages.push(`${head}${pair(far.splice(0, 6).map(s => box(s, bodies(s))))}<div class="grow"></div>${foot}`);
   const long = first.some(x => x.seats.some(i => cleanText(x.all[i]?.name).length > (first.length > 1 ? 18 : 40) || cleanText(x.all[i]?.org).length > (first.length > 1 ? 18 : 40)));   /* أسماء تنزل سطرين: مسافات أضيق لتبقى الصفحة واحدة */
-  return pages.map((p, i) => `<article class="paper${tall > 6 || near.length && council ? ' tight' : long ? ' snug' : ''}" data-page="${i + 1}">${p}</article>`).join('');
+  return pages.map((p, i) => `<article class="paper${tall > 6 || near.length && council ? ' tight' : long || council && by('dates')?.reqs.length > 1 ? ' snug' : ''}" data-page="${i + 1}">${p}</article>`).join('');
 }
 
 export function printer({ cards, today, failed }) {
