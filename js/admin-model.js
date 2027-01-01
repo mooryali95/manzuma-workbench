@@ -16,6 +16,7 @@ import { TRASH_TABLES, retentionFor } from './trash-model.js';
 import { lifeOf, ownStatus } from './lifecycle-model.js';
 import { gregorian, addDays, riyadhToday } from './dates.js';
 import { sortRows, edgeOf } from './order-model.js';
+import { unifiedBlock } from './work-merge-model.js';   /* v6_120 */
 
 export const KINDS = ['council', 'portfolio', 'line', 'brand', 'work', 'formation', 'member'];
 export const GROUPS = ['open', 'edit', 'state', 'danger'];
@@ -71,11 +72,14 @@ const OK = { ok: true, reason: '' };
 const no = (reason) => ({ ok: false, reason });
 const needWrite = (store, obj, auth) => authOf(store, auth).write ? OK : no('صلاحيتك للقراءة فقط');
 
+/* v6_120: سجل موحّد في غيره لا يُستعاد ولا يُحذف، والباقي لا يُحذف */
+const unifiedWhy = (store, kind, obj, action) => unifiedBlock(store?.full || store?.state || store, kind === 'line' ? 'concept' : kind, obj?.id, action);
 function canDelete(kind) {
   return (store, obj, auth) => {
     const a = authOf(store, auth);
     if (!a.write) return no('صلاحيتك للقراءة فقط');
     if (OWNER_ONLY_DELETE.has(kind) && !a.owner) return no(OWNER_REASON);
+    const held = unifiedWhy(store, kind, obj, 'delete'); if (held) return no(held);
     if (kind === 'council') {
       /* حذف المجلس يكتب deleted_at عليه، وهذا العمود يأتي مع ترحيل v6.64 */
       if (store && 'full' in store && !lifecycleOn(store)) return no('يحتاج ترحيل دورة الحياة');
@@ -127,7 +131,7 @@ const lifecycle = (kind) => [
     } },
   { id: 'restore', label: 'استعادة من الأرشيف', icon: '↺', group: 'state',
     visible: (store, obj) => statusFor(store, kind, obj).own === 'archived',
-    allowed: (store, obj, auth) => statusFor(store, kind, obj).own === 'archived' ? needWrite(store, obj, auth) : no('غير مؤرشف') }
+    allowed: (store, obj, auth) => { const held = unifiedWhy(store, kind, obj, 'restore'); return held ? no(held) : statusFor(store, kind, obj).own === 'archived' ? needWrite(store, obj, auth) : no('غير مؤرشف'); } }
 ];
 const merge = { id: 'merge', label: 'دمج في مجلس…', icon: '⇉', group: 'edit',
   allowed: (store, obj, auth) => {

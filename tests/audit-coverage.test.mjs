@@ -11,6 +11,7 @@ const LOG_SQL = read(MIG + 'v6_114_activity_log.sql');
 
 /* المستثنى: الجدول ← لماذا لا يُسجَّل */
 export const EXCLUDED = {
+  wb_unify: 'سجل التوحيد نفسه، وأثره مسجّل على صفوف الأعمال',
   wb_card_updates: 'هو نفسه سجل البطاقات', wb_card_entries: 'أسماء لم تُؤكد لا يراها كل من يرى السجل، وتأكيدها يُسجَّل في المقعد', wb_card_links: 'رموز روابط لا يقرؤها المتصفح', wb_card_gate_memo: 'ذاكرة آلية للموعد الأصلي، وتغيّر البوابة نفسه مسجَّل في wb_project_phases',
   wb_snap: 'تكتبه الآلة وله سجله wb_snap_log', wb_snap_blob: 'متن اللقطة، ثابت بالبصمة', wb_snap_fin: 'متن مالي للقطة',
   wb_snap_fin_seal: 'ختم آلي', wb_snap_health: 'ختم آلي', wb_snap_health_seal: 'ختم آلي', wb_snap_member: 'متن اللقطة',

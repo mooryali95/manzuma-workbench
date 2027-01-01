@@ -41,6 +41,7 @@ import { softFail } from './soft-fail.js';
 import { ITEM_KIND_AR, ITEM_KIND_TABLE, TABLE_KIND_AR } from './labels.js';
 import * as auditSum from './audit-summary.js';
 import { buildMembers, diffMembers, activeBaseline, toLegacyChanges } from './baseline-model.js';   /* v6.90 (م6) */
+import { clashText, unifyClash, unifyRestore } from './work-merge-model.js';   /* v6_120 */
 import { NEW_DB_TABLE, NEW_TBL, newRealtimeTables, restoreShape } from './data/realtime-tables.js';   /* G */
 import { isLiveOrg } from './level-model.js';   /* S4 */
 
@@ -1576,9 +1577,19 @@ export class Store {
     if (!parsed || parsed.meta?.app !== 'manzuma-workbench' || !parsed.data) {
       throw new Error('ملف غير صالح — ليس نسخة احتياطية من الورشة');
     }
-    { const f = this.full?.features; if (f?.cardsUnread || f?.cardAnswersUnread) throw new Error('تعذّر التحقق من ملفات البطاقات في القاعدة، فلم يُستعد شيء. حدّث الصفحة ثم أعد المحاولة'); }
+    { const f = this.full?.features; if (f?.cardsUnread || f?.cardAnswersUnread) throw new Error('تعذّر التحقق من ملفات البطاقات في القاعدة، فلم يُستعد شيء. حدّث الصفحة ثم أعد المحاولة');
+      if (f?.unifyUnread) throw new Error('تعذّر التحقق من الأعمال الموحدة في القاعدة، فلم يُستعد شيء. حدّث الصفحة ثم أعد المحاولة'); }
+    const clash = unifyClash(this.full, parsed.data); if (clash.length) throw new Error(clashText(clash));   /* v6_120: قبل أول كتابة */
+    const uni = unifyRestore(this.full, parsed.data), left = uni.left.map(p => ({ id: p.from, why: `«${p.name}» موحّد في النسخة، ووسم التوحيد يحتاج ملف v6_120` }));
+    if (uni.old.length) left.push(...uni.old.map(id => ({ id, why: uni.old.length === 1 ? 'سجل واحد موحّد بقي كما هو' : 'سجلات موحّدة بقيت كما هي' })));
     this.markLocalWrite();
-    const counts = await this.adapter.importSnapshot(restoreShape(parsed.data, { sharing: sharingOn(this.full), owner: this.auth ? !!this.auth.isOwner : true, cards: !!this.full?.features?.cards, answers: !!this.full?.features?.cardAnswers }));
+    const counts = await this.adapter.importSnapshot(restoreShape(parsed.data, { sharing: sharingOn(this.full), owner: this.auth ? !!this.auth.isOwner : true, cards: !!this.full?.features?.cards, answers: !!this.full?.features?.cardAnswers, unify: !!this.full?.features?.unify, unified: uni.old }));
+    if (uni.pairs.length) {   /* آخر خطوة: قديم لم يكن هنا دخل مؤرشفاً، فيعود وسمه */
+      const name = (id) => uni.pairs.find(p => p.from === String(id))?.name || id; let skipped;
+      try { skipped = (await this.adapter.unifyCall('mark', { p_pairs: uni.pairs.map(({ kind, from, into }) => ({ kind, from, into })) }))?.skipped || []; } catch (e) { console.warn('unify mark:', e.message); skipped = uni.pairs.map(p => p.from); }
+      left.push(...skipped.map(id => ({ id, why: `لم يعد وسم توحيد «${name(id)}»` })));
+    }
+    if (left.length && counts) counts.skipped = [...(counts.skipped || []), ...left];
     await this.reload();
     return counts;
   }
