@@ -137,7 +137,7 @@ export const KINDS = {
   decision: single({ fields: ['choice', 'on', 'text'], label: 'قرار', fills: 'هل اعتُمد، وفي أي يوم', done: 'حين يُعتمد أو لا يُعتمد', office: 'يؤكده، أو يعيده بسبب', goes: 'سطر المطلوب في البطاقة',
     open: (r) => !rowsOf(r, 'recorded').some(e => e.choice !== 'waiting'), complete: (r) => rowsOf(r, 'recorded').some(e => e.choice !== 'waiting'),
     status: (r) => { const v = rowsOf(r, 'recorded').at(-1); return !v?.choice ? okWord(r) : [CHOICES[v.choice], onOf(v) && dayText(onOf(v))].filter(Boolean).join(' · '); },
-    check: (e, today) => !('choice' in e) ? TEXT.check(e) : !Object.hasOwn(CHOICES, e.choice ?? '') ? 'اختر القرار' : e.choice === 'waiting' ? textError(e.text, 'الملاحظة', LIMITS.value)
+    check: (e, today, r) => !('choice' in e) ? (e.local && r && asked(r) ? 'اختر القرار' : TEXT.check(e)) : !Object.hasOwn(CHOICES, e.choice ?? '') ? 'اختر القرار' : e.choice === 'waiting' ? textError(e.text, 'الملاحظة', LIMITS.value)
       : !e.on ? 'اختر يوم القرار' : e.on > today ? 'يوم القرار لم يأتِ بعد' : e.on < '2026-01-01' ? 'راجع سنة القرار' : textError(e.text, 'الملاحظة', LIMITS.value) }),
   tick: single({ fields: [], label: 'علامة تم', fills: 'علامة واحدة', done: 'حين يضعها', office: 'يقرأها، أو يعيدها بسبب', goes: 'سطر المطلوب في البطاقة', status: (r) => rowsOf(r, 'recorded').length ? 'تم' : 'لم يتم' }),
 };
@@ -376,18 +376,25 @@ const updateDay = (card, today) => { const m = nextMeeting(today); return update
 const fullDay = (d) => dayText(d, { weekday: true, year: true });
 const councilName = (title) => cleanText(title).split(' ').filter(w => !['أعضاء', 'أسماء', 'المجلس', 'مجلس'].includes(w)).join(' ');
 /* رأس الورقة. who وdate وpartner نصوص تُعرض كما هي (والفارغ '' يُحذف ولا يُكتب «—»)؛ وday يوم واحد للبطاقة كلها بصيغة ISO */
+/* dates: موعد كل مجلس { req, name, label, state, on, text }. موعدان مختلفان أو بحالتين: date يسمّي كل مجلس بيومه، وما في المجلس الواحد لا ينكسر بين سطرين */
 export function headOf(card, today) {
-  const dates = (card.reqs || []).filter(r => r.kind === 'dates'), q = dates.find(r => !chosenDay(r)) || dates[0], g = q && (card.gates || []).find(x => x.id === q.gate), on = q ? chosenDay(q) : '';
-  let dateLabel = '', date = '';
-  if (on) { dateLabel = 'التاريخ'; date = fullDay(on); }
-  else if (q?.offer) { dateLabel = 'التاريخ المقترح'; date = fullDay(q.offer); }
-  else if (g && ge(g)) {
-    const w = gateWhen(g, card.reqs), day = w === dayText(ge(g));
-    dateLabel = day ? 'موعد الخطة' : 'شهر الخطة'; date = day ? fullDay(ge(g)) : w === g.when && !MONTHS.includes(w) ? w : `${w} ${ge(g).slice(0, 4)}`;
-  }
-  const councils = (card.reqs || []).filter(r => r.kind === 'members'), names = councils.map(r => councilName(r.title)), many = councils.length > 1 ? count(councils.length, 'مجلس', 'مجلسان', 'مجالس', 'مجلساً') : '';
+  const councils = (card.reqs || []).filter(r => r.kind === 'members'), names = councils.map(r => councilName(r.title)), reqs = (card.reqs || []).filter(r => r.kind === 'dates');
+  const nameFor = (r) => { const at = names.findIndex(x => x && norm(r.title).includes(norm(x))), mine = councils.filter(c => c.gate && c.gate === r.gate); return names[at] || (mine.length === 1 && councilName(mine[0].title)) || cleanText(r.title).replace(/^(موعد|تاريخ|انعقاد|اجتماع)\s+/, '').replace(/^(المجلس|مجلس)\s+/, '') || cleanText(r.title); };
+  const dates = reqs.map(r => {
+    const on = chosenDay(r), g = (card.gates || []).find(x => x.id === r.gate), end = g ? ge(g) : '', x = (label, state, day, text, short) => ({ req: r.id, name: nameFor(r), label, state, on: day, text, short });
+    if (on) return x('التاريخ', '', on, fullDay(on), dayText(on));
+    if (r.offer) return x('التاريخ المقترح', 'مقترح', r.offer, fullDay(r.offer), dayText(r.offer));
+    if (!end) return x('', 'لم يُحدَّد', '', '', '');
+    if (reqs.some(o => o !== r && o.gate === r.gate && chosenDay(o) === end)) { const m = MONTHS[+end.slice(5, 7) - 1]; return x('شهر الخطة', 'شهر الخطة', '', `${m} ${end.slice(0, 4)}`, m); }   /* يوم مجلس آخر على البوابة نفسها ليس يومه */
+    const w = gateWhen(g, card.reqs), day = w === dayText(end);
+    return day ? x('موعد الخطة', 'موعد الخطة', end, fullDay(end), w) : x('شهر الخطة', 'شهر الخطة', '', w === g.when && !MONTHS.includes(w) ? w : `${w} ${end.slice(0, 4)}`, w);
+  });
+  const any = dates.some(d => d.text), one = dates.every(d => d.text === dates[0].text && d.state === dates[0].state), like = dates.every(d => d.state === dates[0].state), years = new Set(dates.map(d => d.on.slice(0, 4)).filter(Boolean)).size > 1;
+  const tight = (s) => s.replace(/ /g, '\u00a0'), part = (d) => `${d.name}:\u00a0${tight([d.short && d.short + (years && d.on ? ' ' + d.on.slice(0, 4) : ''), !d.short ? d.state : like || !d.state ? '' : `(${d.state})`].filter(Boolean).join(' '))}`;
+  const dateLabel = !any ? '' : like ? dates[0].label : 'التاريخ', date = !any ? '' : one ? dates[0].text : dates.map(part).join(' · ');
+  const many = councils.length > 1 ? count(councils.length, 'مجلس', 'مجلسان', 'مجالس', 'مجلساً') : '';
   const partner = cleanText(card.head?.partner) || (many && (names.every(Boolean) ? `${many}: ${names.map((x, i) => (i ? 'و' : '') + x).join(' ')}` : many));
-  return { who: cleanText(card.head ? card.head.who : card.owner), dateLabel, date, partner, ...effective(card, today) };
+  return { who: cleanText(card.head ? card.head.who : card.owner), dateLabel, date, dates: dates.map(({ short, ...d }) => d), partner, ...effective(card, today) };
 }
 const BUTTONS = { back: 'صحّحه', bad: 'صحّحه', send: 'راجعها وأرسلها', moved: 'أجب عنه', week: 'اكتب التحديث', done: '' };
 const ASKS = { place: 'متى يُعقد، وأين؟', docs: 'من يجهّزها، ومتى تكون جاهزة؟', tick: 'اضغط إن تم.', date: 'في أي يوم تم؟' };

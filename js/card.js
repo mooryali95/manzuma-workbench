@@ -5,8 +5,8 @@
  */
 import { SUPABASE } from '../config.js';
 import { riyadhToday } from './dates.js';
-import { VIEWS, barBox, blockNow, calmView, dayHint, errorField, fid, firstTab, guideBox, infoOf, liveDays, namesOf, otherOf, plan, planOf, stateChip, stepsBox, stillWaiting, undone, updateLines, weekOnly } from './card-draw.js';
-import { LIMITS, cardError, cleanText, datesInfo, draftError, kindOf, membersInfo, newDraft, planNext, reqRows, rowError } from './card-rules.js';
+import { VIEWS, altMissing, barBox, blockNow, calmView, dayHint, errorField, fid, firstTab, guideBox, infoOf, namesOf, otherOf, plan, planOf, stateChip, stepsBox, undone, updateLines, weekOnly } from './card-draw.js';
+import { LIMITS, cardError, cleanText, draftError, kindOf, membersInfo, newDraft, planNext, reqRows, rowError } from './card-rules.js';
 import { createStore } from './card-store.js';
 import { printer } from './card-print.js';
 
@@ -41,14 +41,21 @@ async function openStore() {
     old: () => id ? safe(() => localStorage.getItem(OLD), null) : null, erase: (k) => safe(() => localStorage.removeItem(k || OLD)),
     others: () => safe(() => Object.keys(localStorage).filter(k => /^mw\.card2?\./.test(k) && k !== KEY && k !== OLD).map(key => ({ key, raw: localStorage.getItem(key) })), []),
   });
-  addEventListener('storage', (ev) => { if (ev.key !== KEY || !ev.newValue) return; store.merge(ev.newValue); if (X.page && store.behind()) catchUp(); else if (X.page && !typing() && !X.busy) { failNow(); render(); } else paint(); });
+  addEventListener('storage', (ev) => {
+    if (ev.key !== KEY || !ev.newValue) return; store.merge(ev.newValue); if (!X.page) return;
+    if (!X.busy) failNow('', true);
+    if (store.behind()) { paint(); catchUp(); } else if (!typing() && !X.busy) render(); else paint();
+  });
 }
 /* كل صفحة تصل تمر من هنا: تُعتمد في المسودة، ثم تُعرض */
 function adopt(res) { const wrong = X.page?.wrong; store.adopt(res); take(res); if (wrong) X.page.wrong = true; }
 function take(res) { X.page = res; X.today = res.today || riyadhToday(); X.single = res.cards.length === 1; askedAt = Date.now(); held = null; }
-/* محاولة لم تُحسم وفيها ما لم يُرسل: تُعرض بزر الإعادة */
-function failNow(text = '') {
-  const t = store.trying(), ids = t ? t.ids.filter(id => store.unsent().includes(id) || lastNothing?.includes(id)) : [];
+/* محاولة لم تُحسم وفيها ما لم يُرسل: تُعرض بزر الإعادة. others: طلب نافذة أخرى في الطريق ليس فشلاً، ويُسأل عنه بعد مهلته */
+let wait = 0;
+function failNow(text = '', others = false) {
+  const t = store.trying(), out = others && t?.out; clearTimeout(wait);
+  if (out) wait = setTimeout(() => { if (X.busy || !X.page) return; failNow('', true); if (typing()) paint(); else render(); }, 31000);
+  const ids = t && !out ? t.ids.filter(id => store.unsent().includes(id) || lastNothing?.includes(id)) : [];
   X.fail = ids.length ? { ids, text, unsure: !t.sure } : null;
 }
 
@@ -56,7 +63,7 @@ function failNow(text = '') {
 const typing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
 const put = (el, html) => { if (el && el.innerHTML !== html) { const d = document.createElement('div'); d.innerHTML = html; if (d.innerHTML !== el.innerHTML) el.replaceChildren(...d.childNodes); } };
 function render({ head = false, focus = '' } = {}) {
-  if (!X.page || (catching && !X.busy && !head)) return;   /* ما وصل من نافذة أخرى لا يُرسم فارغاً قبل أن تُقرأ الصفحة */
+  if (!X.page) return;
   if (X.view.card && !cardOf(X.view.card)) X.view = { v: 'list' };
   if (X.single && X.view.v === 'list') X.view = { v: 'card', card: X.page.cards[0].id };
   if (X.view.v === 'receipt' && !X.receipts[X.view.card]) X.view = { v: 'card', card: X.view.card };
@@ -120,7 +127,7 @@ function openNext(c, r, id = '') {
 /* أول خطأ في البطاقة، ومكانه */
 function errorOf(c) {
   const rows = store.rows(c.id);
-  for (const r of c.reqs) if (r.kind === 'dates' && X.ui.alt[r.id] && !datesInfo(r).on && r.offer && !liveDays(r, rows).some(e => e.on && !(e.state === 'returned' && !e.local))) return { req: r.id, id: '', alt: true, text: rowError(r, { on: '' }, X.today) };
+  for (const r of c.reqs) if (altMissing(X, r, rows)) return { req: r.id, id: '', alt: true, text: rowError(r, { on: '' }, X.today) };
   return cardError(c, rows, store.upd(c.id), X.today);
 }
 function showError(c, e) {
@@ -134,7 +141,7 @@ function showError(c, e) {
     if (e.alt) X.err.at = '';
   } else X.err = { req: '', text: e.text, at: fid('', '', e.field === 'from' ? 'from' : e.field) };
   render();
-  if (e.alt) { const el = root.querySelector(`[data-rq="${CSS.escape(r.id)}"] input[type="date"]`); if (el) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', `${el.id}-h e-${r.id}`); reveal(el); } } else reveal($(X.err.at) || $('e-' + X.err.req));
+  if (e.alt) { const el = root.querySelector(`[data-rq="${CSS.escape(r.id)}"] input[type="date"]`); if (el) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', `${el.id}-h e-${r.id}`); reveal(el); } } else reveal($(X.err.at) || (r?.kind === 'decision' && root.querySelector(`[data-do="choice"][data-req="${CSS.escape(r.id)}"]`)) || $('e-' + X.err.req));
   say(e.text);
 }
 async function send(ids, { nothing = false } = {}) {
@@ -192,7 +199,7 @@ async function catchUp() {
 function settle() {
   if (X.busy || typing()) return;
   if (X.landed) { if (held) adopt(held); go({ v: 'receipt', card: X.landed }); return; }
-  if (held) { adopt(held); failNow(); render(); } else paint();
+  if (held) { adopt(held); failNow('', true); render(); } else paint();
 }
 /* أُوقف الرابط: ما كتبه يبقى أمامه لينسخه */
 function stopped(text) { const words = store?.text() || ''; X.page = null; root.innerHTML = calmView(text, { copy: words }); }
@@ -208,7 +215,8 @@ function check(id) {
 }
 
 /* ─── الأفعال ─── */
-const edit = (r, slot, patch) => { const c = here(), x = store.put(c.id, r, slot, patch); if (X.err?.req === r.id) X.err = null; return x; };
+const fixed = (r) => { if (X.err?.req === r.id) X.err = null; };
+const edit = (r, slot, patch) => { fixed(r); return store.put(here().id, r, slot, patch); };
 const slotOf = (r, b) => kindOf(r.kind).one ? '' : b.slot;
 const copyText = async (text, el) => { try { await navigator.clipboard.writeText(text); el.textContent = 'نُسخ'; say('نُسخ'); } catch { el.insertAdjacentHTML('afterend', '<textarea class="copy" rows="4" readonly aria-label="ما كتبت"></textarea>'); const a = el.nextElementSibling; a.value = text; el.remove(); a.select(); } };
 const setBlock = (patch) => { const c = here(), v = { ...blockNow(c, store.upd(c.id)), ...patch }; if (X.err && !X.err.req) X.err = null; store.note(c.id, 'block', v.block ? { block: v.block, blocker: v.block === 'yes' ? v.blocker : '', from: v.block === 'yes' ? v.from : '', with: v.block === 'yes' && !('from' in patch) ? v.with : '' } : null); };
@@ -224,14 +232,13 @@ const ACT = {
   nothing: (b) => send([b.card], { nothing: true }),
   askrest() { X.ask = 'rest'; render(); reveal($('ask')?.querySelector('h2')); }, noask() { X.ask = ''; render(); },
   restall() { X.ask = ''; send(weekOnly(plan(X)).map(g => g.id), { nothing: true }); },
-  accept(b) { const r = reqOf(b.req); X.ui.alt[r.id] = false; edit(r, b.slot, { on: r.offer, offer: r.offer }); render(); },
+  accept(b) { const r = reqOf(b.req); X.ui.alt[r.id] = false; fixed(r); store.accept(X.view.card, r, b.slot); render(); },
   seen: () => go({ v: 'receipt', card: X.landed }),
-  /* «البديل» وفيه يوم سابق: إصرار عليه أمام اليوم الجديد. وبلا يوم: يُسأل عنه، ولا يُكتب شيء حتى يكتبه */
-  alt(b) { const c = here(), r = reqOf(b.req), v = liveDays(r, store.rows(c.id)).find(e => e.id === b.slot); X.ui.alt[r.id] = true; if (v?.on && v.on !== r.offer) edit(r, b.slot, { on: v.on, offer: r.offer }); render({ focus: fid(r.id, b.slot, 'on') }); },
+  alt(b) { const r = reqOf(b.req); X.ui.alt[r.id] = true; fixed(r); store.other(X.view.card, r, b.slot); render({ focus: fid(r.id, b.slot, 'on') }); },
   another(b) { X.ui.extra[b.req] = (X.ui.extra[b.req] || 0) + 1; const c = here(), r = reqOf(b.req); if (r.kind === 'dates') { render(); const all = root.querySelectorAll(`[data-rq="${CSS.escape(r.id)}"] input[type="date"]`); reveal(all[all.length - 1]); } else { const id = openNext(c, r); render({ focus: fid(r.id, id, 'name') }); } },
   mine(b) { const r = reqOf(b.req), o = otherOf(r); edit(r, '', { copy: true, ...Object.fromEntries(kindOf(r.kind).fields.filter(f => o[f]).map(f => [f, o[f]])) }); render(); reveal(root.querySelector(`[data-rq="${CSS.escape(r.id)}"] input, [data-rq="${CSS.escape(r.id)}"] textarea`)); },
   tick(b) { const c = here(), r = reqOf(b.req), v = reqRows(r, { entries: store.rows(c.id) }).find(e => e.mine !== false); if (!v || undone(v)) edit(r, '', {}); else if (v.state === 'returned') store.undo(c.id, r, ''); else store.clear(c.id, r, ''); render(); },
-  choice(b) { const c = here(), r = reqOf(b.req), v = reqRows(r, { entries: store.rows(c.id) }).filter(e => e.mine !== false).at(-1); if (b.val === 'waiting' && stillWaiting(X, c, v)) edit(r, '', { choice: b.val, again: true }); else if (v?.choice !== b.val || v.state === 'returned') edit(r, '', { choice: b.val }); render(); },
+  choice(b) { const r = reqOf(b.req); fixed(r); store.choose(X.view.card, r, b.val, X.today); render(); },
   tab(b) { X.ui.tab[X.view.card] = b.req; render(); },
   open(b) { const r = reqOf(b.req); X.ui.open[r.id] = b.slot; render(); const el = $(fid(r.id, b.slot, 'name')) || root.querySelector('.nm.open .opt, .nm.open input'); reveal(el); },
   next(b) { const c = here(), r = reqOf(b.req), id = openNext(c, r); render(); reveal(id ? $(fid(r.id, id, 'name')) : $('r-' + b.slot)); },

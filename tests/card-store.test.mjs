@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../js/card-store.js';
-import { LOST_WHY, cardBody, newDraft, reqRows } from '../js/card-rules.js';
+import { altMissing, choiceView, dayView } from '../js/card-draw.js';
+import { LOST_WHY, cardBody, cardError, newDraft, reqRows, sections } from '../js/card-rules.js';
 import { cardServer } from './fixtures/card-world.mjs';
 
 const T = '2027-01-05', G = (id, x = {}) => ({ id, name: 'بوابة ' + id, start: '2027-02-01', end: '2027-02-28', status: 'not_started', reported_on: null, ...x });
@@ -169,7 +170,7 @@ test('مسح الحقلين ثم كتب واحداً (1): الممسوح يبق�
     s.put('k1', R(s, 'm'), 'm1', { name: 'خالد الأول', org: 'جهة أولى', stage: 'agreed' }); s.put('k1', R(s, 'p'), '', PLACE); s.put('k1', R(s, 'o'), '', { text: 'مكتب', on: '2027-02-01' }); s.put('k1', R(s, 'l'), 'l1', { name: 'اسم', text: 'ملاحظة' }); ok(srv, s, ['k1']); srv.entries('m')[0].title = 'رئيس'; s.adopt(srv.page());
     for (const [r, slot, a, b, v] of [['m', 'm1', 'name', 'org', 'سعد الثاني'], ['p', '', 'text', 'time', 'الفندق'], ['o', '', 'text', 'on', 'غيره'], ['l', 'l1', 'name', 'text', 'آخر']]) { s.put('k1', R(s, r), slot, { [b]: '' }); s.put('k1', R(s, r), slot, { [a]: '' }); re(); s.put('k1', R(s, r), slot, { [a]: v }); }
     ok(srv, s, ['k1']); const one = (r, ...f) => { const e = srv.live(r).at(-1); return f.map(k => e[k] ?? ''); };
-    assert.deepEqual([one('m', 'name', 'org', 'title'), one('p', 'text', 'time'), one('o', 'text', 'on'), one('l', 'name', 'text')], [['سعد الثاني', '', ''], ['الفندق', ''], ['غيره', ''], ['آخر', '']]);
+    assert.deepEqual([one('m', 'name', 'org', 'title'), one('p', 'text', 'time'), one('o', 'text', 'on'), one('l', 'name', 'text')], [['سعد الثاني', '', 'رئيس'], ['الفندق', ''], ['غيره', ''], ['آخر', '']]);
   }
   const srv = world(), D = device(srv); srv.write('k1', 'غيره', { id: 'k1', entries: [{ id: 'z1', req: 'p', ...PLACE }] }, 'kz', 'link'); let s = D.fresh(); s.put('k1', R(s, 'p'), '', { copy: true, ...PLACE }); s.put('k1', R(s, 'p'), '', { time: '' }); s.put('k1', R(s, 'p'), '', { text: '' });
   assert.deepEqual(s.unsent(), [], 'نسخة أُفرغت لا تُرسل'); assert.deepEqual(s.rows('k1'), {}); s.put('k1', R(s, 'p'), '', { text: 'الفندق' }); ok(srv, s, ['k1']); assert.deepEqual(srv.live('p').map(e => [e.time, e.text]), [[undefined, 'الفندق']]); assert.deepEqual(s.lost(), []);
@@ -203,13 +204,52 @@ test('«لا يزال لم يُقرَّر» (19): جواب يُرسل وإن ل�
   s.put('k1', R(s, 'x'), '', { choice: 'waiting', again: true }); s = D.fresh(); assert.deepEqual(s.unsent(), ['k1']); const b = ok(srv, s, ['k1']); assert.ok(!('again' in b.body.cards[0].entries[0])); assert.deepEqual(s.unsent(), []); assert.equal(sent(srv).length, 2);
 });
 
+/* ─── مراجعة 283d60d ─── */
+const X0 = (ui = {}) => { let n = 0; return { today: T, uuid: () => `u${++n}`, ui: { alt: {}, order: {}, was: {}, extra: {}, ...ui } }; };
+test('«البديل» بعد قبول لم يُرسل: القبول يُلغى، واليوم مطلوب؛ والمقبول عند المكتب يبقى', () => {
+  const srv = world(), D = device(srv), s = D.fresh(), X = X0(), d = () => R(s, 'd'), day = () => dayView(X, d(), s.rows('k1')); s.accept('k1', d(), 'a'); assert.ok(day().ok); X.ui.alt.d = true; s.other('k1', d(), 'a');
+  assert.deepEqual(s.rows('k1'), {}); assert.deepEqual([day().ok, day().alt, altMissing(X, d(), s.rows('k1'))], [false, true, true]); assert.equal(s.begin(['k1']), null);
+  s.put('k1', d(), 'a', { on: '2027-02-10', offer: '2027-02-04' }); s.accept('k1', d(), 'a'); s.other('k1', d(), 'a'); assert.ok(altMissing(X, d(), s.rows('k1'))); X.ui.alt.d = false; s.accept('k1', d(), 'a'); ok(srv, s, ['k1']);
+  X.ui.alt.d = true; s.other('k1', d(), 'a'); assert.deepEqual(s.unsent(), []); assert.deepEqual([day().ok, day().alt, altMissing(X, d(), s.rows('k1'))], [false, true, false], 'المحفوظ وراءه');
+  s.put('k1', d(), 'a', { on: '2027-02-10', offer: '2027-02-04' }); ok(srv, s, ['k1']); s.accept('k1', d(), 'a'); s.other('k1', d(), 'a'); assert.deepEqual(s.unsent(), [], 'يعود يومه المحفوظ'); assert.equal(day().value, '2027-02-10');
+  s.accept('k1', d(), 'a'); const b = s.begin(['k1']); s.failed(b.key, 'net'); s.other('k1', d(), 'a'); assert.notEqual(srv.live('d').concat(Object.values(s.rows('k1'))).at(-1).on, '2027-02-04', 'قبول قد يكون وصل لا يبقى مسودة');
+  const w = world(), E = device(w), one = E.fresh(), two = E.fresh(), Y = X0({ alt: { d: true } }); two.accept('k1', R(two, 'd'), 'a'); one.merge(E.disk.get('mw.card2.a')); const v = dayView(Y, R(one, 'd'), one.rows('k1')); assert.deepEqual([v.ok, v.alt], [true, false], 'قبله من نافذة أخرى: يُرسم ما سيُرسل');
+  ok(w, two, ['k1']); two.put('k1', R(two, 'd'), 'a', { on: '2027-02-04', text: 'بعد العصر' }); two.other('k1', R(two, 'd'), 'a'); assert.equal(Object.values(two.rows('k1'))[0].on, '2027-02-04', 'مقبول عند المكتب');
+  const z = device(world()).fresh(); z.put('k1', R(z, 'd'), 'a', { on: '2027-02-04', offer: '2027-02-04', text: 'بعد العصر' }); z.other('k1', R(z, 'd'), 'a'); assert.equal(Object.values(z.rows('k1'))[0].text, 'بعد العصر', 'وقت كتبه لا يضيع'); assert.ok(altMissing(X0({ alt: { d: true } }), R(z, 'd'), z.rows('k1')));
+});
+test('قرار كُتب نصاً في الصفحة السابقة: لا يُعدّ جواباً حتى يختار، ثم يصير ملاحظته', () => {
+  const srv = world(), D = device(srv), s = D.fresh(); s.put('k1', R(s, 'x'), '', { text: 'اعتمده المجلس' }); const c = () => s.page().cards[0], at = () => sections(c(), s.rows('k1'), null, T).find(v => v.reqs.some(r => r.id === 'x'));
+  assert.equal(at().done, false); assert.deepEqual([cardError(c(), s.rows('k1'), null, T).req, cardError(c(), s.rows('k1'), null, T).text], ['x', 'اختر القرار']); s.choose('k1', R(s, 'x'), 'waiting', T); assert.equal(cardError(c(), s.rows('k1'), null, T), null); ok(srv, s, ['k1']); assert.deepEqual(srv.live('x').map(e => [e.choice, e.text]), [['waiting', 'اعتمده المجلس']]);
+  const o = device(world({ old: true })).fresh(); o.put('k1', R(o, 'x'), '', { text: 'نص' }); assert.equal(cardError(o.page().cards[0], o.rows('k1'), null, T), null, 'قاعدة v6_118: النص هو الجواب');
+});
+test('القرار: غيره ثم «لم يُقرَّر بعد» جواب هذا الأسبوع؛ والعودة إلى المحفوظ تعيد يومه', () => {
+  const srv = world(), D = device(srv), s = D.fresh(), x = () => R(s, 'x'); s.choose('k1', x(), 'waiting', T); ok(srv, s, ['k1']); s.choose('k1', x(), 'accepted', '2027-01-14'); s.choose('k1', x(), 'waiting', '2027-01-14'); assert.equal(Object.values(s.rows('k1'))[0].again, true); assert.deepEqual(s.unsent(), ['k1']); ok(srv, s, ['k1']);
+  s.choose('k1', x(), 'accepted', T); s.choose('k1', x(), 'waiting', T); assert.deepEqual(s.unsent(), [], 'في أسبوعه: كما كان'); s.choose('k1', x(), 'accepted', T); s.put('k1', x(), '', { on: '2027-01-03' }); ok(srv, s, ['k1']); s.choose('k1', x(), 'declined', T); assert.equal(Object.values(s.rows('k1'))[0].on, ''); s.choose('k1', x(), 'accepted', T); assert.deepEqual(s.unsent(), []); assert.equal(srv.live('x')[0].on, '2027-01-03');
+});
+test('أرسلت نافذة أخرى ولم تُقرأ الصفحة بعد: ما أُرسل يبقى معروضاً ولا يُرسل، وما يُضغط فوقه يُحفظ كاملاً', () => {
+  const srv = world(), D = device(srv), a = D.fresh(), b = D.fresh(), see = () => a.merge(D.disk.get('mw.card2.a')), now = (id) => Object.values(a.rows(id === 'c' ? 'k2' : 'k1')).filter(r => r.req === id);
+  b.put('k1', R(b, 'p'), '', { time: '7:00 مساءً', text: 'القاعة' }); b.put('k2', R(b, 'c'), '', {}); b.note('k1', 'done', 'خبر'); see(); const t = b.begin(['k1', 'k2']); see(); assert.equal(a.trying().out, true, 'في الطريق'); b.landed(t.key, srv.send(t.body)); see();
+  assert.ok(a.behind()); assert.equal(a.trying(), null); assert.deepEqual(a.unsent(), []); assert.equal(now('p')[0]?.text, 'القاعة'); assert.equal(now('c').length, 1); assert.equal(a.upd('k1').done, 'خبر'); assert.equal(a.begin(['k1', 'k2']), null);
+  a.put('k1', R(a, 'p'), '', { time: '' }); a.clear('k2', R(a, 'c'), ''); assert.deepEqual(now('p').map(r => [r.time, r.text]), [['', 'القاعة']]); assert.equal(now('c')[0].remove, true); a.adopt(srv.page()); ok(srv, a, ['k1', 'k2']); assert.deepEqual(srv.live('p').map(e => [e.time, e.text]), [[undefined, 'القاعة']]); assert.equal(srv.live('c').length, 0); assert.equal(a.upd('k1'), null); assert.deepEqual(a.lost(), []);
+  a.note('k1', 'next', 'ن'); const f = a.begin(['k1']); D.clock.t += 31000; assert.equal(a.trying().out, false, 'انقضت مهلته'); a.failed(f.key, 'net'); assert.equal(a.trying().out, false);
+});
+
 /* ─── ثابت 12: الشاشة كما عند المكتب. scr ما يراه: يُرسم كما ترسمه الصفحة، ويُكتب فيه حرفاً حرفاً بلا إعادة رسم ─── */
 const SHOWN = { p: ['time', 'text'], o: ['text', 'on'], m: ['name', 'org'], l: ['name', 'text'], t: ['text'] };
 function mirror(seed) {
-  const rnd = rng(seed), pick = (a) => a[Math.floor(rnd() * a.length)], clock = { t: Date.parse('2027-01-05T08:00:00Z') }, srv = world({ clock }), D = device(srv, { clock }), trail = []; let n = 0;
+  const rnd = rng(seed), pick = (a) => a[Math.floor(rnd() * a.length)], clock = { t: Date.parse('2027-01-05T08:00:00Z') }, srv = world({ clock }), D = device(srv, { clock }), trail = []; let n = 0, u = 0;
+  if (seed % 2) { srv.S.updates.k1 = [{ at: '2026-11-20T08:00:00Z', mine: true, no_blocker: true }]; srv.entries('x').push({ id: 'x0', by: 'سالم التجريبي', state: 'recorded', choice: 'waiting' }); }   /* «لم يُقرَّر بعد» من أسبوع سابق */
   const cardFor = (id) => (id === 't' ? 'k2' : 'k1'), key = (id, slot) => `${id}|${slot}`;
   const draw = (t) => { if (t.s.behind()) t.s.adopt(srv.page()); t.scr = {}; for (const id of Object.keys(SHOWN)) for (const e of reqRows(R(t.s, id), { entries: t.s.rows(cardFor(id)) })) if (e.mine !== false) t.scr[key(id, ['m', 'l'].includes(id) ? e.id : '')] = Object.fromEntries(SHOWN[id].map(f => [f, e[f] || ''])); };
-  const tab = () => { const t = { s: D.fresh() }; draw(t); return t; }, tabs = [tab(), tab()], tell = (from) => { for (const t of tabs) if (t !== from) { t.s.merge(D.disk.get('mw.card2.a')); draw(t); } };
+  /* أزرار اليوم والقرار كما ترسمها الصفحة */
+  const see = (t) => { const X = { today: T, uuid: () => `u${++u}`, ui: t.ui }, rows = t.s.rows('k1'), d = R(t.s, 'd'), v = reqRows(R(t.s, 'x'), { entries: rows }).at(-1); return { d, day: dayView(X, d, rows), bad: altMissing(X, d, rows), v, choice: choiceView(X, t.s.page().cards[0], v) }; };
+  const press = (t, w) => {
+    const { d, day } = see(t), x = R(t.s, 'x'); trail.push(`${tabs.indexOf(t)}:${w}`);
+    if (w === 'accept') { t.ui.alt.d = false; t.s.accept('k1', d, day.slot); assert.ok(see(t).day.ok, where()); } else if (w === 'alt') { t.ui.alt.d = true; t.s.other('k1', d, day.slot); assert.ok(see(t).day.alt, where()); }
+    else if (w === 'day') { if (day.alt) t.s.put('k1', d, day.slot, { on: pick(['2027-02-10', '2027-02-11']), offer: d.offer }); } else if (w === 'on') t.s.put('k1', x, '', { on: pick(['2027-01-03', '2027-01-04']) });
+    else { t.s.choose('k1', x, w, T); assert.equal(see(t).choice, w, 'ما ضغطه مضغوط ' + where()); }
+  };
+  const tab = () => { const t = { s: D.fresh(), ui: { alt: {}, order: {}, was: {}, extra: {} } }; draw(t); return t; }, tabs = [tab(), tab()], tell = (from) => { for (const t of tabs) if (t !== from) { t.s.merge(D.disk.get('mw.card2.a')); draw(t); } };
   const seat = (slot, id) => { while (srv.entries(id).some(e => e.id === slot && e.state === 'withdrawn')) slot += 'ج'; return slot; };   /* ما سُحب لا يعود معرّفه، كما في الصفحة */
   const where = () => `بذرة ${seed}: ${trail.slice(-12).join(' ← ')}`;
   const type = (t, id, slot, f, v) => {
@@ -218,15 +258,18 @@ function mirror(seed) {
     (t.scr[key(id, slot)] ??= Object.fromEntries(SHOWN[id].map(x => [x, ''])))[f] = v; t.s.put(cardFor(id), R(t.s, id), slot, { [f]: v }); trail.push(`${tabs.indexOf(t)}:${id}${slot}.${f}=${v}`); };
   for (let i = 0; i < 24; i++) {
     clock.t += 3000; const t = pick(tabs), z = rnd(), id = pick(Object.keys(SHOWN)), slot = ['m', 'l'].includes(id) ? seat(id + pick([1, 2]), id) : '', val = (f) => f === 'on' ? '2027-02-1' + pick([1, 2, 3]) : 'نص' + (++n);
-    if (z < 0.2) { const [a, b] = rnd() < 0.5 ? SHOWN[id] : [...SHOWN[id]].reverse(), v = b || a; type(t, id, slot, a, ''); if (b) type(t, id, slot, b, ''); type(t, id, slot, v, val(v)); tell(t); }   /* امسح هذا، وامسح ذاك، واكتب أحدهما */
+    if (rnd() < 0.3) { press(t, pick(['accept', 'alt', 'alt', 'day', 'accepted', 'declined', 'waiting', 'waiting'])); tell(t); }
+    else if (z < 0.2) { const [a, b] = rnd() < 0.5 ? SHOWN[id] : [...SHOWN[id]].reverse(), v = b || a; type(t, id, slot, a, ''); if (b) type(t, id, slot, b, ''); type(t, id, slot, v, val(v)); tell(t); }   /* امسح هذا، وامسح ذاك، واكتب أحدهما */
     else if (z < 0.66) { const f = pick(SHOWN[id]); type(t, id, slot, f, rnd() < 0.35 ? '' : val(f)); tell(t); }
-    else if (z < 0.74) { const r = pick(['p', 'o', 'm', 'l']), e = pick(srv.live(r).concat(null)); if (e?.by !== 'غيره' && ['proposed', 'recorded'].includes(e?.state)) { e.state = 'returned'; e.reason = 'ناقص'; trail.push('أعاد ' + r); } }
+    else if (z < 0.74) { const r = pick(['p', 'o', 'm', 'l', 'd', 'x']), e = pick(srv.live(r).concat(null)); if (e?.by !== 'غيره' && ['proposed', 'recorded'].includes(e?.state)) { e.state = 'returned'; e.reason = 'ناقص'; trail.push('أعاد ' + r); } }
     else if (z < 0.8) { const r = pick(['p', 'o']); srv.write('k1', pick(['غيره', 'سالم التجريبي']), { id: 'k1', entries: [{ id: 'w' + i, req: r, text: 'كتبه المكتب ' + i }] }, 'w' + i, 'office'); trail.push('كتب المكتب ' + r); for (const x of tabs) { x.s.adopt(srv.page()); draw(x); } }
     else {
       for (const k of Object.keys(t.scr)) { const [id, slot] = k.split('|'); if (slot && !t.scr[k].name && SHOWN[id].some(f => t.scr[k][f])) type(t, id, slot, 'name', val('name')); }   /* اسم ناقص: الصفحة تسأل عنه */
-      const lose = rnd() < 0.25, seen = structuredClone(t.scr); let b, r, turns = 0; trail.push(`${tabs.indexOf(t)}:${lose ? 'ضاع الرد' : 'أرسل'}`);
+      { const g = see(t); if (g.bad) press(t, pick(['day', 'accept'])); if (['accepted', 'declined'].includes(g.choice) && !g.v.on) press(t, 'on'); }   /* والصفحة تسأل عن اليوم */
+      const look = see(t), lose = rnd() < 0.25, seen = structuredClone(t.scr); let b, r, turns = 0; trail.push(`${tabs.indexOf(t)}:${lose ? 'ضاع الرد' : 'أرسل'}`);
       do { b = t.s.begin(['k1', 'k2']); if (!b) break; r = srv.send(b.body); assert.ok(r.ok, r.error + where()); if (lose && !turns) { t.s.failed(b.key, 'net'); if (rnd() < 0.5) { clock.t += 40000; t.s.adopt(srv.page()); } } else t.s.landed(b.key, r); } while (++turns < 5 && (t.s.trying() || t.s.unsent().length));
       for (const [k, v] of Object.entries(seen)) { const [id, slot] = k.split('|'), e = srv.live(id).filter(x => x.by !== 'غيره' && (!slot || x.id === slot)).at(-1) || {}; for (const f of SHOWN[id]) assert.equal(e[f] || '', v[f], `الشاشة غير ما عند المكتب في ${id}.${f} · ${where()}`); }
+      { const day = srv.live('d').filter(e => e.state === 'proposed').map(e => e.on), x = srv.live('x').at(-1); if (look.day.v?.local || !srv.live('d').some(e => e.state === 'returned')) assert.deepEqual(day, look.day.ok ? ['2027-02-04'] : look.day.value ? [look.day.value] : look.day.v ? [look.day.v.on] : [], 'اليوم ' + where()); assert.equal(x?.choice || '', look.choice || look.v?.choice || '', 'القرار ' + where()); }
       assert.deepEqual(t.s.lost(), [], where()); for (const x of tabs) { x.s.merge(D.disk.get('mw.card2.a')); } for (const x of tabs) { if (x === t) { x.s.adopt(srv.page()); } draw(x); }
     }
   }

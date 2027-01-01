@@ -61,8 +61,8 @@ const DRAW = {
   tick: single((X, card, req, v) => `<button type="button" class="tick" id="${a(fid(req.id, '', 'tick'))}" data-do="tick" data-req="${a(req.id)}" aria-pressed="${!!v.id && !undone(v)}"><i aria-hidden="true"></i><span>${v.id && !undone(v) ? 'تم' : 'اضغط إن تم'}</span></button>`),
   decision: single((X, card, req, v) => {
     if (!('offer' in req)) return field(X, req, '', 'text', 'ما القرار؟', v.text || '', { type: 'area' });
-    const old = (req.entries || []).filter(e => e.mine !== false && !e.choice && e.text && e.state !== 'withdrawn').at(-1);
-    return `${old ? `<p class="soft">كتبت: <b dir="auto">${t(old.text)}</b></p>` : ''}${opts('choice', stillWaiting(X, card, v) ? '' : v.choice || '', Object.entries({ ...CHOICES, ...(stillWaiting(X, card, v) ? { waiting: 'لا يزال لم يُقرَّر' } : {}) }), 'ما القرار؟', { req: req.id })}
+    const old = v.local && !v.choice && cleanText(v.text) ? v : (req.entries || []).filter(e => e.mine !== false && !e.choice && e.text && e.state !== 'withdrawn').at(-1);   /* نص بلا اختيار، من الصفحة السابقة */
+    return `${old ? `<p class="soft">كتبت: <b dir="auto">${t(old.text)}</b></p>` : ''}${opts('choice', choiceView(X, card, v), Object.entries({ ...CHOICES, ...(stillWaiting(X, card, v) ? { waiting: 'لا يزال لم يُقرَّر' } : {}) }), 'ما القرار؟', { req: req.id })}
       ${['accepted', 'declined'].includes(v.choice) ? field(X, req, '', 'on', 'يوم القرار', v.on || '', { type: 'date', min: '2026-01-01', max: X.today }) : ''}${v.choice ? field(X, req, '', 'text', 'ملاحظة <small>(اختياري)</small>', v.choice ? v.text || '' : '') : ''}`;
   }),
 };
@@ -70,17 +70,25 @@ const bodyOf = (X, card, req, rows) => (Object.hasOwn(DRAW, req.kind) ? DRAW[req
 
 /* ─── التاريخ ─── */
 export const liveDays = (req, rows) => reqRows(req, { entries: rows }).filter(e => e.mine !== false && e.state !== 'unchosen');
+/* ما يُضغط من اليوم: ok المقترح، أو alt ومعه value. قبول في الجهاز وحده يغلب «البديل» المفتوح: كتبه من نافذة أخرى */
+export function dayView(X, req, rows) {
+  const all = liveDays(req, rows), live = all.filter(e => !staleDay(req, e)), back = all.filter(e => staleDay(req, e)), moved = movedDay(req) && !live.some(e => e.local), v = live[0], ok = !!v && !moved && v.on === req.offer;
+  const there = req.entries.some(e => e.id === v?.id && e.state !== 'returned' && e.on === req.offer), alt = !(ok && v.local && !there) && !!(X.ui.alt[req.id] || (v && !moved && !ok));
+  return { live, back, moved, v, ok: ok && !alt, alt, slot: v?.id || back[0]?.id || (req.offer && live.length < 2 ? seat(X, req, rows, 1)[0] : ''), value: v && v.on !== req.offer ? v.on || '' : '' };
+}
+/* «البديل» مفتوح بلا يوم، ولا جواب عند المكتب وراءه */
+export const altMissing = (X, req, rows) => { if (req.kind !== 'dates' || !req.offer || datesInfo(req).on) return false; const d = dayView(X, req, rows); return d.alt && d.live.length < 2 && !d.live.some(e => e.on); };
+export const choiceView = (X, card, v) => stillWaiting(X, card, v) ? '' : v?.choice || '';
 function drawDates(X, card, req, rows) {
   const g = card.gates.find(x => x.id === req.gate), info = datesInfo(req, g);
   if (info.on) return `<div class="chosen"><p class="quiet">اختار المكتب</p><p class="big">${t(full(info.on))}</p><p class="quiet">${t(dualDate(info.on))}</p>${info.place === 'outside' ? '<p class="soft">خارج شهر الخطة. سُجّل اليوم، ولم يتغير موعد البوابة.</p>' : ''}</div>`;
-  const all = liveDays(req, rows), live = all.filter(e => !staleDay(req, e)), back = all.filter(e => staleDay(req, e)), moved = movedDay(req) && !live.some(e => e.local), others = reqRows(req, { entries: rows }).filter(e => e.mine === false && e.state === 'proposed');
+  const { live, back, moved, v, ok, alt, slot, value } = dayView(X, req, rows), others = reqRows(req, { entries: rows }).filter(e => e.mine === false && e.state === 'proposed');
   const theirs = others.length ? `<p class="quiet">اقترح غيرك: ${others.map(e => `<b>${t(full(e.on))}</b>${e.text ? ` · ${t(e.text)}` : ''}`).join('، ')}</p>` : '', reason = back.length ? `<p class="why"><b>أُعيد بسبب:</b> ${t(back[0].reason)}</p>${back.some(e => e.on) ? `<p class="quiet">كان جوابك: ${back.map(e => t(full(e.on))).join('، ')}</p>` : ''}` : '';
   if (req.offer && live.length < 2) {
-    const v = live[0], ok = v && !moved && v.on === req.offer, alt = X.ui.alt[req.id] || (v && !moved && !ok), slot = v?.id || back[0]?.id || seat(X, req, rows, 1)[0];
     return `${reason}${moved ? `<p class="why"><b>تغيّر اليوم المقترح. اختر من جديد</b><br>جوابك السابق: ${t(full(v.on))}</p>` : ''}
-      <div class="days" role="group" aria-label="اليوم"><button type="button" class="pick" id="o-accept-${a(req.id)}" data-do="accept" data-req="${a(req.id)}" data-slot="${a(slot)}" aria-pressed="${!!ok && !alt}"><i aria-hidden="true"></i><span><b>المقترح مناسب</b><small>${t(dayText(req.offer, { weekday: true }))}</small></span></button>
-      <button type="button" class="pick" id="o-alt-${a(req.id)}" data-do="alt" data-req="${a(req.id)}" data-slot="${a(slot)}" aria-pressed="${!!alt}"><i aria-hidden="true"></i><span><b>البديل</b><small>أقترح يوماً آخر</small></span></button></div>
-      ${alt ? field(X, req, slot, 'on', 'اليوم البديل', v && v.on !== req.offer ? v.on : '', { type: 'date', min: X.today, max: '2035-12-31' }) : ''}${theirs}${loose(X, req)}`;
+      <div class="days" role="group" aria-label="اليوم"><button type="button" class="pick" id="o-accept-${a(req.id)}" data-do="accept" data-req="${a(req.id)}" data-slot="${a(slot)}" aria-pressed="${ok}"><i aria-hidden="true"></i><span><b>المقترح مناسب</b><small>${t(dayText(req.offer, { weekday: true }))}</small></span></button>
+      <button type="button" class="pick" id="o-alt-${a(req.id)}" data-do="alt" data-req="${a(req.id)}" data-slot="${a(slot)}" aria-pressed="${alt}"><i aria-hidden="true"></i><span><b>البديل</b><small>أقترح يوماً آخر</small></span></button></div>
+      ${alt ? field(X, req, slot, 'on', 'اليوم البديل', value, { type: 'date', min: X.today, max: '2035-12-31' }) : ''}${theirs}${loose(X, req)}`;
   }
   const month = g ? gateWhen(g, card.reqs) : '', shown = seat(X, req, rows, Math.max(live.length ? 0 : 1, X.ui.extra[req.id] || 0), live.map(e => e.id)).slice(0, LIMITS.days);
   return `${reason}<p class="hint">${req.offer ? `المقترح ${t(full(req.offer))}. ` : ''}اقترح يوماً إلى ثلاثة${month ? ` في ${t(month)}` : ''}، والمكتب يختار.</p>
@@ -203,8 +211,8 @@ const bar0 = (X, back) => `<div class="kick">${back ? `<button type="button" cla
 const top = (X, title, { back = '', sub = '', over = '' } = {}) => `<header class="top"><div class="in">${bar0(X, back)}${over ? `<p class="over">${t(over)}</p>` : ''}<h1 tabindex="-1">${t(title)}</h1>${sub ? `<p class="sub">${t(sub)}</p>` : ''}</div></header>`;
 export const cardKind = (c) => councilCard(c) ? 'بطاقة تجهيز المجلس التأسيسي' : `بطاقة ${CARD_TYPES[c.type] || ''}`.trim();
 function head(X, card) {
-  const h = headOf(card, X.today), cells = [['المسؤول', h.who], [h.dateLabel, h.date], ['الشريك أو الجهة', h.partner]].filter(x => x[1]);
-  return `<header class="top"><div class="in">${bar0(X, X.single ? '' : 'بطاقاتي')}<p class="over">${t(cardKind(card))}</p><h1 tabindex="-1">${t(card.name)}</h1></div><dl class="cells c${cells.length + 1}">${cells.map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${t(v)}</dd></div>`).join('')}<div class="gold-cell"><dt>${t(h.dayLabel)}</dt><dd>${t(dayText(h.day, { weekday: true, year: cells.length % 2 === 0 }))}</dd></div></dl></header>`;
+  const h = headOf(card, X.today), wide = h.date.includes(' · '), cells = [['المسؤول', h.who], [h.dateLabel, h.date], ['الشريك أو الجهة', h.partner]].filter(x => x[1]);
+  return `<header class="top"><div class="in">${bar0(X, X.single ? '' : 'بطاقاتي')}<p class="over">${t(cardKind(card))}</p><h1 tabindex="-1">${t(card.name)}</h1></div><dl class="cells c${cells.length + 1}${wide ? ' many' : ''}">${cells.map(([k, v]) => `<div${wide && v === h.date ? ' class="wd"' : ''}><dt>${t(k)}</dt><dd>${t(v)}</dd></div>`).join('')}<div class="gold-cell"><dt>${t(h.dayLabel)}</dt><dd>${t(dayText(h.day, { weekday: true, year: cells.length % 2 === 0 }))}</dd></div></dl></header>`;
 }
 
 const CHIPS = { back: ['back', 'أُعيد إليك'], bad: ['back', 'يحتاج تصحيحاً'], send: ['device', 'لم تُرسل'], moved: ['back', 'تغيّر اليوم'], week: ['empty', 'تحديث الأسبوع'], done: ['ok', 'لا شيء عليك'] };
