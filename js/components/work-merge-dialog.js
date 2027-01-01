@@ -140,7 +140,9 @@ export function shell(cls, label, { busy = () => false } = {}) {
   m.className = `modal ${cls}`; m.dataset.open = 'true'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', label);
   /* الزر الذي فتحها، أو نظيره إن أُعيد رسم الصفحة تحتها */
   const twin = () => { const d = Object.entries(prev?.dataset || {}); return d.length ? [...document.querySelectorAll(prev.tagName)].find(x => d.every(([k, v]) => x.dataset[k] === v)) : null; };
-  const close = () => { back.remove(); m.remove(); document.removeEventListener('keydown', key); (prev?.isConnected ? prev : twin())?.focus?.({ preventScroll: true }); };
+  const close = () => { back.remove(); m.remove(); document.removeEventListener('keydown', key); back0(); };
+  /* وإن وصلت إعادة الرسم بعد الإغلاق بلحظة فأزالت الزر: التركيز إلى نظيره، ما لم ينتقل إلى غيره */
+  const back0 = () => { const to = () => (prev?.isConnected ? prev : twin())?.focus?.({ preventScroll: true }); to(); const w = new MutationObserver(() => { if (!prev?.isConnected && document.activeElement === document.body && !document.querySelector('.modal[data-open="true"]')) to(); }); w.observe(document.body, { childList: true, subtree: true }); setTimeout(() => w.disconnect(), 2000); };
   const ask = () => { if (!busy()) close(); };
   const key = (e) => {
     if (m !== [...document.querySelectorAll('.modal[data-open="true"]')].pop()) return;
