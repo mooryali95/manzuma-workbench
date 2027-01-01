@@ -10,12 +10,12 @@ import { STATUS_LABEL, isOwnArchived, ownStatus } from './lifecycle-model.js';
 import { FIELD_LABEL as L } from './work-merge-model.js';
 import { ORBIT } from './orbit-config.js';
 import { responsibleOf } from './responsible.js';
-import { localAnswersOn } from './cards-local.js';
+import { localHeadOn } from './cards-local.js';
 
 const S = (v) => (v == null ? '' : String(v)), nn = (v) => (v === undefined || v === '' ? null : v);
 const same = (a, b) => a != null && b != null && S(a) === S(b), eq = (a, b) => JSON.stringify(nn(a)) === JSON.stringify(nn(b));
 const has = (v) => v != null && S(v).trim() !== '';
-export const localUnifyOn = () => { try { return localAnswersOn() && globalThis.localStorage?.getItem('mw-local-unify') !== '0'; } catch { return localAnswersOn(); } };
+export const localUnifyOn = localHeadOn;
 const deny = (msg, hint = null, code = 'P0001') => { throw Object.assign(new Error(msg), { code, hint }); };
 const BUCKET = { منتج: 'products', مبادرة: 'initiatives', مشروع: 'projects' }, TYPE = { products: 'منتج', initiatives: 'مبادرة', projects: 'مشروع' };
 const CLIENT = { prospect: 'محتمل', contracted: 'متعاقد' }, TYPE_OF = { prospect: 'مبادرة', contracted: 'مشروع' };
