@@ -102,11 +102,12 @@ function sourceOf(full, kind, id) {
 }
 
 /**
- * movePlan(full, { kind, id, to: 'portfolio'|'concept', dest }) →
+ * movePlan(full, { kind, id, to: 'portfolio'|'concept', dest }, { makeId, keep }) →
  *  { steps: [{ op:'update', table, id, patch, before } | { op:'create', table, id, row }], moving: [{ id, type, name }], staying: [{ id, name, pfName }], from, dest, same }
+ *  keep: معرّفات أعمال طلب المستخدم بقاءها: لا تتبع أباها، فتُثبَّت في محفظتها ومعها ما تحتها (staying)
  *  moving: ما ينتقل مع الشيء (بلا الشيء نفسه) · staying: ما يبقى لأن محفظته غير محفظة الشيء · dest: UNCAT ← بلا محفظة
  */
-export function movePlan(full, { kind, id, to = 'portfolio', dest }, { makeId = () => 'cn_' + Date.now().toString(36) } = {}) {
+export function movePlan(full, { kind, id, to = 'portfolio', dest }, { makeId = () => 'cn_' + Date.now().toString(36), keep = [] } = {}) {
   const src = sourceOf(full, kind, id);
   if (!src) throw new Error('العنصر غير موجود. أعد تحميل الصفحة');
   const home0 = homer(full), all = works(full), homes = new Map(all.map(x => [S(x.r.id), home0(x.r)])), byId = new Map(all.map(x => [S(x.r.id), x]));
@@ -132,8 +133,8 @@ export function movePlan(full, { kind, id, to = 'portfolio', dest }, { makeId = 
   const family = new Map(kind === 'concept' ? all.filter(x => S(homes.get(S(x.r.id)).conceptId) === S(id)).map(x => [S(x.r.id), x]) : [[S(id), byId.get(S(id))]]);
   for (const k of family.keys()) for (const x of kids.get(k) || []) if (!family.has(S(x.r.id))) family.set(S(x.r.id), x);   /* الخريطة تنمو أثناء المرور */
   /* ينتقل ما كان مع الشيء في محفظته: في العمل بسلسلة آبائه (ما تحت باقٍ يبقى معه)، وفي المفهوم كل ما فيه */
-  const goes = new Set(kind === 'work' ? [S(id)] : []);
-  for (const [k, { r }] of family) if (S(homes.get(k).portfolioId) === oldPf && (kind === 'concept' || goes.has(S(r.parent_item_id)) || goes.has(S(r.parent_id)))) goes.add(k);
+  const goes = new Set(kind === 'work' ? [S(id)] : []), stays = new Set([...keep].map(S));
+  for (const [k, { r }] of family) if (!stays.has(k) && S(homes.get(k).portfolioId) === oldPf && (kind === 'concept' || goes.has(S(r.parent_item_id)) || goes.has(S(r.parent_id)))) goes.add(k);
 
   let line = kind === 'concept' ? src.row.id : toLine?.id;
   if (kind === 'concept') set('concepts', src.row, { portfolio_id: pf ? pf.id : null, council_id: N(council) });
@@ -176,11 +177,21 @@ export function movePlan(full, { kind, id, to = 'portfolio', dest }, { makeId = 
     }
     if (ok) break;
   }
-  const list = (keep) => [...family].filter(([k, x]) => k !== S(id) && !isArch(x.r) && goes.has(k) === keep).map(([k, x]) => ({ id: k, type: TYPE[x.t], name: nameOf(x.r), pfName: placeOf(full, homes.get(k)).pfName }));
+  const list = (go) => [...family].filter(([k, x]) => k !== S(id) && !isArch(x.r) && goes.has(k) === go).map(([k, x]) => ({ id: k, type: TYPE[x.t], name: nameOf(x.r), pfName: placeOf(full, homes.get(k)).pfName }));
   const st = steps();
   return { steps: st, name: nameOf(src.row), moving: list(true), staying: list(false), from: placeOf(full, src.from),
     dest: { ...placeOf(full, { portfolioId: pf?.id, conceptId: kind === 'concept' ? id : toLine?.id, councilId: council }), councilId: N(S(council)) }, same: !st.length };
 }
+
+/** followersOf(full, ids, dest, keep) → [{ id, type, name, with }]: ما يتبع الأعمال المختارة ولم يُختر بنفسه، و with أقرب مختار فوقه. للمعاينة قبل النقل */
+export function followersOf(full, ids, dest, keep = []) {
+  const seen = new Set(ids.map(S)), out = [];
+  for (const { id } of parentsFirst(full, ids.map(id => ({ kind: 'work', id }))).reverse()) {
+    for (const x of movePlan(full, { kind: 'work', id, dest }, { keep }).moving) if (!seen.has(x.id)) { seen.add(x.id); out.push({ ...x, with: S(id) }); }
+  }
+  return out;
+}
+export const quoted = (list) => list.map(x => `«${x.name}»`).join('، ');
 
 /* «3 مشاريع · منتجان» لما ينتقل معه */
 export function movingText(list = []) {

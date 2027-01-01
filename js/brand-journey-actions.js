@@ -1,7 +1,7 @@
 /**
  * brand-journey-actions.js (U5 «البراند تحت الكيان ورحلته»)
  * علاقات البراند بالكيانات، ونقله إلى مرحلة (موطن جديد) مع أعماله اختيارياً، وربط مجلس به — كلها بـ«تراجع» وسجل تدقيق.
- * نقل العمل بالطريق نفسه الذي تستعمله صفحة العمل: portfolio_override_id.
+ * نقل العمل بالخطة الواحدة (move-model.js) كما في الشجرة والخطة: مفهومه ومحفظته معاً، فلا يبقى له خط في المجلس القديم.
  */
 import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { relationProblem, movePreview, brandHome, stagesOf, kindLabel, placeOf, MAX_REASON } from './brand-journey-model.js';
@@ -10,6 +10,9 @@ import { toastError } from './components/toast.js';
 import { uid } from './models.js';
 import { riyadhToday, riyadhDay } from './dates.js';
 import { inOneOp } from './one-op.js';
+import { movePlan, parentsFirst } from './move-model.js';
+import { units } from './components/move-dialog.js';
+import { canWriteCouncil } from './council-gate.js';
 
 /* الوضع المحلي بلا مصادقة: مرآة الدور من mw-local-access (كما في reqs-actions) */
 function localRole() { try { return JSON.parse(globalThis.localStorage?.getItem('mw-local-access') || 'null')?.role || 'owner'; } catch { return 'owner'; } }
@@ -95,7 +98,7 @@ async function moveBrandIn(store, brand, targetPf, reason, { workIds = [], origi
   const P = movePreview(store.full, brand, targetPf, originId);
   if (P.problem) { toastError(P.problem); return false; }
   const pick = new Set((workIds || []).map(S));
-  const works = P.candidates.filter(w => pick.has(w.id));
+  const works = P.candidates.filter(w => pick.has(w.id)), keep = P.candidates.filter(w => !pick.has(w.id)).map(w => w.id);   /* ما تركه المستخدم يبقى ولو انتقل أبوه */
   const undos = [];
   /* التراجع: كل خطوة باسمها؛ ما تعذّر استرجاعه يُسمّى في تنبيه، ويُسجَّل التراجع في التدقيق */
   const runUndo = async (why = 'تراجع') => {
@@ -107,6 +110,9 @@ async function moveBrandIn(store, brand, targetPf, reason, { workIds = [], origi
   };
   try {
     guard(store, 'نقل البراند');
+    const planOf = (w) => movePlan(store.full, { kind: 'work', id: w.id, dest: targetPf }, { makeId: () => uid('cn'), keep });
+    /* قبل أي كتابة: العمل يصير في مجلس الوجهة، فالصلاحية هناك أيضاً */
+    for (const w of works) { const p = planOf(w); if (![p.from, p.dest].every(at => canWriteCouncil(store, at.councilId))) throw new Error('لا تملك صلاحية الكتابة في هذا المجلس'); }
     const today = riyadhToday();
     const prevHome = brandHome(store.full, brand, originId);
     /* أول نقل: مرحلة «نشأ» من الموطن السابق */
@@ -121,10 +127,10 @@ async function moveBrandIn(store, brand, targetPf, reason, { workIds = [], origi
     const was = brand.portfolio_id ?? null;
     await store.actUpdate('brands', brand.id, { portfolio_id: S(targetPf) });
     undos.push({ label: 'موطن البراند', fn: () => store.actUpdate('brands', brand.id, { portfolio_id: was }) });
-    for (const w of works) {
-      const before = w.override;
-      await store.actUpdate(w.table, w.id, { portfolio_override_id: S(targetPf) });
-      undos.push({ label: `«${w.name}»`, fn: () => store.actUpdate(w.table, w.id, { portfolio_override_id: before }) });
+    const byId = new Map(works.map(w => [w.id, w]));
+    for (const { id } of parentsFirst(store.full, works.map(w => ({ kind: 'work', id: w.id })))) {   /* الأب أولاً: ما تحته ينتقل معه ولا ينفك عنه */
+      const w = byId.get(id);
+      for (const u of units(store, planOf(w), `نقل «${w.name}» مع البراند`)) { await u.run(); undos.push({ label: `«${w.name}»`, fn: u.undo }); }
       await store.logAudit?.({ action: 'item_portfolio_move', entity_type: w.table, entity_id: w.id, summary_ar: `نقل «${w.name}» مع براند «${brand.name}» إلى: ${P.to.portfolioName}` });
     }
     const to = placeOf(store.full, targetPf);

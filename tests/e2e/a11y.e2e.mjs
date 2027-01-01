@@ -230,6 +230,8 @@ const ringsInPage = () => {
 };
 async function axe(page) { return [...await axeOnly(page), ...await page.evaluate(contrastInPage)]; }
 async function axeOnly(page) {
+  /* الرسالة العابرة تُقاس في حالها المستقر: تباينها أثناء الظهور والاختفاء (ربع ثانية) يتغير مع كل إطار، وكان يُسقط الفحص بحسب سرعة الجهاز */
+  await page.evaluate(() => { for (const t of document.querySelectorAll('.toast')) for (const a of t.getAnimations()) { if (a.animationName === 'toast-in') a.finish(); else a.cancel(); } });
   if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: AXE_PATH });
   const r = await page.evaluate(() => window.axe.run(document, {
     runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },

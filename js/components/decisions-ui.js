@@ -145,13 +145,9 @@ export async function voidDecision(store, id, reason) {
   if (store.online === false || a?.offline || a?.remote?.offline) throw offlineError('void');
   store.assertOnline?.('void');
   store.markLocalWrite?.();   /* P1b: تمرّ ببوابة «القيادة» كغيرها (الإبطال ليس اعتماد قرار) */
-  const rpc = a?.client?.rpc?.bind(a.client);
   let row;
-  if (rpc) {
-    const { data, error } = await rpc('wb_void_decision', { p_id: String(id), p_reason: reason });
-    if (error) throw error;
-    row = Array.isArray(data) ? data[0] : data;
-  } else {
+  if (a?.voidDecision) row = await a.voidDecision(id, reason);
+  else {
     row = { voided_at: new Date().toISOString(), void_reason: reason };
     /* الوضع المحلي وحده: كتابة مباشرة على المحوّل الحقيقي، لا عبر طابور الكتابة دون اتصال */
     const direct = a?.remote || a;

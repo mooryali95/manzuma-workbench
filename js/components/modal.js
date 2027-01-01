@@ -165,6 +165,14 @@ export function fieldError(name, msg) {
   return true;
 }
 
+/* قيمة قُرئت بعد فتح النموذج: تُعرض ولا تُعدّ تعديلاً من المستخدم */
+export function fillField(name, value) {
+  const inp = modalEl?.querySelector(`[data-name="${CSS.escape(String(name))}"]`);
+  if (!inp) return;
+  inp.value = value;
+  if (initial) initial[name] = inp.value.trim();
+}
+
 function collectFormData() {
   const out = {};
   modalEl.querySelectorAll('[data-name]').forEach(inp => {

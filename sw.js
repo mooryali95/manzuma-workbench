@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.177.0';
+const VERSION = '6.178.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -117,6 +117,7 @@ const ASSETS = [
   '/js/components/data-setup.js',
   '/js/components/data-tools.js',
   '/js/components/decisions-ui.js',
+  '/js/components/deck-move.js',
   '/js/components/drag-drop.js',
   '/js/components/drill-drawer.js',
   '/js/components/edit-guard.js',
@@ -161,6 +162,8 @@ const ASSETS = [
   '/js/components/passkeys.js',
   '/js/components/perm-center.js',
   '/js/components/person-cards.js',
+  '/js/components/person-form.js',
+  '/js/components/person-give.js',
   '/js/components/person-names.js',
   '/js/components/person-picker.js',
   '/js/components/plan-bell.js',
@@ -225,6 +228,7 @@ const ASSETS = [
   '/js/data/supabase-adapter.js',
   '/js/dates.js',
   '/js/decisions-model.js',
+  '/js/deck-move-model.js',
   '/js/desk-model.js',
   '/js/download.js',
   '/js/drill-model.js',

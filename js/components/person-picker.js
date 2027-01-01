@@ -1,5 +1,6 @@
 /**
  * components/person-picker.js (خطة 2027): اختيار شخص من الموارد. تُفتح والقائمة ظاهرة، والبحث يصفّيها بالاسم أو المسمى أو الكيان.
+ * وتختار غير الأشخاص بالشكل نفسه (بطاقة أو مجلس أو عمل، person-give.js) حين تُعطى find.
  * يقرؤها «من يحدّثها» و«من هو؟» (card-people.js) و«رابط لشخص» (card-links.js). البحث نفسه في cards-model.js (findPeople).
  *  - لوحة المفاتيح: ↑↓ تنقّل، Enter يختار ولا يحفظ النافذة، Esc يمسح البحث ثم يرجع.
  *  - «هل هو نفسه؟» لا يجيب عنه Enter وحده: يُنتقل إليه بالسهم أو يُضغط.
@@ -21,12 +22,13 @@ export function chosenHtml(store, id, { name = '', note = '' } = {}) {
  * personPicker(box, store, opts) يرسم في box ويعيد { typed(), focus() }
  *   tag(id)     كلمة بدل العدد، مثل «يحدّثها الآن»
  *   off(id)     لا يُختار مرة ثانية
+ *   find(النص)  بدل البحث في الموارد: [{ title, list: [{ id, name, sub }] }] · ph: نص الحقل الفارغ · none: يُقال حين لا نتيجة
  *   onPick(id) · onType(النص) · onNew(الاسم): يعرض «أضف إلى الموارد» · onBack: يعرض «رجوع»
  */
-export function personPicker(box, store, { id = 'plk-q', label = 'الشخص', q = '', hint = '', tag = () => '', off = () => false, onPick, onType, onNew, onBack }) {
+export function personPicker(box, store, { id = 'plk-q', label = 'الشخص', q = '', hint = '', tag = () => '', off = () => false, find = null, ph = 'ابحث بالاسم أو المسمى أو الكيان', none = 'لا أحد بهذا الاسم في الموارد', onPick, onType, onNew, onBack }) {
   const owner = isCardOwner(store); let at = -1;
   box.innerHTML = `<div class="ppk"><div class="ppk-top"><label for="${id}">${esc(label)}</label>${onBack ? '<button type="button" class="btn plc-link" data-k="back">رجوع</button>' : ''}</div>
-    <input type="text" id="${id}" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="${id}-list" maxlength="80" autocomplete="off" placeholder="ابحث بالاسم أو المسمى أو الكيان" value="${attr(q)}">
+    <input type="text" id="${id}" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="${id}-list" maxlength="80" autocomplete="off" placeholder="${attr(ph)}" value="${attr(q)}">
     ${hint ? `<p class="plc-soft">${esc(hint)}</p>` : ''}
     <div class="ppk-list" id="${id}-list" role="listbox" tabindex="-1" aria-label="${attr(label)}"></div>
     <p class="plc-soft" role="status" data-none></p><div data-new></div></div>`;
@@ -38,13 +40,13 @@ export function personPicker(box, store, { id = 'plk-q', label = 'الشخص', q
     if (scroll) all[at]?.scrollIntoView({ block: 'nearest' });
   };
   const draw = () => {
-    const text = input.value.trim(), r = findPeople(store.full, text); let i = 0;
-    const row = (p) => { const t = tag(p.id) || (owner ? cardsText(p.n) : ''), sub = p.sub || p.why || '';
+    const text = input.value.trim(), own = find?.(text), r = own ? { similar: [] } : findPeople(store.full, text); let i = 0;
+    const row = (p) => { const t = tag(p.id) || (owner && !own ? cardsText(p.n) : ''), sub = p.sub || p.why || '';
       return `<div class="ppk-o" role="option" id="${id}-o${i++}" data-k="pick" data-id="${attr(p.id)}" aria-selected="false"${off(p.id) ? ' aria-disabled="true"' : ''}><b>${esc(p.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${t ? `<em>${esc(t)}</em>` : ''}</div>`; };
     const group = (key, title, l) => (l.length ? `<div role="group" aria-labelledby="${id}-${key}"><p class="ppk-sec" id="${id}-${key}">${title}</p>${l.map(row).join('')}</div>` : ''), n = (l) => (owner ? ` (${l.length})` : '');
-    list.innerHTML = group('sim', 'في الموارد اسم مشابه. هل هو نفسه؟', r.similar) + group('on', `على البطاقات${n(r.cards)}`, r.cards) + group('all', `من الموارد${n(r.others)}`, r.others);
+    list.innerHTML = own ? own.map((g, j) => group(`g${j}`, esc(g.title), g.list)).join('') : group('sim', 'في الموارد اسم مشابه. هل هو نفسه؟', r.similar) + group('on', `على البطاقات${n(r.cards)}`, r.cards) + group('all', `من الموارد${n(r.others)}`, r.others);
     list.hidden = !i; list.scrollTop = 0; input.setAttribute('aria-expanded', String(!!i));
-    root.querySelector('[data-none]').textContent = i ? '' : text ? 'لا أحد بهذا الاسم في الموارد' : 'لا أحد في الموارد بعد';
+    root.querySelector('[data-none]').textContent = i ? '' : text ? none : 'لا أحد في الموارد بعد';
     root.querySelector('[data-new]').innerHTML = onNew && text.length > 1 ? `<button type="button" class="btn" data-k="new">${r.similar.length ? `ليس أحدهم. أضف «${esc(text)}» شخصاً جديداً` : `＋ أضف «${esc(text)}» إلى الموارد`}</button>` : '';
     at = text && !r.similar.length && rows().length ? 0 : -1; mark(false);
   };

@@ -28,7 +28,8 @@ const server = createServer(async (req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const TODAY = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   /* يوم الرياض */
+/* ساعة ثابتة في منتصف الربع: بتاريخ اليوم كان أول الربع يُخرج المكتمل الذي انتهت مراحله في الربع السابق، فيفشل الفحص كل ثلاثة أشهر */
+const NOW = '2026-11-25T09:00:00+03:00', TODAY = NOW.slice(0, 10);
 const F = oneSourceSeed(TODAY);
 const CLOSED = 'w_m_founding_late', COMPLETED = 'w_m_founding_risk';
 [...F.projects, ...F.products].find(r => r.id === CLOSED).closed_at = TODAY + 'T09:00:00+03:00';
@@ -139,6 +140,7 @@ try {
     TAG = `[${vp.width}]`;
     console.log(`\n— ${vp.width}px —`);
     const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
+    await ctx.clock.setFixedTime(new Date(NOW));
     await ctx.route(u => !u.href.startsWith(base), r => r.abort());
     await ctx.addInitScript((f) => { if (!sessionStorage.getItem('s')) { localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', 'ops'); sessionStorage.setItem('s', '1'); } }, F);
     const page = await ctx.newPage();
