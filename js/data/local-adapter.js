@@ -267,7 +267,7 @@ export class LocalAdapter extends DataAdapter {
     /* v6.70: المحذوف من المخاطر خارج القراءة، والمبالغ تُحجب عمن لا يملك «المالية» (لا تُكتب المحجوبة للتخزين) */
     s.features.ruya = true;
     /* v6.85: اللقطات لا تُحمَّل عند الإقلاع (تُقرأ عند الطلب) */
-    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, card_links: _cl, person_names: _pn, _cardGateMemo: _gm, ...live } = s;   /* بيانات التواصل وقرارات الأسماء وروابط البطاقات وذاكرة مواعيد البوابات لا تدخل store.full */
+    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, card_links: _cl, _cardGateMemo: _gm, person_names: _pn, ...live } = s;   /* بيانات التواصل وقرارات الأسماء وروابط البطاقات وذاكرة مواعيد البوابات لا تدخل store.full */
     if (s.features.sharing) { const c = LS.localCtx(s, localAccess()); live.tasks = s.tasks.filter(t => LS.seesTask(t, c)); } else live.person_accounts = [];
     for (const t of ['card_people', 'card_reqs', 'card_updates', 'card_entries']) live[t] = s.features.cards ? s[t].filter(r => !r.deleted_at) : [];
     return applyLocalAccess({ ...live, risks: (s.risks || []).filter(r => !r.deleted_at),
