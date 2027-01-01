@@ -188,7 +188,7 @@ steps.c = async () => {
   await go(page, PV); check(!(await text(r)).includes('فهد الآخر') && (await text(r)).includes('2 من 6 مقاعد'), 'فُرّغ مقعده في المجلس: يختفي من البطاقة ويقل العدد');
   /* رموز الخادم */
   const stub = (code, more = {}) => page.evaluate(([c, m]) => { const a = window.__manzuma.store.adapter; window.__cc ||= a.cardCall; a.cardCall = async function (fn, x) { if (fn !== 'members') return window.__cc.call(a, fn, x); return c === 'no_council' ? { ok: false, code: c, error: 'اختر المجلس أولاً، ثم أكّد الأعضاء.' } : { ok: true, rows: x.p_rows.map(r => ({ entry: r.entry, ok: false, code: c, ...m })), undo: null }; }; }, [code, more]);
-  for (const [code, more, say] of [['full', { seats: 6 }, 'المقاعد الستة ممتلئة'], ['choose_seat', { free: [{ no: 4, title: 'مستشار' }] }, 'اختر المقعد'], ['taken', { free: [{ no: 4 }] }, 'هذا المقعد مشغول الآن'], ['gone', {}, 'تغيّر هذا الاسم'], ['same_name', {}, 'هل هو نفسه؟']]) {
+  for (const [code, more, say] of [['full', { seats: 6 }, 'المقاعد الستة ممتلئة'], ['choose_seat', { free: [{ no: 4, title: 'مستشار' }] }, 'اختر المقعد'], ['taken', { free: [{ no: 4 }] }, 'هذا المقعد مشغول الآن'], ['gone', {}, 'تغيّرت بيانات هذا العضو'], ['same_name', {}, 'هل هو نفسه؟']]) {
     await stub(code, more); await row('e2').locator('[data-a="mem"]').first().click(); await page.waitForTimeout(500);
     check((await text(row('e2'))).includes(say), `${code}: ${say}`, await text(row('e2')));
     if (code === 'choose_seat') check((await row('e2').locator('select').textContent()).includes('4'), 'المقاعد الشاغرة الآن للاختيار');
@@ -722,7 +722,7 @@ steps.A = async () => {
     /* الفعل بجانب نصه: في صفه نفسه على الشاشة الواسعة، وتحته مباشرة داخل صفه على الجوال */
     const beside = () => page.evaluate(() => [...document.querySelectorAll('[data-card="w1"] .plc-ent:not(.plc-wait) > .plc-acts')].filter(a => a.getBoundingClientRect().width).filter(a => { const r = a.getBoundingClientRect(), x = a.parentElement.querySelector('.plc-ent-t').getBoundingClientRect(); return innerWidth > 700 ? r.top > x.bottom || r.bottom < x.top || r.right > x.left + 1 || x.left - r.right > 24 : r.top - x.bottom > 12; }).length);
     const clipped = () => page.evaluate(() => [...document.querySelectorAll('[data-card="w1"] *')].filter(e => e.children.length === 0 && e.textContent.trim() && e.clientWidth && (e.scrollWidth > e.clientWidth + 1) && !['INPUT', 'SELECT', 'TEXTAREA', 'OPTION'].includes(e.tagName)).map(e => e.textContent.trim().slice(0, 40)));
-    if (SHOTS) await page.screenshot({ path: join(SHOTS, `list-${w}.png`), fullPage: true });
+    if (SHOTS) { await bare(w < 700); await page.screenshot({ path: join(SHOTS, `list-${w}.png`), fullPage: true }); await bare(false); }
     check(await beside() === 0, 'كل فعل بجانب نصه'); check(!(await clipped()).length, 'لا نص مقطوع', (await clipped()).join(' | ')); check(await overflow(page) <= 0, 'لا تمرير أفقي');
     const head = await said(card(page, 'w1').locator('[data-head]')); check(head.includes('التاريخ المقترح: الأربعاء 10 فبراير 2027') && head.includes('الشريك أو الجهة: جمعية المثال') && head.includes('تُعاد في: الأربعاء 20 يناير'), 'رأس ورقته للقراءة', head);
     check((await said(card(page, 'w1'))).includes('عائق من إدارة الجهة: لا مالك للبراند'), 'العائق: ممن');
