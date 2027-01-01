@@ -41,10 +41,10 @@ export function libraryEntries(full = {}, { tasks: written = full.tasks } = {}) 
   const out = [];
   const iTab = (id) => ITEM_TABLES.find(t => (full[t] || []).some(x => S(x.id) === S(id)));
   for (const tb of ['concepts', ...ITEM_TABLES]) for (const r of full[tb] || []) {
-    if (r.deleted_at || ownStatus(r) !== 'archived' || r.is_default_line) continue;
+    if (r.deleted_at || ownStatus(r) !== 'archived' || r.is_default_line || r.unified_into != null) continue;   /* v6_120: الموحّد محتواه في السجل الباقي، واستيراده يعيد التكرار */
     const kind = tb === 'concepts' ? 'concept' : KIND_OF[tb];
     const { portfolio, council, org } = placeOf(full, tb, r);
-    const kids = tb === 'concepts' ? ITEM_TABLES.flatMap(t => (full[t] || []).filter(x => !x.deleted_at && S(x.parent_id) === S(r.id)).map(x => ({ ...x, _t: t }))) : [];
+    const kids = tb === 'concepts' ? ITEM_TABLES.flatMap(t => (full[t] || []).filter(x => !x.deleted_at && x.unified_into == null && S(x.parent_id) === S(r.id)).map(x => ({ ...x, _t: t }))) : [];
     const ids = new Set([S(r.id), ...kids.map(k => S(k.id))]);
     const phases = (full.project_phases || []).filter(p => !p.deleted_at && ids.has(S(p.item_id)));
     const tasks = (written || []).filter(t => t.link_level === 'item' && ids.has(S(t.link_id)));
@@ -83,7 +83,7 @@ export function groupLibrary(entries) {
 export const libCounts = (entries) => Object.fromEntries(LIB_ORDER.map(k => [k, entries.filter(e => e.kind === k).length]));
 
 /* حقول لا تُنسخ: الهوية والحالة والأرشفة والحذف والخطة والاستيراد والمالية الموسومة */
-const DROP = new Set(['id', 'status', 'archived_at', 'archived_by', 'archived_batch', 'archived_prev_status', 'deleted_at', 'deleted_by', 'deleted_batch',
+const DROP = new Set(['id', 'unified_into', 'status', 'archived_at', 'archived_by', 'archived_batch', 'archived_prev_status', 'deleted_at', 'deleted_by', 'deleted_batch',
   'created_at', 'updated_at', 'import_batch', 'plan_state', 'plan_lane', 'plan_lane_batch', 'parent_id', 'portfolio_override_id', 'parent_item_id',
   'portfolio_id', 'council_id', 'sort_order', 'brand_id', 'entity_id', 'client_status', 'imported_from', 'contracted_at', 'contracted_by', 'planner_project_id', 'follow_council_id', 'follow_prev_id', 'card_type', 'card_partner', 'card_return_on', '_tb', '_kind', '_t']);
 export const copyFields = (r) => Object.fromEntries(Object.entries(r || {}).filter(([k, v]) => !DROP.has(k) && !k.startsWith('_') && v !== undefined));

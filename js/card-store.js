@@ -34,7 +34,7 @@ export function textOf(kind, val, label = '') {
   const parts = kind === 'members' ? [who, val.title, val.org, val.stage && val.stage !== 'named' ? STAGES[val.stage] : ''] : [who, CHOICES[val.choice], val.time, on, val.text];
   return parts.map(cleanText).filter(Boolean).join(' · ');
 }
-export const NOTE_TITLES = { done: 'تم', next: 'القادم', block: 'العائق', gate: 'إغلاق البوابة' };
+export const NOTE_TITLES = { done: 'تم', next: 'القادم', block: 'العائق', gate: 'إغلاق البوابة', ask: 'طلب تعديل' };
 export function noteText(field, v) {
   if (field === 'block') return v.block === 'no' ? 'لا عائق' : [v.blocker, v.from || BLOCKER_WITH[v.with]].map(cleanText).filter(Boolean).join(' · ');
   if (field === 'gate') return [v.on && dayText(v.on, { year: true }), v.evidence].map(cleanText).filter(Boolean).join(' · ');
@@ -184,8 +184,8 @@ export function createStore({ read, write, now = () => Date.now(), uuid = () => 
   /* ─── القراءة للصفحة ─── */
   const rows = (card) => Object.fromEntries(Object.entries({ ...ghost.rows, ...S.rows }).filter(([k]) => split(k).card === card && !hollow(k)).map(([k, r]) => { const { mid, slot } = split(k); return [slot === 'closed' ? `closed:${mid}` : r.id, { req: mid, slot, ...r.val, ...(r.of.kind === 'dates' && r.val.on && (!S.rows[k] || flown(k)?.on === r.val.on) ? { sent: true } : {}) }]; }));   /* sent: خرج هذا اليوم من الجهاز، ولم يُحسم أو لم يُقرأ */
   function upd(card, mineOnly = false) {
-    const g = (f) => (S.upd[`${card}|${f}`] || (!mineOnly && ghost.upd[`${card}|${f}`]))?.val, b = g('block'), gate = g('gate') || null, done = g('done') || '', next = g('next') ?? null;
-    return !b && !gate && !done && next == null ? null : { done, next, block: b?.block || null, blocker: b?.blocker || '', from: b?.from || '', with: b?.with || '', gate };
+    const g = (f) => (S.upd[`${card}|${f}`] || (!mineOnly && ghost.upd[`${card}|${f}`]))?.val, b = g('block'), gate = g('gate') || null, done = g('done') || '', next = g('next') ?? null, ask = g('ask') || '';
+    return !b && !gate && !done && next == null && !ask ? null : { done, next, block: b?.block || null, blocker: b?.blocker || '', from: b?.from || '', with: b?.with || '', gate, ...(ask ? { ask } : {}) };
   }
   const mine = (id) => [...Object.keys(S.rows), ...Object.keys(S.upd)].filter(k => split(k).card === id && !hollow(k));
   const unsent = () => (page?.cards || []).map(c => c.id).filter(id => mine(id).length);
@@ -233,7 +233,7 @@ export function createStore({ read, write, now = () => Date.now(), uuid = () => 
     if (!sent.length) return false;
     if (!full.length) return sent.some(x => base(x.b.id) != null && ms(x.c.mine_at) > ms(base(x.b.id)));
     const ups = (c) => (c.updates || []).filter(u => u.mine);
-    if (full.some(x => ups(x.c).some(u => u.key && u.key === t.key))) return true;
+    if (full.some(x => [...ups(x.c), ...(x.c.asks || [])].some(u => u.key && u.key === t.key))) return true;   /* asks: إرسال فيه طلب تعديل وحده لا يظهر في updates */
     if (full.some(x => !('head' in x.c) && ups(x.c).some((u, i) => (base(x.b.id) == null ? i === 0 : ms(u.at) > ms(base(x.b.id))) && matches(x.b, u, x.c)))) return true;
     return full.some(x => base(x.b.id) != null && (x.c.updates || []).length >= 6 && x.c.updates.slice(0, 6).every(u => ms(u.at) > ms(base(x.b.id)))) ? null : false;
   }

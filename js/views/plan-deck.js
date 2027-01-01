@@ -22,6 +22,7 @@ import { count } from '../ar.js';
 import { filterBarHtml, bindFilterBar } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { dualDate, riyadhToday } from '../dates.js';
+import { bindDeckLine, deckLineHtml, foldHint, mergeNow, rowHintHtml } from '../components/work-merge-dialog.js';
 
 /* محافظ النطاق الحية بترتيبها، ولو كانت فارغة: الفارغة وجهة أيضاً. ما كيانه محجوب عن المستخدم لا يُذكر */
 function scopePortfolios(store, f) {
@@ -76,14 +77,15 @@ export function targetCard(t, href) {
 }
 
 const CARD = { brand: 'براند', project: 'مشروع', initiative: 'مبادرة' };
-function workLine(r, partnerOf, mv) {
+function workLine(r, partnerOf, mv) {   /* mv.like: ما يشبه أعمال الخطة (v6_120) */
+  const like = mv?.like?.get(r.id);
   const [name, tail] = split(r.name);
   const partner = partnerOf(r.raw) || tail, p = STATE_PILL[r.plan];
   const can = mv?.can(r);
   return `<li class="pd-work${p ? '' : ' plain'}${can ? ' can' : ''}" data-pd-work="${attr(r.id)}">
     ${can ? `<button type="button" class="pd-mv" data-mut data-pd-move="${attr(r.id)}" aria-label="انقل «${attr(name)}» إلى محفظة أخرى" title="اسحب البطاقة، أو اضغط لتختار المحفظة"><span class="pd-grip" aria-hidden="true"></span><span class="pd-mv-t">انقل</span></button>` : ''}
     <a href="${attr(r.href)}" draggable="false">${code(r.raw?.ref_code)}<b>${esc(name)}</b></a>
-    <small>${esc([CARD[r.raw?.card_type] || TYPE[r.kind], partner].filter(Boolean).join(' · '))}</small>${p ? pill(...p) : ''}</li>`;
+    <small>${esc([CARD[r.raw?.card_type] || TYPE[r.kind], partner].filter(Boolean).join(' · '))}</small>${p ? pill(...p) : ''}${like ? rowHintHtml(mv.full, like) : ''}</li>`;
 }
 const listOf = (rows, partnerOf, mv) => `<ul role="list">${rows.map(r => workLine(r, partnerOf, mv)).join('')}</ul>`;
 const folds = new Map();   /* ما فتحه المستخدم أو طواه بنفسه يبقى بعد إعادة الرسم */
@@ -91,7 +93,7 @@ const folds = new Map();   /* ما فتحه المستخدم أو طواه بن�
 function pfBody(pfId, rows, partnerOf, mv) {
   const planned = rows.filter(r => r.inPlan), old = rows.filter(r => !r.inPlan);
   const main = planned.filter(r => r.kind !== 'project' || r.raw.card_type).sort((a, b) => a.sort - b.sort), projects = planned.filter(r => !main.includes(r));
-  const fold = (key, label, list) => (list.length ? `<details class="pd-proj" data-pd-fold="${attr(key + ':' + pfId)}"${list.some(r => r.id === lastMoved.id) || (folds.get(key + ':' + pfId) ?? !planned.length) ? ' open' : ''}><summary>${label} · <span class="tnum">${list.length}</span></summary>${listOf(list, partnerOf, mv)}</details>` : '');
+  const fold = (key, label, list) => (list.length ? `<details class="pd-proj" data-pd-fold="${attr(key + ':' + pfId)}"${list.some(r => r.id === lastMoved.id) || (folds.get(key + ':' + pfId) ?? !planned.length) ? ' open' : ''}><summary>${label} · <span class="tnum">${list.length}</span>${foldHint(key === 'old' && mv?.like ? list.filter(r => mv.like.has(r.id)).length : 0)}</summary>${listOf(list, partnerOf, mv)}</details>` : '');
   return (main.length ? listOf(main, partnerOf, mv) : '') + fold('projects', 'المشاريع', projects) + fold('old', 'أعمال قائمة خارج الخطة', old);
 }
 
@@ -154,7 +156,9 @@ export function renderPlanDeck(root, store, router, params, { embedded = false, 
   const cols = panorama(groups, kindOf, pfs), all = cols.flatMap(c => c.portfolios), pfN = all.length;
   const ctx = { placeOf: placer(store, all), busy: busyPortfolios(store, f) }, empties = splitEmpty(cols, f);
   const byKind = (c) => c.key in KIND_TITLE;   /* المحافظ بلا نوع و«بلا محفظة» فوق بعضها في العمود الرابع، فلا تنزل تحت أطول عمود */
-  const mv = mode === 'lead' ? null : { can: (r) => canWriteCouncil(store, r.home.councilId) };
+  const redraw = () => (router.softRefresh || router.refresh)?.call(router);
+  const merge = mergeNow(store, () => { if (root.querySelector('.pd')?.isConnected) redraw(); });   /* «وحّد»: null قبل v6_120 ولغير المالك */
+  const mv = mode === 'lead' ? null : { can: (r) => canWriteCouncil(store, r.home.councilId), full: store.full, like: new Map((merge?.rows || []).map(s => [String(s.old.id ?? s.old), s])) };
   const track = stageTrack(rows, { today, partnerOf });
   const load = designLoad(track);
   const q = (view, extra = {}) => '#roadmap?' + attr(new URLSearchParams({ ...planParams(f), view, year, ...extra }).toString());
@@ -189,6 +193,7 @@ export function renderPlanDeck(root, store, router, params, { embedded = false, 
     <section class="pd-block" aria-labelledby="pd-h-all">
       <div class="pd-block-h"><h3 id="pd-h-all" class="id-title">المحفظة كاملة</h3>
         <p>${esc(count(pfN, 'portfolio'))}${mv ? (TOUCH ? '. اضغط «انقل» في البطاقة' : '. اسحب البطاقة إلى محفظة أخرى، أو اضغط النقاط الست لتختار') : ''}</p></div>
+      ${deckLineHtml(store, merge, { lead: mode === 'lead', filtered: Object.entries(f).some(([k, v]) => !k.startsWith('_') && k !== 'arch' && (Array.isArray(v) ? v.length : v)) })}
       <div class="pd-cols">${cols.filter(byKind).map(c => column(c, partnerOf, mv, ctx)).join('')}${cols.every(byKind) ? '' : `<div class="pd-stack">${cols.filter(c => !byKind(c)).map(c => column(c, partnerOf, mv, ctx)).join('')}</div>`}</div>
       ${emptyRow(empties, ctx)}
     </section>
@@ -204,7 +209,7 @@ export function renderPlanDeck(root, store, router, params, { embedded = false, 
 
     <footer class="pd-foot"><span>خطة ${year} · محفظة منظومة</span>${proposed ? '<span>التوزيع والتواريخ مقترحة للنقاش</span>' : ''}</footer>
   </section>`;
-  if (mv) bindDeckMove(root.querySelector('.pd'), store, () => (router.softRefresh || router.refresh)?.call(router));
+  if (mv) { bindDeckMove(root.querySelector('.pd'), store, redraw); bindDeckLine(root.querySelector('.pd'), store, router, merge, redraw); }
   /* النقر وحده (وEnter نقر): الطية المرسومة مفتوحة تطلق toggle أيضاً، وذلك ليس اختياره */
   root.querySelectorAll('[data-pd-fold] > summary').forEach(el => el.addEventListener('click', () => { const d = el.parentElement; folds.set(d.dataset.pdFold, !d.open); lastMoved.id = null; }));
   bindFilterBar(root, f, nf => router.navigate('roadmap', { ...planParams(nf), ...(embedded ? { pv: 'year' } : { view: 'plan' }), year }));

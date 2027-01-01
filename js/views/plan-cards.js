@@ -21,6 +21,7 @@ import { parseScoped } from '../filters.js';
 import { inField } from '../auto-refresh.js';
 import { page, readCards } from '../cards-live.js';
 import { btn, chip, LINKS_OFF, linkActs, linkBarHtml, linkFlow, links, loadLinks as readLinks, retryLinks } from '../components/card-links.js';
+import { openCardHead } from '../components/card-head-dialog.js';
 import { cardsDialog, peopleDialog, personDialog } from '../components/card-people.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -187,8 +188,11 @@ function headHtml(c, ctx) {
   const known = c.sees, h = headOf(known ? c : { ...c, reqs: c.reqs.map(r => ({ ...r, offer: null, entries: [] })) }, ctx.today), cell = (k, v, bad = false) => (v ? `<span${bad ? ' data-late' : ''}>${esc(k)}: <b>${esc(v)}</b></span>` : '');
   return `<p class="plc-sheet" data-head>${cell(h.dateLabel, h.date)}${cell('الشريك أو الجهة', h.partner)}${known ? cell(h.dayLabel, dayText(h.day, { weekday: true }), h.late) : ''}</p>`;
 }
+const HEAD = 'عدّل رأس البطاقة';
+/* v6_120: طلب تعديل من الرابط ينتظر رد المكتب */
+const askHtml = (c, a, act) => `<div class="plc-ok" data-ask="${attr(a.id)}"><p><b>طلب تعديل${a.by ? ` من ${esc(nm(a.by.name_ar ?? a.by))}` : ''}:</b> ${esc(a.text)}</p>${act ? `<div class="plc-acts">${btn('head', HEAD, { cls: 'primary', data: { c: c.id, ask: a.id } })}${btn('ask-reply', 'رد', { data: { c: c.id, ask: a.id } })}</div>` : ''}</div>`;
 function cardHtml(c, ctx) {
-  const g = c.now.gate, u = c.pending, open = ui.forms.has(c.id) && c.write, act = c.write;
+  const g = c.now.gate, u = c.pending, open = ui.forms.has(c.id) && c.write, act = c.write, asks = c.sees ? (c.asks || []).filter(a => !a.reply) : [];
   const shown = c.reqs.map(r => { const body = panelOf(r.kind)(c, r, ctx), gate = c.gates.find(x => x.id === r.gate) || null, near = c.now.due.includes(r) || !g || !gate || c.gates.indexOf(gate) <= c.gates.indexOf(g);
     return { r, body, near, html: `<section class="plc-req" data-req="${attr(r.id)}" data-kind="${attr(r.kind)}" tabindex="-1"><h4>${esc(r.title)} ${headChip(r, gate)}</h4>${body}</section>` }; });
   const now = shown.filter(x => x.body || x.near), later = shown.filter(x => !x.body && !x.near);
@@ -196,8 +200,9 @@ function cardHtml(c, ctx) {
   return `<article class="plc-card" id="plc-${attr(c.id)}" data-card="${attr(c.id)}" tabindex="-1">
     <div class="plc-top"><div class="plc-name"><h3><a href="#item?id=${attr(encodeURIComponent(c.id))}">${esc(c.name)}</a></h3>${c.contributors.length ? `<small>ومعه ${esc(c.contributors.map(p => nm(p.name_ar)).join('، '))}</small>` : ''}</div>
       <div class="plc-gate">${g ? `<b>${esc(g.name)}</b> <span data-gate-when>${esc(gateWhen(g, c.reqs))}</span> <span data-gate-state="${c.now.state.key}">${chip(GATE_TONE[c.now.state.key], c.now.state.ar)}</span>${c.now.state.note ? `<small>${esc(c.now.state.note)}</small>` : ''}` : c.gates.length ? `<span data-gate-state="done">${chip('good', 'أُغلقت البوابات كلها')}</span>` : '<span class="plc-soft">لا بوابات بعد</span>'}</div>
-      ${act && !open ? `<div class="plc-acts">${btn('people', c.main ? 'من يحدّثها' : 'اختر من يحدّثها', { cls: c.main ? 'plc-link' : 'primary', data: { c: c.id } })}${btn('form', c.main ? 'حدّث نيابة عنه' : 'حدّث', { data: { c: c.id } })}</div>` : ''}</div>
+      ${act && !open ? `<div class="plc-acts">${btn('people', c.main ? 'من يحدّثها' : 'اختر من يحدّثها', { cls: c.main ? 'plc-link' : 'primary', data: { c: c.id } })}${btn('form', c.main ? 'حدّث نيابة عنه' : 'حدّث', { data: { c: c.id } })}${ctx.v119 && !asks.length ? btn('head', HEAD, { cls: 'plc-link', data: { c: c.id } }) : ''}</div>` : ''}</div>
     ${ctx.v119 ? headHtml(c, ctx) : ''}
+    ${asks.map(a => askHtml(c, a, act && !open)).join('')}
     <p class="plc-last">${last}</p>
     ${c.blocker ? `<p class="plc-blk"><b>عائق${esc(blockerWhere(c.blocker))}:</b> ${esc(c.blocker.text)} ${act ? btn('reply', c.blockerRow.reply ? 'عدّل الرد' : 'رد', { cls: 'plc-link', data: { c: c.id } }) + btn('unblock', 'انتهى العائق', { cls: 'plc-link', data: { c: c.id } }) : ''}${c.blockerRow.reply ? `<small>رد المكتب: ${esc(c.blockerRow.reply)}</small>` : ''}</p>` : ''}
     ${u ? `<div class="plc-ok"><p>أُبلغ بإغلاق «<b>${esc(u.gate_name)}</b>» بتاريخ ${esc(dayText(u.gate_on))}${u.evidence ? ` · الدليل: ${linkify(u.evidence)}` : ''}</p>${act ? `<div class="plc-acts">${btn('gate', `أكّد «${u.gate_name}»`, { cls: 'primary', data: { c: c.id } })}${btn('gate-back', 'أعِدها', { data: { c: c.id } })}</div>` : ''}</div>` : ''}
@@ -305,11 +310,15 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     gate: (c) => confirmGate(store, c, c.pending, draw),
     'gate-back': (c) => reasonDialog({ title: `إعادة «${c.pending.gate_name}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِدها', danger: false, onConfirm: tell('السبب', (t) => returnGate(store, c, c.pending, t, draw)) }),
     reply: (c) => reasonDialog({ title: 'رد على العائق', message: 'يظهر لصاحب البطاقة.', label: 'الرد', confirmLabel: 'أرسل الرد', minLength: 2, danger: false, onConfirm: tell('الرد', (t) => replyTo(store, c, c.blockerRow, t, draw)) }),
+    head: (c, d) => openCardHead(store, c.id, { ask: (c.asks || []).find(a => S(a.id) === d.ask) || null, after: fromWindow(() => draw()) }),
+    'ask-reply': (c, d) => { const a = c.asks.find(x => S(x.id) === d.ask); reasonDialog({ title: 'رد على طلب التعديل', message: `«${a.text}»\nيظهر الرد لصاحب البطاقة.`, label: 'الرد', confirmLabel: 'أرسل الرد', minLength: 2, danger: false, onConfirm: tell('الرد', (t) => replyTo(store, c, a, t, draw)) }); },
     unblock: (c) => confirmDialog({ title: 'انتهى العائق', message: `«${c.blocker.text}»\nيُسجَّل «لا عائق» باسم المكتب ويظهر لصاحب البطاقة. لا تراجع عنه.`, confirmLabel: 'سجّل «لا عائق»', onConfirm: fromWindow(() => endBlocker(store, c, draw)) }),
     back: (c, d) => { const e = c.reqs.flatMap(r => r.entries).find(x => x.id === d.e); reasonDialog({ title: `إعادة «${e.name || CHOICES[e.choice] || dots(e.time, e.text) || (e.on ? dayText(e.on) : 'تم')}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: BACK, danger: false, onConfirm: tell('السبب', (t) => returnEntry(store, c, c.reqs.find(q => q.id === d.r), e, t, draw)) }); },
     ok: (c, d) => { const r = c.reqs.find(q => q.id === d.r); return confirmAnswers(store, c, r, r.entries.filter(x => x.id === d.e), draw); },
     'ok-all': (c, d) => { const r = c.reqs.find(q => q.id === d.r); return confirmAnswers(store, c, r, r.entries.filter(canOk), draw); },
-    day: (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); return chooseDay(store, c, r, daysSeen(p), p.options.find(e => e.id === d.e), draw); },
+    day: (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today), e = p.options.find(x => x.id === d.e), go = () => chooseDay(store, c, r, daysSeen(p), e, draw);
+      if (offerNote(e, r.offer)?.key !== 'old') return go();
+      confirmDialog({ title: `اختيار ${dayText(e.on, { weekday: true })}`, message: 'وافق على هذا اليوم قبل أن يتغيّر المقترح، وقد سُئل من جديد. تختاره؟', confirmLabel: 'اختر هذا اليوم', onConfirm: fromWindow(go) }); },
     'days-back': (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); reasonDialog({ title: `إعادة أيام «${r.title}»`, message: 'تُعاد الأيام كلها، والسبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِد الأيام', danger: false, onConfirm: tell('السبب', (t) => returnDays(store, c, r, daysSeen(p), t, draw)) }); },
     mem: (c, d) => { const r = c.reqs.find(q => q.id === d.r), e = r.entries.find(x => x.id === d.e); return members(c, r, [memberRow(e, { ...(d.person ? { person: d.person } : {}), ...(d.fresh ? { new: true } : {}), ...seatOf(e.id) })]); },
     'mem-all': (c, d) => { const r = c.reqs.find(q => q.id === d.r); return members(c, r, membersPanel(full, r).ready.map(e => memberRow(e, seatOf(e.id)))); },

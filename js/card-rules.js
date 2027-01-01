@@ -4,7 +4,7 @@
  * قاعدة قبل v6_119 تُعرف بغياب head عن البطاقة وoffer عن المطلوب، وكل دالة هنا تعمل معها.
  * يقبل بوابة الرابط {start,end} وصف المرحلة {start_date,end_date}، وسطر الرابط {with,gate} وصف القاعدة {blocker_with,gate_name}.
  */
-import { MONTHS, addDays, dayDiff, gregorian, riyadhDay } from './dates.js';
+import { MONTHS, addDays, dayDiff, gregorian, riyadhDay, riyadhToday } from './dates.js';
 
 export const LIMITS = { text: 300, name: 80, title: 60, value: 500, entries: 40, cards: 30, members: 60, days: 3, dayNote: 60, note: 200, org: 80, time: 60, from: 80 };
 export const FIRST_MEETING = '2027-01-12';
@@ -75,10 +75,11 @@ const rowsOf = (req, ...st) => (req.entries || []).filter(e => st.includes(e.sta
 const onOf = (e) => String(e?.on ?? e?.value_on ?? '').slice(0, 10);
 /* آخر سطر مسجّل أو مُعاد، لما له قيمة واحدة (يوم حدث، نص، علامة) */
 export const reqValue = (req) => rowsOf(req, 'recorded', 'returned').at(-1) || null;
-/* تغيّر اليوم المقترح بعد جوابه: أجاب عن يوم سابق، وما اختاره ليس اليوم الجديد. وجواب بلا offer لا يتغيّر */
-export function movedDay(req) {
-  if (!req.offer) return false;
-  const mine = rowsOf(req, 'proposed').filter(e => e.mine !== false);
+/* تغيّر اليوم المقترح بعد جوابه: أجاب عن يوم سابق، وما اختاره ليس اليوم الجديد. وجواب بلا offer لا يتغيّر.
+   وسُحب اليوم: لا مقترح الآن، وكل ما كتبه قبول له ولم يمضِ. يوم مضى يخفيه الخادم، فلا يُحسب سحباً. e: سطر واحد، وبلاه سطوره كلها */
+export function movedDay(req, e = null, today = riyadhToday()) {
+  const mine = e ? [e] : rowsOf(req, 'proposed').filter(x => x.mine !== false);
+  if (!req.offer) return mine.length > 0 && mine.every(x => x.offer && x.offer === onOf(x)) && mine.some(x => onOf(x) >= today);
   return mine.some(e => e.offer) && !mine.some(e => !e.offer || e.offer === req.offer || onOf(e) === req.offer);
 }
 const chosenDay = (req) => onOf(rowsOf(req, 'confirmed')[0]);
@@ -227,9 +228,9 @@ const norm = (s) => cleanText(s).toLowerCase().replace(/[\u0640\u064b-\u0652\u06
 export const sameName = (a, b) => !!norm(a) && norm(a) === norm(b);
 
 /* ─── المسودة والإرسال (الجوال، و«حدّث نيابة عنه») ───
-   المسودة: { done, next, plan, block: 'no'|'yes'|null, blocker, from, with, gate: {id,on,evidence}|null, entries: { [uuid]: سطر } }
+   المسودة: { done, next, plan, block: 'no'|'yes'|null, blocker, from, with, ask, gate: {id,on,evidence}|null, entries: { [uuid]: سطر } }
    next = null: لم يُلمس، وplan ما أُخذ من الخطة. السطر: { req, name, title, stage } · { req, stage } · { req, on } · { req, text } · { req, on, text } يوم مقترح · { req, name, text } اسم في قائمة · { req, closed } · { req } · { req, remove } */
-export const newDraft = (plan = '') => ({ done: '', next: null, plan, block: null, blocker: '', from: '', with: '', gate: null, entries: {} });
+export const newDraft = (plan = '') => ({ done: '', next: null, plan, block: null, blocker: '', from: '', with: '', ask: '', gate: null, entries: {} });
 export function cardBody(id, draft) {
   const c = { id }; if (!draft) return c;
   const done = cleanText(draft.done), mine = draft.next == null ? '' : cleanText(draft.next), block = cleanText(draft.blocker), from = cleanText(draft.from);
@@ -241,6 +242,7 @@ export function cardBody(id, draft) {
   if (draft.gate) c.gate = { id: draft.gate.id, on: draft.gate.on, ...(cleanText(draft.gate.evidence) ? { evidence: cleanText(draft.gate.evidence) } : {}) };
   if (rows.length) c.entries = rows;
   if (Object.keys(c).length > 1 && draft.next == null && cleanText(draft.plan)) c.next = cleanText(draft.plan);
+  if (cleanText(draft.ask)) c.ask = cleanText(draft.ask);   /* v6_120، بعد سطر الخطة: طلب التعديل وحده ليس تحديث الأسبوع */
   return c;
 }
 /* لم يُكتب فيها شيء: ما جاء من الخطة ولم يُلمس لا يُحسب */
@@ -251,7 +253,7 @@ const limited = (q, rows) => rows.filter(e => e.state !== 'unchosen' && !staleDa
 export function draftError(draft, today, reqs = []) {
   if (!draft) return null;
   const bad = (field, v, label, max) => { const t = textError(v, label, max); return t && { field, text: t }; };
-  return bad('done', draft.done, 'تم') || bad('next', draft.next, 'القادم')
+  return bad('done', draft.done, 'تم') || bad('next', draft.next, 'القادم') || bad('ask', draft.ask, 'الطلب')
     || (draft.block === 'yes' ? (cleanText(draft.blocker) ? bad('blocker', draft.blocker, 'العائق') || bad('from', draft.from, 'ممن', LIMITS.from) : { field: 'blocker', text: 'اكتب العائق، أو اختر «لا عائق»' }) : null)
     || (draft.gate ? (!draft.gate.on ? { field: 'gate_on', text: 'اكتب تاريخ إغلاق البوابة' }
       : draft.gate.on > today ? { field: 'gate_on', text: 'تاريخ إغلاق البوابة لا يكون بعد اليوم' }
@@ -290,12 +292,14 @@ const asked = (req) => Object.hasOwn(req, 'offer');   /* قاعدة v6_119 */
 const fieldsOf = (req, row, stored) => kindOf(req.kind).fields.filter(f => f === 'choice' ? 'choice' in row || !!stored?.choice : f === 'on' && req.kind === 'decision' ? 'choice' in row || !!stored?.choice : f !== 'offer' || asked(req));
 const plain = (f, v) => f === 'on' || f === 'offer' ? String(v ?? '').slice(0, 10) : f === 'stage' ? v || 'named' : cleanText(v);
 const STAGE_ONLY = ['stage', 'org'];
+/* سُحب المقترح وكتب يومه نفسه من جديد: هذه المرة يومه هو، لا قبول لمقترح */
+const ownNow = (req, row, stored) => req.kind === 'dates' && !req.offer && !!row.on && !!stored && movedDay(req, stored);
 export function wireRow(req, row, stored = null) {
   const head = { ...(row.id ? { id: row.id } : {}), req: req.id };
   if (row.remove) return { ...head, remove: true };
   if ('closed' in row) return { req: req.id, closed: !!row.closed };
   const x = overlay(req, stored, row), out = { ...head }, fields = fieldsOf(req, row, stored), unread = (f) => !!stored && !Object.hasOwn(stored, f);   /* حقل لم يصل في المحفوظ أصلاً: لا نعرف ما فيه، فلا نمسحه */
-  if (req.kind === 'dates' && asked(req) && !Object.hasOwn(row, 'offer')) x.offer = stored && plain('on', x.on) === plain('on', stored.on) ? stored.offer : req.offer;
+  if (req.kind === 'dates' && asked(req) && !Object.hasOwn(row, 'offer')) x.offer = stored && !ownNow(req, row, stored) && plain('on', x.on) === plain('on', stored.on) ? stored.offer : req.offer;
   if (stored && req.kind === 'members' && ['proposed', 'confirmed'].includes(stored.state) && ['name', 'title'].every(f => plain(f, x[f]) === plain(f, stored[f]))) { for (const f of STAGE_ONLY) { const v = plain(f, x[f]); if (v || !unread(f)) out[f] = v; } return out; }
   for (const f of fields) { const v = f === 'stage' && !x.stage ? '' : plain(f, x[f]); if (!v && unread(f)) continue; if (stored || row.copy) out[f] = f === 'stage' ? v || 'named' : v; else if (v) out[f] = v; }
   return out;
@@ -305,6 +309,7 @@ export function sameAnswer(req, row, stored = null) {
   if (row.remove) return !stored || stored.state === 'withdrawn';
   if ('closed' in row) return !!row.closed === !!(req.closed ?? req.closed_at);
   if (!stored || stored.state === 'withdrawn') return false;
+  if (ownNow(req, row, stored) && !Object.hasOwn(row, 'offer')) return false;
   const x = overlay(req, stored, row);
   return fieldsOf(req, row, stored).every(f => (f === 'offer' && !Object.hasOwn(row, 'offer')) || plain(f, x[f]) === plain(f, stored[f]));
 }
@@ -330,7 +335,7 @@ function reqState(req, rows, today) {
   const live = (e) => (['recorded', 'proposed', 'confirmed'].includes(e.state) || (e.local && e.state !== 'unchosen')) && fine(e);
   let counted = all.filter(live), have = counted.length, need = null, done = have > 0, wait = false, moved = false;
   if (req.kind === 'members') { const m = membersInfo(req, all); counted = counted.filter(e => e.stage !== 'declined'); have = m.have; need = m.needed; done = have >= need; if (m.filled > m.out && !counted.length) counted = [{ state: 'confirmed' }]; }
-  else if (req.kind === 'dates') { const on = chosenDay(req); moved = !on && !touched && movedDay(req); if (on) counted = rowsOf(req, 'confirmed'); done = !!on || (have > 0 && !moved && !(touched && all.some(e => e.local && !fine(e)))); }
+  else if (req.kind === 'dates') { const on = chosenDay(req); moved = !on && !touched && movedDay(req, null, today || undefined); if (on) counted = rowsOf(req, 'confirmed'); done = !!on || (have > 0 && !moved && !(touched && all.some(e => e.local && !fine(e)))); }
   else if (req.kind === 'list') { const shut = Object.values(rows).find(e => e.req === req.id && 'closed' in e), l = listInfo({ ...req, closed: shut ? shut.closed : req.closed ?? req.closed_at }); need = l.needed; done = have > 0 && (need ? have >= need : l.closed); }
   else if (req.kind === 'decision') { const v = counted.at(-1); wait = v?.choice === 'waiting'; done = !!v && !wait; }
   return { back, touched, have, need, done: done && !back.length, wait, moved, began: have > 0 || touched || back.length > 0, ok: done && !back.length && counted.every(e => e.state === 'confirmed' || e.ok), long: !!need && !done };

@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 88 (غير المطبّق: 1). الكائنات: 376.
+الترحيلات: 89 (غير المطبّق: 2). الكائنات: 410.
 
 ## الدوال (FUNCTION)
 
@@ -61,12 +61,14 @@
 | `public.wb_caps_set_enforce(boolean,text)` | `v6_83_caps_switch.sql` | — |
 | `public.wb_caps_switch_preview()` | `v6_83_caps_switch.sql` | — |
 | `public.wb_capture_revoke_on_role()` | `v6_62d_capture_revoke.sql` | — |
+| `public.wb_card_ask_reply(text,text)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_card_can(text,boolean)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_count(wb_card_reqs)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_dates(text,jsonb,text,text)` | `v6_119_card_answers.sql` «غير مطبّق» | `v6_118_plan_cards.sql` |
 | `public.wb_card_decide(jsonb,text)` | `v6_119_card_answers.sql` «غير مطبّق» | — |
 | `public.wb_card_declined()` | `v6_119_card_answers.sql` «غير مطبّق» | — |
 | `public.wb_card_edit(text,jsonb,jsonb)` | `v6_119_card_answers.sql` «غير مطبّق» | — |
+| `public.wb_card_gate_again(text,text)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_card_gate_calc(text,text)` | `v6_119_card_answers.sql` «غير مطبّق» | — |
 | `public.wb_card_gate(text)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_head(text,jsonb,jsonb,boolean)` | `v6_119_card_answers.sql` «غير مطبّق» | — |
@@ -79,7 +81,11 @@
 | `public.wb_card_open(text)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_page(wb_card_links)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_person_used(text,text)` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_removed(text)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_card_reopen(text,text,date)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_card_req_add(text,jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_card_req_lock()` | `v6_118_plan_cards.sql` | — |
+| `public.wb_card_req_remove(text,jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_card_return(text,text,text,jsonb)` | `v6_119_card_answers.sql` «غير مطبّق» | — |
 | `public.wb_card_return(text,text,text)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_review(text,text,text)` | `v6_118_plan_cards.sql` | — |
@@ -87,9 +93,9 @@
 | `public.wb_card_send(text,jsonb)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_text(text,int,text)` | `v6_118_plan_cards.sql` | — |
 | `public.wb_card_ties(text)` | `v6_118_plan_cards.sql` | — |
-| `public.wb_card_undo(jsonb)` | `v6_119_card_answers.sql` «غير مطبّق» | `v6_118_plan_cards.sql` |
-| `public.wb_card_view(text)` | `v6_119_card_answers.sql` «غير مطبّق» | `v6_118_plan_cards.sql` |
-| `public.wb_card_write(text,text,text,jsonb,uuid)` | `v6_119_card_answers.sql` «غير مطبّق» | `v6_118_plan_cards.sql` |
+| `public.wb_card_undo(jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | `v6_118_plan_cards.sql`، `v6_119_card_answers.sql` «غير مطبّق» |
+| `public.wb_card_view(text)` | `v6_120_unify_head.sql` «غير مطبّق» | `v6_118_plan_cards.sql`، `v6_119_card_answers.sql` «غير مطبّق» |
+| `public.wb_card_write(text,text,text,jsonb,uuid)` | `v6_120_unify_head.sql` «غير مطبّق» | `v6_118_plan_cards.sql`، `v6_119_card_answers.sql` «غير مطبّق» |
 | `public.wb_clickup_list_stats()` | `v6_9_security.sql` | `v6_58_riyadh_day.sql` |
 | `public.wb_complete_action(text,boolean)` | `v6_62_decision_integrity.sql` | — |
 | `public.wb_concept_council(text)` | `v6_18_permissions.sql` | — |
@@ -103,7 +109,7 @@
 | `public.wb_decision_council_ok(text)` | `v6_62_decision_integrity.sql` | — |
 | `public.wb_decision_council(text)` | `v6_107_work_home.sql` | `v6_62_decision_integrity.sql` |
 | `public.wb_decisions_change_freeze()` | `v6_75_gov_change_decisions.sql` | — |
-| `public.wb_decisions_stamp()` | `v6_7_decisions.sql` | `v6_62_decision_integrity.sql` |
+| `public.wb_decisions_stamp()` | `v6_120_unify_head.sql` «غير مطبّق» | `v6_62_decision_integrity.sql`، `v6_7_decisions.sql` |
 | `public.wb_explain_cap(uuid,text,text,text)` | `v6_80_caps_explain.sql` | — |
 | `public.wb_fin_snapshot_linked()` | `v6_73_ruya_live.sql` | — |
 | `public.wb_fin_touch()` | `v6_70_finance_risk.sql` | — |
@@ -236,6 +242,32 @@
 | `public.wb_tasks_org_guard()` | `v6_115_people_sharing.sql` | `v6_110_org_tasks.sql` |
 | `public.wb_tasks_share_guard()` | `v6_115_people_sharing.sql` | — |
 | `public.wb_touch_updated_at()` | `v6_10_brands_tasks.sql` | — |
+| `public.wb_unify_dead(jsonb,jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_do(text,text,jsonb,jsonb,text)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_guard()` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_has(jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_later(wb_unify)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_live(jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_lock(text,text,boolean,boolean,wb_unify)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_mark(jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_money(text)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_name(text,text)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_not(text,text,boolean)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_own(jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_owner()` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_place(wb_items)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_plan(text,text,jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_planned(jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_preview(text,text,jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_put(jsonb,text,jsonb,jsonb,text,text[])` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_ref()` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_rules()` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_said(text,text)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_shown(wb_items)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_state()` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_third(text,text,text,text)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_undo(text,uuid)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_who(jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_variance_tolerance_set(text,numeric,numeric,numeric,int)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_void_decision(text,text)` | `v6_62_decision_integrity.sql` | — |
 | `public.wb_withdraw_pending(text,text)` | `v6_62_decision_integrity.sql` | — |
@@ -248,6 +280,7 @@
 | `public.wb_annual_links` | `v6_108_annual_plans.sql` | — |
 | `public.wb_annual_plans` | `v6_108_annual_plans.sql` | — |
 | `public.wb_annual_targets` | `v6_108_annual_plans.sql` | — |
+| `public.wb_asks` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_audit` | `v6_56b_audit.sql` | — |
 | `public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
 | `public.wb_brand_orgs` | `v6_103_brand_journey.sql` | — |
@@ -316,6 +349,7 @@
 | `public.wb_snap_queue` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_sso_tickets` | `v6_49_planner_sso.sql` | — |
 | `public.wb_tasks` | `v6_10_brands_tasks.sql` | — |
+| `public.wb_unify` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_variance_tolerance` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_work_homes` | `v6_107_work_home.sql` | — |
 | `public.wb_workshops` | `v6_98_workshops.sql` | — |

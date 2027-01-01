@@ -154,7 +154,7 @@ test('جدول غير منشور يُسقط «wb-realtime» وحدها، وأح�
 }));
 test('كل جدول في «wb-cards» له أمر نشر في الترحيلات', () => {
   const dir = new URL('../supabase/migrations/', import.meta.url), sql = readdirSync(dir).filter(f => f.endsWith('.sql')).map(f => readFileSync(new URL(f, dir), 'utf8')).filter(t => /supabase_realtime/.test(t) && /ADD TABLE/i.test(t));
-  const tables = newRealtimeTables({ cards: true, councilSeats: true }); assert.equal(tables.length, 5);
+  const tables = newRealtimeTables({ cards: true, unify: true, councilSeats: true }); assert.equal(tables.length, 6);
   for (const t of tables) assert.ok(sql.some(x => new RegExp(`'${t}'|ADD TABLE[^;]*\\b${t}\\b`, 'i').test(x)), t);
 });
 
@@ -228,4 +228,5 @@ test('كل ما في المحوّلات مصنّف: القراءات بأسما�
   const reads = names.filter(n => !isWrite(n)).sort();
   assert.deepEqual(reads.filter(n => /^(save|set|create|add|remove|delete|update|move|link|unlink|approve|reject|send|import|record|merge|purge|start|sync|invoke|propose|revoke)/.test(n)), []);
   assert.ok(isWrite('cardCall', ['review']) && !isWrite('cardCall', ['links_state']) && !isWrite('cardCall', ['ties']));
+  assert.ok(isWrite('unifyCall', ['do']) && !isWrite('unifyCall', ['state']) && !isWrite('unifyCall', ['preview']) && !isWrite('cardCall', ['removed']));   /* v6_120 */
 });

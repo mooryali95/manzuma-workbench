@@ -27,7 +27,8 @@ export const NEW_TABLES = [
   { table: 'card_people',  db: 'wb_card_people',  feature: 'cards' },
   { table: 'card_reqs',    db: 'wb_card_reqs',    feature: 'cards' },
   { table: 'card_updates', db: 'wb_card_updates', feature: 'cards' },
-  { table: 'card_entries', db: 'wb_card_entries', feature: 'cards' }
+  { table: 'card_entries', db: 'wb_card_entries', feature: 'cards' },
+  { table: 'card_asks',    db: 'wb_asks',         feature: 'unify' }   /* v6_120: طلبات تعديل الرأس. اسمها في القاعدة بلا wb_card_: تحقق v6_118 وv6_119 يعدّ جداولهما بهذا الاسم */
 ];
 /* wb_* ← الاسم المنطقي */
 export const NEW_DB_TABLE = Object.fromEntries(NEW_TABLES.map(t => [t.db, t.table]));
@@ -41,7 +42,7 @@ export const newRealtimeTables = (features = {}) => NEW_TABLES.filter(t => featu
    ثم يُرقَّع brand_id للمجالس. والكيانات وأنواع المجالس والمحافظ قبل الجميع (org_id/kind، وقوالب المتطلبات) */
 export const RESTORE_HEAD = ['orgs', 'council_kinds', 'portfolio_kinds'];
 /* أسطر السجل تاريخ لا يُعدَّل: إدراج بلا تحديث (on conflict do nothing) */
-export const INSERT_ONLY = new Set(['affiliation_log', 'council_terms', 'person_accounts', 'card_updates', 'card_entries']);
+export const INSERT_ONLY = new Set(['affiliation_log', 'council_terms', 'person_accounts', 'card_updates', 'card_entries', 'card_asks']);
 /* سجلات الدورات السابقة والحالية يحميها الخادم. تسمح الاستعادة بخطط الدورات المقبلة فقط. */
 export const restorable = (t, rows) => t === 'council_terms' ? (rows || []).filter(r => r.state === 'planned') : rows;
 /* v6_115: ما لا يعود من النسخة الاحتياطية كما هو. follow_prev_id يكتبه الخادم وحده، والمجلس المتابع يعود إن كان حياً.
@@ -55,13 +56,22 @@ const NEW_KINDS = ['place', 'docs'], DECIDED = { accepted: 'اعتُمد', decli
 function before119(out, drop) {
   const gone = (out.card_reqs || []).filter(r => NEW_KINDS.includes(r.kind)), ids = new Set(gone.map(r => String(r.id)));
   if (gone.length) { out.card_reqs = out.card_reqs.filter(r => !ids.has(String(r.id))); out.card_entries = (out.card_entries || []).filter(e => !ids.has(String(e.req_id)));
-    out.card_skipped = gone.map(r => ({ table: 'card_reqs', id: r.id, item_id: r.item_id, why: `«${r.title}» يحتاج ملف v6_119` })); }
+    out.card_skipped = [...(out.card_skipped || []), ...gone.map(r => ({ table: 'card_reqs', id: r.id, item_id: r.item_id, why: `«${r.title}» يحتاج ملف v6_119` }))]; }
   if (out.card_entries?.some(e => e.stage === 'declined' || (e.choice && !e.value_text))) out.card_entries = out.card_entries.map(e => ({ ...e, ...(e.stage === 'declined' ? { stage: 'named' } : {}), ...(e.choice && !e.value_text ? { value_text: DECIDED[e.choice] || null } : {}) }));
   if (out.card_updates?.some(u => u.blocker && u.blocker_from)) out.card_updates = out.card_updates.map(u => (u.blocker && u.blocker_from ? { ...u, blocker: [...`${u.blocker} · من ${u.blocker_from}`].slice(0, 300).join('') } : u));
   for (const t of ['products', 'initiatives', 'projects']) drop(t, ANSWER_COLS.items);
   for (const t of ['card_reqs', 'card_updates', 'card_entries']) drop(t, ANSWER_COLS[t]);
 }
-export function restoreShape(snap = {}, { sharing = false, owner = true, cards = false, answers = cards } = {}) {
+/* v6_120: وسم التوحيد لا يُكتب من الواجهة أبداً (wb_unify_mark آخر خطوة). والقديم القائم هنا ومراحله تبقى كما هي. وقبل v6_120 لا يُرسل «طلب التعديل» ويُعدّ */
+function unifiedOut(out, old, unify, drop) {
+  const gone = new Set((old || []).map(String)), UNIFIED = ['products', 'initiatives', 'projects', 'brands'], rest = (rows, k) => rows.filter(r => !gone.has(String(r[k])));
+  if (gone.size) { for (const t of UNIFIED) if (out[t]?.some(r => gone.has(String(r.id)))) out[t] = rest(out[t], 'id'); if (out.project_phases) out.project_phases = rest(out.project_phases, 'item_id'); }
+  for (const t of UNIFIED) drop(t, ['unified_into']);
+  if (unify) return;
+  const asks = out.card_asks || []; if (out.card_asks) out.card_asks = [];
+  if (asks.length) out.card_skipped = [...(out.card_skipped || []), ...asks.map(u => ({ table: 'card_asks', id: u.id, item_id: u.item_id, why: 'طلب التعديل يحتاج ملف v6_120' }))];
+}
+export function restoreShape(snap = {}, { sharing = false, owner = true, cards = false, answers = cards, unify = false, unified = [] } = {}) {
   const ITEMS = ['products', 'initiatives', 'projects'], out = { ...snap };
   const has = (rows, k) => (rows || []).some(r => r && k in r);
   const drop = (t, keys) => { if (keys.some(k => has(out[t], k))) out[t] = out[t].map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k)))); };
@@ -76,6 +86,7 @@ export function restoreShape(snap = {}, { sharing = false, owner = true, cards =
     if (out.person_accounts) out.person_accounts = [];
   }
   if (!cards) { for (const t of ITEMS) drop(t, CARD_COLS.items); drop('project_phases', CARD_COLS.project_phases); }
+  unifiedOut(out, unified, unify && answers, drop);
   if (!answers) before119(out, drop);
   if (!sharing) for (const t of ['individuals', 'affiliation_log']) drop(t, SHARE_COLS[t]);
   return out;
@@ -93,4 +104,4 @@ export function restorePlan(snap = {}) {
    انتماء ضاع صفه ثم استُعيد يُعد مكتوباً بيد المالك، فلا ينتهي مع المقعد. وperson_accounts بعد الأفراد وإدراج وحده */
 /* req_templates قبل council_reqs (template_id)، وbrand_relation_kinds قبل brand_orgs (relation_kind) */
 export const RESTORE_AFTER = ['person_accounts', 'resource_orgs', 'council_seats', 'council_terms', 'council_orgs', 'req_templates', 'council_reqs', 'brand_relation_kinds', 'brand_orgs', 'brand_stages', 'affiliation_log', 'item_links', 'annual_plans', 'annual_targets', 'annual_links',
-  'card_people', 'card_reqs', 'card_updates', 'card_entries'];   /* البطاقات بعد الأعمال والمراحل والأفراد والمجالس والمقاعد */
+  'card_people', 'card_reqs', 'card_updates', 'card_entries', 'card_asks'];   /* البطاقات بعد الأعمال والمراحل والأفراد والمجالس والمقاعد */

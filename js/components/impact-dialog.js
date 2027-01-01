@@ -11,7 +11,7 @@
 
 import { nameText as nm, fixCouncilName } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm } from './modal.js';
-import { toastUndo, toastSuccess, toastError } from './toast.js';
+import { toastUndo, toastSuccess, toastError, toastInfo } from './toast.js';
 import { escapeText as esc } from '../utils.js';
 import { impactOf, impactSummary, runsImmediately, alternativesFor, moveTargets, deleteSteps,
   findObject, authOf, OWNER_ONLY_DELETE, OWNER_REASON, tableOf } from '../admin-model.js';
@@ -20,6 +20,8 @@ import { count, verb } from '../ar.js';
 import { writeRow } from '../queue-actions.js';
 import { inOneOp } from '../one-op.js';
 import { sharingOn } from '../task-core.js';
+import { splitUnified } from './work-merge-dialog.js';   /* v6_120 */
+import { checkUnified } from '../work-merge-model.js';
 
 const SEAT_ENDS = 'ومن ثبّته مقعد فيه وحده ينتهي انتماؤه الداخلي.';
 
@@ -41,8 +43,15 @@ const ARCH_TABLES = ['councils', 'portfolios', 'concepts', 'products', 'initiati
 export async function confirmImpact({ store, router = null, kind, ids, action = 'delete', onDone = null }) {
   if (!ACTIONS.has(action)) throw new Error('فعل غير معروف: ' + action);
   const full = store.full || store.state;
-  const objs = (ids || []).map(id => findObject(full, kind, id)).filter(Boolean);
+  let objs = (ids || []).map(id => findObject(full, kind, id)).filter(Boolean);
   if (!objs.length) { toastError('العنصر غير موجود'); return false; }
+  /* v6_120: الموحّد لا يُستعاد ولا يُحذف ولا تتغيّر حالته من هنا، فيخرج قبل أول كتابة ولا تقف الدفعة في منتصفها */
+  if (action !== 'merge') {
+    const { keep, left } = splitUnified(full, kind, objs.map(o => o.id), action);
+    if (left) toastInfo(left);
+    if (!keep.length) return false;
+    objs = objs.filter(o => keep.includes(o.id));
+  }
   const a = authOf(store);
   if (action === 'merge') {
     if (!a.owner) { toastError(OWNER_REASON); return false; }
@@ -214,6 +223,7 @@ async function execute(store, kind, objs, ims, { mode = 'all', target = null }) 
   const full = store.full || store.state;
   const plans = objs.map(o => deleteSteps(full, kind, o.id, { mode, target, flat: !!store.flat,
     councilId: store.councilsEnabled ? (o.council_id || store.councilId) : null }));
+  checkUnified(full, plans.flatMap(p => [...p.updates, ...p.removes.map(r => ({ ...r, op: 'remove' }))]));
   await store.withBatch(async (s) => {
     for (const p of plans) {
       for (const u of p.updates) await s.actUpdate(u.table, u.id, u.patch);

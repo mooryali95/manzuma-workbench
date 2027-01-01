@@ -72,13 +72,16 @@ const bodyOf = (X, card, req, rows) => (Object.hasOwn(DRAW, req.kind) ? DRAW[req
 export const liveDays = (req, rows) => reqRows(req, { entries: rows }).filter(e => e.mine !== false && e.state !== 'unchosen');
 /* ما يُضغط من اليوم: ok المقترح، أو alt ومعه value. قبول في الجهاز وحده يغلب «البديل» المفتوح: كتبه من نافذة أخرى */
 export function dayView(X, req, rows) {
-  const all = liveDays(req, rows), live = all.filter(e => !staleDay(req, e)), back = all.filter(e => staleDay(req, e)), moved = movedDay(req) && !live.some(e => e.local), v = live[0], ok = !!v && !moved && v.on === req.offer;
+  const all = liveDays(req, rows), live = all.filter(e => !staleDay(req, e)), back = all.filter(e => staleDay(req, e)), moved = movedDay(req, null, X.today) && !live.some(e => e.local), v = live[0], ok = !!v && !moved && v.on === req.offer;
   const there = req.entries.some(e => e.id === v?.id && e.state !== 'returned' && e.on === req.offer), alt = !(ok && v.local && !v.sent && !there) && !!(X.ui.alt[req.id] || (v && !moved && !ok));
   return { live, back, moved, v, ok: ok && !alt, alt, slot: v?.id || back[0]?.id || (req.offer && live.length < 2 ? seat(X, req, rows, 1)[0] : ''), value: v && v.on !== req.offer ? v.on || '' : '' };
 }
 /* «البديل» مفتوح بلا يوم: يُسأل عنه قبل الإرسال، ولو كان عند المكتب يوم */
 export const altMissing = (X, req, rows) => { if (req.kind !== 'dates' || !req.offer || datesInfo(req).on) return false; const d = dayView(X, req, rows); return d.alt && d.live.length < 2 && !d.value; };
 export const choiceView = (X, card, v) => stillWaiting(X, card, v) ? '' : v?.choice || '';
+/* سطر فيه ما كتبه الآن، ويومه قبول لمقترح سُحب لا اختيار منه: يُسأل عن اليوم قبل الإرسال، ولا يُرسل اليوم المسحوب */
+const dayGone = (X, req, rows, e) => { const was = e.local && !rows[e.id]?.on && (req.entries || []).find(x => x.id === e.id); return !req.offer && !!was && movedDay(req, was, X.today); };
+export const goneDay = (X, req, rows) => req.kind !== 'dates' || req.offer || datesInfo(req).on ? null : liveDays(req, rows).find(e => dayGone(X, req, rows, e)) || null;
 function drawDates(X, card, req, rows) {
   const g = card.gates.find(x => x.id === req.gate), info = datesInfo(req, g);
   if (info.on) return `<div class="chosen"><p class="quiet">اختار المكتب</p><p class="big">${t(full(info.on))}</p><p class="quiet">${t(dualDate(info.on))}</p>${info.place === 'outside' ? '<p class="soft">خارج شهر الخطة. سُجّل اليوم، ولم يتغير موعد البوابة.</p>' : ''}</div>`;
@@ -91,8 +94,9 @@ function drawDates(X, card, req, rows) {
       ${alt ? field(X, req, slot, 'on', 'اليوم البديل', value, { type: 'date', min: X.today, max: '2035-12-31' }) : ''}${theirs}${loose(X, req)}`;
   }
   const month = g ? gateWhen(g, card.reqs) : '', shown = seat(X, req, rows, Math.max(live.length ? 0 : 1, X.ui.extra[req.id] || 0), live.map(e => e.id)).slice(0, LIMITS.days);
-  return `${reason}<p class="hint">${req.offer ? `المقترح ${t(full(req.offer))}. ` : ''}اقترح يوماً إلى ثلاثة${month ? ` في ${t(month)}` : ''}، والمكتب يختار.</p>
-    ${shown.map((id, i) => { const e = live.find(x => x.id === id) || {}, n = `اليوم ${['الأول', 'الثاني', 'الثالث'][i]}`; return `<fieldset class="day"><legend>${n}</legend>${field(X, req, id, 'on', 'التاريخ', e.on || '', { type: 'date', min: X.today, max: '2035-12-31' })}${field(X, req, id, 'text', 'الوقت <small>(اختياري)</small>', e.text || '', { placeholder: 'مثل بعد العصر', maxlength: LIMITS.dayNote })}${e.id ? `<div class="end">${link('drop', 'احذف', { req: req.id, slot: id }, 'احذف ' + n)}</div>` : ''}</fieldset>`; }).join('')}
+  const before = moved && !req.offer ? v : goneDay(X, req, rows);   /* وافق على مقترح سُحب: يُسأل من جديد، ويومه السابق يُذكر ولا يُملأ عنه */
+  return `${reason}${before ? `<p class="why"><b>سُحب اليوم المقترح. اقترح يوماً</b><br>جوابك السابق: ${t(full(before.on))}</p>` : ''}<p class="hint">${req.offer ? `المقترح ${t(full(req.offer))}. ` : ''}اقترح يوماً إلى ثلاثة${month ? ` في ${t(month)}` : ''}، والمكتب يختار.</p>
+    ${shown.map((id, i) => { const e0 = live.find(x => x.id === id) || {}, e = e0 === before ? { text: e0.text } : e0, n = `اليوم ${['الأول', 'الثاني', 'الثالث'][i]}`; return `<fieldset class="day"><legend>${n}</legend>${field(X, req, id, 'on', 'التاريخ', e.on || '', { type: 'date', min: X.today, max: '2035-12-31' })}${field(X, req, id, 'text', 'الوقت <small>(اختياري)</small>', e.text || '', { placeholder: 'مثل بعد العصر', maxlength: LIMITS.dayNote })}${e.id ? `<div class="end">${link('drop', 'احذف', { req: req.id, slot: id }, 'احذف ' + n)}</div>` : ''}</fieldset>`; }).join('')}
     ${theirs}${loose(X, req)}${shown.length < LIMITS.days ? btn('another', '＋ أضف يوماً آخر', { cls: 'line', data: { req: req.id }, id: 'o-another-' + req.id }) : ''}`;
 }
 /* سطور فارغة بمعرّف ثابت: يكتب فيها فتصير سطراً في مكانها، بلا إعادة رسم ولا قفز. keep: ما فيه كتابة */
@@ -159,6 +163,19 @@ function section(X, i, s) {
   return `<section class="box sec" id="s-${a(s.key)}" aria-labelledby="h-${a(s.key)}">${head}${body}</section>`;
 }
 
+/* ─── «اطلب تعديلاً» (v6_120): تحت الرأس، ولا يظهر إن لم تعرف القاعدة الطلبات ─── */
+/* ما يرسله كل زر بكلماته: الطلب وحده، أو معه ما كُتب في البطاقة ولم يُرسل. الإرسال واحد للبطاقة كلها */
+const others = (X, id) => X.store.unsent().includes(id) && (Object.values(X.store.rows(id)).some(r => !r.sent) || Object.entries(X.store.upd(id) || {}).some(([k, v]) => k !== 'ask' && v != null && v !== ''));
+export const askLabel = (X, id) => others(X, id) ? 'أرسل الطلب وما كتبت' : 'أرسل الطلب';
+const sendLabel = (X, id, plain) => !cleanText(X.store.upd(id)?.ask) ? plain : plain === 'أرسل البطاقة' && others(X, id) ? 'أرسل البطاقة والطلب' : askLabel(X, id);
+function askBox(X, c) {
+  if (!Array.isArray(c.asks)) return '';
+  const text = X.store.upd(c.id)?.ask || '', open = !!text || !!X.ui.more.ask, wait = c.asks.filter(x => !x.reply), done = c.asks.find(x => x.reply), shown = [...wait, ...(done && !wait.length ? [done] : [])];
+  return `<section class="box rqs" id="s-ask" aria-label="طلب تعديل رأس البطاقة">${shown.map(x => `<div class="rqa"><p><b>طلبك${x.reply ? '' : ' · بانتظار المكتب'}</b></p><p dir="auto" class="tx">${t(x.text)}</p>${x.reply ? `<p class="soft"><b>ردّ المكتب:</b> ${t(x.reply)}</p>` : ''}</div>`).join('')}
+    <button type="button" class="lk" id="o-askhead" data-do="askhead" aria-expanded="${open}"${open ? ' aria-controls="ask-form"' : ''}>${shown.length ? 'اطلب تعديلاً آخر' : 'في رأس البطاقة خطأ؟ اطلب تعديله'}</button>
+    ${open ? `<div id="ask-form">${field(X, '', '', 'ask', 'ما الذي يحتاج تعديلاً؟', text, { type: 'area', hint: 'مثل: غيّر الموعد، أو أضف مجلساً. المكتب هو من يغيّره', maxlength: LIMITS.text })}${btn('sendask', askLabel(X, c.id), { id: 'o-sendask', cls: 'line', 'aria-disabled': X.busy ? 'true' : null })}</div>` : ''}</section>`;
+}
+
 /* ─── الدليل والشريط ─── */
 const nameOf = (X, id) => X.page.cards.find(c => c.id === id)?.name || '';
 /* إرسال لم يصل: اللوحة نفسها هي الإعادة، فلا يبقى ذهبي غيرها */
@@ -168,7 +185,7 @@ export function guideBox(X, g, { home = false } = {}) {
   const fail = failOf(X, g, home); if (fail) return `<p class="gw">${t(X.page.person)}</p>${home ? `<p class="gc">${t(fail.ids.map(id => nameOf(X, id)).join('، '))}</p>` : ''}<h2 class="gl">${failLine(fail)}</h2><p class="ga">${t(fail.text || 'ما كتبته محفوظ في جهازك. أعد الإرسال حين تعود الشبكة.')}</p>${btn('retry', 'أعد الإرسال', { cls: 'gold' })}`;
   const done = g.reason === 'done', line = g.line.replace(/^المطلوب الآن: /, ''), send = g.reason === 'send' && !home;
   return `<p class="gw">${t(X.page.person)}، ${done ? 'شكراً لك' : home ? 'ابدأ من هنا' : 'المطلوب منك'}</p>${home ? `<p class="gc">${t(g.card.name)}</p>` : ''}<h2 class="gl">${t(line)}</h2>${g.ask ? `<p class="ga">${t(g.ask)}</p>` : ''}
-    <p class="gd${g.late ? ' late' : ''}">${done ? `التحديث القادم <b>${t(dayText(g.day, { weekday: true }))}</b>` : t(g.when)}</p>${g.button ? btn(send ? 'send' : home ? 'start' : 'fill', send ? 'أرسل البطاقة' : g.button, { cls: 'gold', data: { card: g.id }, 'aria-disabled': send && X.busy ? 'true' : null }) : ''}`;
+    <p class="gd${g.late ? ' late' : ''}">${done ? `التحديث القادم <b>${t(dayText(g.day, { weekday: true }))}</b>` : t(g.when)}</p>${g.button ? btn(send ? 'send' : home ? 'start' : 'fill', send ? sendLabel(X, g.id, 'أرسل البطاقة') : g.button, { cls: 'gold', data: { card: g.id }, 'aria-disabled': send && X.busy ? 'true' : null }) : ''}`;
 }
 export function stepsBox(X, g) {
   const num = g.secs.filter(s => s.n), p = progress(g.secs);
@@ -182,8 +199,8 @@ export function barBox(X, g) {
   if (X.landed) return `<p class="sl ok2">${any ? 'وصل ما أرسلته. وما كتبته بعده محفوظ في جهازك' : 'وصل ما أرسلته'}</p>` + btn('seen', 'اعرض ما وصل', { cls: 'line keep' });
   if (fail) return `${line}<div class="only">${btn('retry', 'أعد الإرسال', { cls: 'gold' })}</div>`;
   if (!g) return line;
-  const main = ['back', 'bad'].includes(g.reason) ? btn('fill', `صحّح «${t(g.title)}»`, { cls: 'gold', data: { card: g.id } }) : g.reason === 'send' ? btn('send', 'أرسل البطاقة', { cls: 'gold', data: { card: g.id } }) : ['moved', 'fill'].includes(g.reason) ? btn('fill', `التالي: ${t(g.label)}`, { cls: 'gold', data: { card: g.id } }) : g.reason === 'week' ? btn('fill', 'اكتب تحديث الأسبوع', { cls: 'gold', data: { card: g.id } }) : '<p class="ok">لا شيء عليك الآن</p>';
-  const more = any && g.reason !== 'send' ? btn('send', 'أرسل ما كتبت', { cls: 'line', data: { card: ids[0] } }) : '';
+  const main = ['back', 'bad'].includes(g.reason) ? btn('fill', `صحّح «${t(g.title)}»`, { cls: 'gold', data: { card: g.id } }) : g.reason === 'send' ? btn('send', sendLabel(X, g.id, 'أرسل البطاقة'), { cls: 'gold', data: { card: g.id } }) : ['moved', 'fill'].includes(g.reason) ? btn('fill', `التالي: ${t(g.label)}`, { cls: 'gold', data: { card: g.id } }) : g.reason === 'week' ? btn('fill', 'اكتب تحديث الأسبوع', { cls: 'gold', data: { card: g.id } }) : '<p class="ok">لا شيء عليك الآن</p>';
+  const more = any && g.reason !== 'send' ? btn('send', sendLabel(X, g.id, 'أرسل ما كتبت'), { cls: 'line', data: { card: ids[0] } }) : '';
   return `${line}<div class="two">${more}<div class="only">${main}</div></div>`;
 }
 
@@ -232,7 +249,7 @@ export const VIEWS = {
 
   card(X, c) {
     const g = planOf(X, c), num = g.secs.filter(s => s.n), later = g.secs.filter(s => !s.n), lost = X.store.lost().filter(x => X.single || x.card === c.id);
-    return head(X, c) + `<main>${noteBox(X)}<section class="box guide" id="guide" aria-label="المطلوب منك">${guideBox(X, g)}</section>${lostBox(X, lost)}${X.single ? leftBox(X) : ''}
+    return head(X, c) + `<main>${noteBox(X)}${askBox(X, c)}<section class="box guide" id="guide" aria-label="المطلوب منك">${guideBox(X, g)}</section>${lostBox(X, lost)}${X.single ? leftBox(X) : ''}
       <nav class="box stp" id="steps" aria-label="أقسام البطاقة">${stepsBox(X, g)}</nav>
       ${num.map(s => section(X, g, s)).join('')}${weekly(X, g)}
       ${later.length ? `<details class="box more" data-more="later"${X.ui.more.later ? ' open' : ''}><summary>لاحقاً <span class="quiet">(<bdi>${later.length}</bdi>)</span></summary><p class="hint">ليس مطلوباً منك الآن. تستطيع أن تسبق إليه.</p>${later.map(s => { const x = c.gates.find(y => y.id === s.reqs[0].gate), w = x ? gateWhen(x, c.reqs) : ''; return (w ? `<p class="quiet wh">${t(x.name)} · ${t(w)}</p>` : '') + section(X, g, s).replace('class="box sec"', 'class="sec sub2"'); }).join('')}</details>` : ''}

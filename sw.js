@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.179.0';
+const VERSION = '6.180.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -102,6 +102,7 @@ const ASSETS = [
   '/js/components/brief-mailer.js',
   '/js/components/brief.js',
   '/js/components/bulk-bar.js',
+  '/js/components/card-head-dialog.js',
   '/js/components/card-links.js',
   '/js/components/card-people.js',
   '/js/components/change-orders.js',
@@ -201,6 +202,7 @@ const ASSETS = [
   '/js/components/undo.js',
   '/js/components/work-badges.js',
   '/js/components/work-fields.js',
+  '/js/components/work-merge-dialog.js',
   '/js/components/work-people.js',
   '/js/components/work-plan.js',
   '/js/components/work-rows.js',
@@ -428,6 +430,9 @@ const ASSETS = [
   '/js/views/workbench.js',
   '/js/views/workshops.js',
   '/js/visible-works.js',
+  '/js/work-merge-actions.js',
+  '/js/work-merge-local.js',
+  '/js/work-merge-model.js',
   '/js/work-page-model.js',
   '/js/works-table-actions.js',
   '/js/works-table-model.js',

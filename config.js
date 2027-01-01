@@ -17,7 +17,7 @@ export const SUPABASE = {
 export const APP = {
   brand: 'Value',                              /* D3: اسم المنصة والقمة «Value» وحده (= TOP_NAME في js/terms.js) */
   name_ar: 'المجلس التنفيذي لمنظومة',   /* اسم المجلس الافتراضي (قبل تحميل المجالس) */
-  version: '6.179.0',
+  version: '6.180.0',
   schema_version: 4,
   /* مفاتيح مستقلة للعرض فقط. لا تمنح أي حق قراءة أو كتابة. */
   pilot: { brandPaths: true, routeMotion: true, routeReturn: true },

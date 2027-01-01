@@ -75,6 +75,11 @@ export function findGone(store, id) {
 export function goneHtml(g, { canRestore = false, canAdmin = true } = {}) {
   const K = KIND[g.kind], name = nm(g.raw.name || g.raw.name_ar || '');
   const del = g.state === 'deleted';
+  /* v6_120: موحّد والسجل الباقي لا يُفتح لهذا المستخدم (وإلا حوّله الموجّه): لا اسم ولا استرجاع */
+  if (!del && g.raw.unified_into) return `<div class="empty-state" data-work-gone="unified"><div class="icon" aria-hidden="true">📦</div>
+    <div class="title">وُحّد هذا العمل في عمل آخر لا تصل إليه</div>
+    <div class="desc">ما فيه من مهام وقرارات انتقل إليه.</div>
+    <div class="wv-acts"><a class="btn ghost" href="#structure">← الأعمال</a></div></div>`;
   const why = del ? 'في المحذوفات، ويُستعاد خلال مدة الاحتفاظ.'
     : g.own ? `أُرشف${g.raw.archived_at ? ' في ' + dualDate(S(g.raw.archived_at).slice(0, 10)) : ''}، فهو خارج القوائم والأرقام ولم يُحذف.` : 'أحد آبائه (المجلس أو المحفظة أو المفهوم) مؤرشف، فهو خارج القوائم والأرقام ولم يُحذف.';
   return `<div class="empty-state" data-work-gone="${attr(g.state)}"><div class="icon" aria-hidden="true">${del ? '🗑' : '📦'}</div>

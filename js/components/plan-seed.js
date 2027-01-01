@@ -11,6 +11,7 @@ import { seedPreview, seedSummary, seedOps, seedUndoOps, seedBatches, SEED_STATU
 import { TARGET_STATES } from '../plan-deck-model.js';
 import { runBulk } from './bulk-bar.js';
 import { confirmDiff } from './impact-dialog.js';
+import { checkUnified } from '../work-merge-model.js';   /* v6_120 */
 import { toastSuccess, toastError } from './toast.js';
 import { riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -22,6 +23,7 @@ const ST = { add: 'new', exists: 'matched', unmatched: 'unmatched' };   /* أل�
 
 const run = (store, ops) => inOneOp(store, (s) => runOps(s, ops));   /* عملية واحدة في السجل */
 async function runOps(store, ops) {
+  checkUnified(store.full, ops);
   for (const o of ops) {
     if (o.op === 'create') await store.actCreate(o.table, o.record);
     else if (o.op === 'update') await store.actUpdate(o.table, o.id, o.patch);

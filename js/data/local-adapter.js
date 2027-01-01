@@ -24,6 +24,7 @@ import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { canTaskOrg } from '../task-pf-model.js';   /* N1 */
 import { nameText } from '../person-names-model.js';   /* v6_116 */
+import { guardDelete, guardUnified, localUnifyOn, runUnify } from '../work-merge-local.js';   /* v6_120 */
 import { localAnswersOn, localCardsOn, phaseDoneOn, reqLock, runCard, visibleCards } from '../cards-local.js';   /* v6_118 */
 import * as LS from './local-sharing.js';   /* v6_115: مرآة المشاركة والانتماء */
 import { sourcesOf } from '../tasks-model.js';
@@ -212,7 +213,7 @@ export function migrateFlat(s) {
   const byId = new Map(items.map(i => [String(i.id), i]));
   for (const i of items) {
     const p = i.parent_item_id != null ? byId.get(String(i.parent_item_id)) : null;
-    if (i.brand_id == null && p && p.entity_type === 'منتج' && p.brand_id != null) { i.brand_id = p.brand_id; changed = true; }
+    if (i.brand_id == null && i.unified_into == null && p && p.entity_type === 'منتج' && p.brand_id != null) { i.brand_id = p.brand_id; changed = true; }
   }
   return changed;
 }
@@ -235,8 +236,8 @@ export class LocalAdapter extends DataAdapter {
     s.tasks ??= [];     /* v6.10 */
     s.resource_orgs ??= []; s.council_terms ??= []; s.council_orgs ??= [];
     s.annual_plans ??= []; s.annual_targets ??= []; s.annual_links ??= [];
-    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true, graduation: true, tags: true, sharing: LS.localSharingOn(), cards: localCardsOn(), cardAnswers: localAnswersOn() };
-    s.card_people ??= []; s.card_reqs ??= []; s.card_updates ??= []; s.card_entries ??= [];   /* v6_118 */
+    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true, graduation: true, tags: true, sharing: LS.localSharingOn(), cards: localCardsOn(), cardAnswers: localAnswersOn(), unify: localUnifyOn() };
+    s.card_people ??= []; s.card_reqs ??= []; s.card_updates ??= []; s.card_entries ??= []; s.card_asks ??= [];   /* v6_118 */
     s.person_accounts ??= [];
     s.workshops ??= [];
     s.item_links ??= [];   /* S-2 */
@@ -267,9 +268,13 @@ export class LocalAdapter extends DataAdapter {
     /* v6.70: المحذوف من المخاطر خارج القراءة، والمبالغ تُحجب عمن لا يملك «المالية» (لا تُكتب المحجوبة للتخزين) */
     s.features.ruya = true;
     /* v6.85: اللقطات لا تُحمَّل عند الإقلاع (تُقرأ عند الطلب) */
-    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, card_links: _cl, _cardGateMemo: _gm, person_names: _pn, ...live } = s;   /* بيانات التواصل وقرارات الأسماء وروابط البطاقات وذاكرة مواعيد البوابات لا تدخل store.full */
+    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, card_links: _cl, _unify: _un, _cardGateMemo: _gm, person_names: _pn, ...live } = s;   /* بيانات التواصل وقرارات الأسماء وروابط البطاقات وذاكرة مواعيد البوابات لا تدخل store.full */
     if (s.features.sharing) { const c = LS.localCtx(s, localAccess()); live.tasks = s.tasks.filter(t => LS.seesTask(t, c)); } else live.person_accounts = [];
     for (const t of ['card_people', 'card_reqs', 'card_updates', 'card_entries']) live[t] = s.features.cards ? s[t].filter(r => !r.deleted_at) : [];
+    live.card_asks = s.features.cards && s.features.unify ? s.card_asks : [];
+    if (!s.features.unify) {   /* قاعدة بلا v6_120: العمودان غائبان */
+      for (const t of ['products', 'initiatives', 'projects', 'brands']) live[t] = (live[t] || []).map(({ unified_into: _u, ...r }) => r);
+    }
     if (!s.features.cardAnswers) live.card_reqs = live.card_reqs.map(({ offer_on: _o, ...r }) => r);   /* قاعدة v6_118: العمود غائب لا فارغ */
     return applyLocalAccess({ ...live, risks: (s.risks || []).filter(r => !r.deleted_at),
       finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []),
@@ -283,7 +288,7 @@ export class LocalAdapter extends DataAdapter {
   /* مرآة supabase-adapter.loadCards: البطاقات والمقاعد ومراحل أعمالها، بالصلاحية نفسها */
   async loadCards(itemIds = []) {
     const s = await this.loadAll(), ids = new Set(itemIds.map(String));
-    return { card_people: s.card_people, card_reqs: s.card_reqs, card_updates: s.card_updates, card_entries: s.card_entries,
+    return { card_people: s.card_people, card_reqs: s.card_reqs, card_updates: s.card_updates, card_entries: s.card_entries, card_asks: s.card_asks,
       council_seats: s.council_seats, project_phases: (s.project_phases || []).filter(p => ids.has(String(p.item_id))) };
   }
 
@@ -291,6 +296,7 @@ export class LocalAdapter extends DataAdapter {
   async saveFinance(itemId, patch) {
     if (!localCanFinance()) throw Object.assign(new Error('new row violates row-level security policy for table "wb_item_finance"'), { code: '42501' });
     const s = readStore();
+    if (localUnifyOn()) guardUnified(s, 'finance', { item_id: String(itemId) });
     const arr = (s.finance ??= []);
     const now = new Date().toISOString();
     const clean = { ...patch };
@@ -316,6 +322,7 @@ export class LocalAdapter extends DataAdapter {
     const s = readStore();
     let links = (s.fin_links ||= []);
     const id = String(itemId);
+    if (localUnifyOn()) guardUnified(s, 'fin_links', { item_id: id });
     if (status === 'none') { s.fin_links = links.filter(l => l.item_id !== id); s.fin_snapshot = (s.fin_snapshot || []).filter(x => x.item_id !== id); writeStore(s); return null; }
     if (!['linked', 'no_finance'].includes(status)) throw new Error('حالة غير صالحة: ' + status);
     if (status === 'linked' && !ruyaProjectId) throw new Error('اختر مشروعاً من رؤية');
@@ -404,6 +411,7 @@ export class LocalAdapter extends DataAdapter {
   async listItemMembers() { return (readStore().item_members || []).map(r => ({ ...r })); }
   async setItemMember(itemId, userId, role) {
     const s = readStore();
+    if (role && localUnifyOn()) guardUnified(s, 'item_members', { item_id: String(itemId) });
     const rest = (s.item_members || []).filter(r => !(String(r.item_id) === String(itemId) && String(r.user_id) === String(userId)));
     s.item_members = role ? [...rest, { item_id: String(itemId), user_id: String(userId), role }] : rest;
     writeStore(s);
@@ -858,9 +866,20 @@ export class LocalAdapter extends DataAdapter {
   /* v6_118: المرحلة تُكتب بطريقها المعتاد فتُلتقط لقطتها ويُختم بلاغها (phaseDoneOn) */
   async cardCall(fn, args = {}) {
     if (!localCardsOn()) throw Object.assign(new Error('شغّل ملف v6_118 لتفعيل البطاقات'), { code: 'PGRST202' });
-    const r = this._share((s, c) => runCard(s, fn, args, c), !['links_state', 'ties'].includes(fn));
+    const r = this._share((s, c) => runCard(s, fn, args, c), !['links_state', 'ties', 'removed'].includes(fn));
     if (r.phase) await this.update('project_phases', r.phase.id, r.phase.patch);
     return r.result;
+  }
+  /* v6_120: «وحّد». لقطة «قبل الأرشفة» تُلتقط أولاً كما يلتقطها مشغّل القاعدة */
+  async unifyCall(fn, args = {}) {
+    if (!localUnifyOn()) throw Object.assign(new Error('شغّل ملف v6_120 لتفعيل التوحيد'), { code: 'PGRST202' });
+    if (fn === 'state' || fn === 'preview') return this._share((s, c) => runUnify(s, fn, args, c), false);
+    const old = fn === 'do' ? this._share((s) => ['products', 'initiatives', 'projects'].flatMap(t => s[t] || []).find(r => String(r.id) === String(args.p_from)), false) : null;
+    if (old && old.status !== 'archived') {
+      this._share((s, c) => runUnify(structuredClone(s), fn, args, c), false);   /* ما يُرفض لا يترك لقطة */
+      await this._autoSnap('project', old.id, 'قبل الأرشفة: ' + String(old.name ?? old.id).slice(0, 120), { event: 'archive', item_id: String(old.id) }, 'pre_action');
+    }
+    return this._share((s, c) => runUnify(s, fn, args, c));
   }
   async seatUndo(councilId, personId) { return this._share((s, c) => LS.seatUndo(s, councilId, personId, c)); }
   async addPersonIn(orgId, person) { return this._share((s, c) => LS.addPersonIn(s, orgId, person, c)); }
@@ -882,6 +901,7 @@ export class LocalAdapter extends DataAdapter {
     if (table === 'risks') record = riskRow(record);
     /* مرآة الخادم: الصف المنشأ يحمل updated_at (أساس فحص التعارض دون اتصال) */
     record = { ...record, updated_at: record.updated_at || new Date().toISOString() };
+    if (localUnifyOn()) record = guardUnified(s, table, record);   /* v6_120 */
     if (table === 'tasks') guardTaskRow(s, record, localAccess(), null, LS.localSharingOn());   /* N1: مرآة قيود v6_110 */
     if (table === 'tasks' && record.seat_gap_id && !record.done && s.tasks.some(t => !t.done && t.seat_gap_id === record.seat_gap_id))
       throw new Error('يوجد طلب مفتوح للمجلس');
@@ -925,6 +945,7 @@ export class LocalAdapter extends DataAdapter {
     if (idx === -1) return null;
     /* v6.89 (م5): مرآة مشغّلات الأحداث — الأرشفة لقطة «قبل فعل حساس» قبل الكتابة، والاستعادة وبوابة المرحلة بعدها */
     const before = rows[idx];
+    if (localUnifyOn()) { const g = guardUnified(s, table, { ...before, ...patch }, before); patch = { ...patch, ...Object.fromEntries(Object.keys(patch).map(k => [k, g[k]])) }; }   /* v6_120 */
     if (table === 'card_reqs') reqLock(s, before, patch, LS.localCtx(s, localAccess()));   /* v6_118 */
     const isItem = ['products', 'initiatives', 'projects'].includes(table);
     const archiving = !_snapped && isItem && 'status' in patch && before.status !== 'archived' && patch.status === 'archived';
@@ -1012,6 +1033,7 @@ export class LocalAdapter extends DataAdapter {
   async remove(table, id) {
     const s = readStore(), sharing = LS.localSharingOn(), seats = sharing ? LS.confirmedOf(s) : null;
     if (sharing && table === 'tasks') { const c = LS.localCtx(s, localAccess()), t = (s.tasks || []).find(r => r.id === id); if (t && t.owner_id != null && String(t.owner_id) !== c.me) throw Object.assign(new Error('لم يُحذف: لا تملك صلاحية حذف هذا السجل'), { code: '42501' }); }
+    if (localUnifyOn()) guardDelete(s, table, id);   /* v6_120 */
     if (s[table]) s[table] = s[table].filter(r => r.id !== id);
     if (sharing && table === 'councils') LS.syncAffiliation(s, seats, LS.localUser(localAccess()));
     writeStore(s);

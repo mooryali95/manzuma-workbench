@@ -19,6 +19,9 @@ export const CARD_TABLES = ['card_people', 'card_reqs', 'card_updates', 'card_en
 export const MIGRATION_NOTE = 'شغّل ملف v6_118 لتفعيل البطاقات';
 export const cardsOn = (store) => !!store?.full?.features?.cards;
 export const answersOn = (full) => !!full?.features?.cardAnswers;   /* v6_119 */
+export const headOn = (full) => answersOn(full) && !!full?.features?.unify;   /* v6_120: إضافة المطلوب وإزالته و«غيّر الموعد» وطلب التعديل. الملف كله يُطبَّق معاً */
+/* طلبات تعديل الرأس (v6_120) في جدولها، لا في التحديثات: الرد على العائق لا يغلق طلباً، ولا العكس */
+const asksOf = (full, itemId) => (full?.card_asks || []).filter(a => same(a.item_id, itemId)).sort((a, b) => S(b.at).localeCompare(S(a.at)) || S(a.id).localeCompare(S(b.id)));
 const ITEMS = [['projects', 'project'], ['initiatives', 'initiative'], ['products', 'product']];
 
 /* الأعمال التي هي بطاقات حية، بترتيبها */
@@ -94,7 +97,8 @@ export function cardView(full, item, { canWrite = true, owner = true, today = ri
         ...(members ? reqCount(full, r, { canRead: canWrite, owner }) : r.kind === 'list' ? { needed: r.needed ?? null, closed: !!r.closed_at, filled: entries.filter(e => e.state === 'recorded').length } : {}) };
     });
   const updates = updatesOf(full, item.id), boss = v119 ? cardOwner(full, item) : null;
-  return { id: S(item.id), name: cardName(full, item), type: item.card_type, item, main, ...(v119 ? { owner: boss, head: { who: main?.name_ar ?? boss, partner: item.card_partner || null, return_on: item.card_return_on || null } } : {}), contributors: contributorsOf(full, item.id), gates, reqs, updates, mine_at: main ? updates.find(u => same(u.person_id, main.id))?.at || null : null };
+  return { id: S(item.id), name: cardName(full, item), type: item.card_type, item, main, ...(v119 ? { owner: boss, head: { who: main?.name_ar ?? boss, partner: item.card_partner || null, return_on: item.card_return_on || null } } : {}), contributors: contributorsOf(full, item.id), gates, reqs, updates, mine_at: main ? updates.find(u => same(u.person_id, main.id))?.at || null : null,
+    ...(headOn(full) ? { asks: asksOf(full, item.id).map(a => ({ id: S(a.id), kind: 'ask', at: a.at, by: livePerson(full, a.person_id), text: S(a.text), reply: a.reply || null })) } : {}) };
 }
 
 /* المجلس لقائمة الأعضاء: مجالس البراند المباشرة أولاً، ثم ما يكتب فيه. لا يُملأ شيء مسبقاً */
@@ -138,6 +142,14 @@ export function daysPanel(card, req, today) {
   const where = (on, sure = false) => { const w = dayWhere(gate, S(on)); return w === 'outside' && lastDay && !sure ? 'unknown' : w; };
   return { gate, lastDay, chosen, chosenWhere: chosen ? where(chosen.on, chosen.on > gate?.end) : null, planDay, offer: req.offer || null, offerPast: req.known !== false && !chosen && !!req.row?.offer_on && req.row.offer_on < today ? req.row.offer_on : null,
     options: has('proposed').map(e => ({ ...e, where: where(e.on), past: S(e.on) < today })), others: has('unchosen'), returned: has('returned') };
+}
+/* ماذا يحدث لموعد الخطة إن قيل «غيّر الموعد»: back يعود إلى أصله · { on, name } يصير يوم مطلوب آخر للبوابة نفسها · same لا يتغيّر. الخادم هو الحَكَم، وجوابه يُقال في الرسالة */
+export function reopenEffect(card, req) {
+  const { gate, chosen } = daysPanel(card, req, '');
+  if (!gate || !chosen || gate.status === 'completed' || gate.end !== chosen.on) return 'same';
+  const rest = card.reqs.filter(r => r.id !== req.id && r.kind === 'dates' && r.gate === req.gate).flatMap(r => r.entries.filter(e => e.state === 'confirmed' && dayWhere(gate, S(e.on)) === 'fixed').map(e => ({ on: e.on, name: r.title })))
+    .sort((a, b) => S(b.on).localeCompare(S(a.on)))[0];
+  return !rest ? 'back' : rest.on === gate.end ? 'same' : rest;
 }
 export const daysSeen = (panel) => panel.options.map(e => ({ id: e.id, on: e.on, text: e.text || null }));
 /* جواب اليوم مع اليوم المقترح: وافق عليه · وافق على مقترح تغيّر بعده · أو اختار بدلاً منه */
@@ -264,7 +276,8 @@ export function officeModel(full, { f = null, links = null, today, canWrite = ()
     return { ...b, link: linkOf.get(S(b.person.id)) || null, done, updated: done === b.cards.length, at: b.cards.flatMap(c => c.updates).filter(u => same(u.person_id, b.person.id)).map(u => S(u.at)).sort().at(-1) || null }; });
   return { today, meeting: nextMeeting(today), since: weekStart(today), total: all.length, outside: all.length - shown.length, cards, blocks, orphans: cards.filter(c => !c.main), helpers: helpersOf(full, all, cards, by, links),
     side: { updated: blocks.filter(b => b.updated), missing: blocks.filter(b => !b.updated),
-      pending: cards.flatMap(c => [...(c.pending && c.write ? [{ card: c, text: `إغلاق «${c.pending.gate_name || 'البوابة'}» في ${c.name}` }] : []), ...c.waits.map(w => ({ card: c, req: w.req, text: waitLine(c, w) }))]),
+      pending: cards.flatMap(c => [...(c.pending && c.write ? [{ card: c, text: `إغلاق «${c.pending.gate_name || 'البوابة'}» في ${c.name}` }] : []), ...c.waits.map(w => ({ card: c, req: w.req, text: waitLine(c, w) })),
+        ...(c.write ? c.asks || [] : []).filter(a => !a.reply).map(a => ({ card: c, ask: a, text: `طلب تعديل في ${c.name}` }))]),
       blockers: cards.filter(c => c.blocker).map(c => ({ card: c, text: `${c.blocker.text} · ${c.name}` })),
       decisions: cards.filter(c => S(c.item.orbit_decision).trim()).map(c => ({ card: c, text: S(c.item.orbit_decision).trim() })) } };
 }

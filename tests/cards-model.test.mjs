@@ -121,7 +121,7 @@ test('الرابط: نهايته وحاله ورسالته، والاسم الم
   assert.equal(linkMessage('د. عبد الله الأول', today, 'U'), 'السلام عليكم د. عبد الله، اجتماع الأسبوع الثلاثاء 12 يناير. حدّث بطاقاتك من هنا: U. الرابط لك وحدك.');
 });
 test('النسخة الاحتياطية: جداول البطاقات بعد ما تشير إليه، وأعمدتها لا تُرسل قبل الترحيل', () => {
-  assert.deepEqual(RESTORE_AFTER.slice(-4), ['card_people', 'card_reqs', 'card_updates', 'card_entries']); assert.ok(INSERT_ONLY.has('card_updates') && INSERT_ONLY.has('card_entries'));
+  assert.deepEqual(RESTORE_AFTER.slice(-5), ['card_people', 'card_reqs', 'card_updates', 'card_entries', 'card_asks']); assert.ok(INSERT_ONLY.has('card_updates') && INSERT_ONLY.has('card_entries') && INSERT_ONLY.has('card_asks'));
   const snap = { projects: [{ id: 'w', card_type: 'brand' }], project_phases: [{ id: 'g', weight: 10, done_on: null, reported_on: AT }] };
   const off = restoreShape(snap, { cards: false }), on = restoreShape(snap, { cards: true });
   assert.deepEqual(off.projects, [{ id: 'w' }]); assert.deepEqual(off.project_phases, [{ id: 'g' }]); assert.equal(on.projects[0].card_type, 'brand'); assert.equal(on.project_phases[0].weight, 10);

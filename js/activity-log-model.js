@@ -71,7 +71,7 @@ export const FIELD_MORE = {
   card_type:'نوع البطاقة', card_partner:'الشريك أو الجهة', card_return_on:'تُعاد في', offer_on:'اليوم المقترح', weight:'الوزن', done_on:'يوم الإغلاق', reported_on:'أُبلغ بإغلاقها', needed:'العدد المطلوب',
   phone:'الهاتف', job_title:'المسمى', responsible_id:'المسؤول', team_ids:'الفريق', follow_council_id:'المجلس المتابع',
   members_see_tasks:'كل الأعضاء يرون مهام المجلس', phase_id:'المرحلة', follow_work:'تتبع مجلس عملها', share_person_id:'أُرسلت إلى',
-  valid_from:'سارٍ من', valid_until:'سارٍ حتى', contracted_by:'تعاقد عن طريق', merged_into:'دُمج في', withdrawn_reason:'سبب السحب', what:'ماذا', format:'الصيغة', rows:'عدد السجلات',
+  valid_from:'سارٍ من', valid_until:'سارٍ حتى', contracted_by:'تعاقد عن طريق', merged_into:'دُمج في', unified_into:'وُحّد في', withdrawn_reason:'سبب السحب', what:'ماذا', format:'الصيغة', rows:'عدد السجلات',
 };
 /* الجدول: [صيغ العدد لـ count()، بديل الاسم حين يغيب name (n = اسم العمل أو المكان من place)] */
 export const TABLE_NOUN = {
@@ -309,10 +309,11 @@ const REF_KEYS = new Set(['parent_id', 'parent_item_id', 'item_id', 'born_from_i
 /* ومعرّفات لا يعيد لها اسماً */
 const LINKED = new Set(['seat_gap_id', 'decision_id', 'workshop_id', 'task_id', 'linked_bot_entity_id', 'planner_project_id', 'contracted_by']);
 /* أعمدة v6_115: معرّفات لا يعيد الخادم أسماءها، فتُقرأ من بيانات المنصة المحمّلة عند المالك */
-const LIVE_REF = { responsible_id: 'individuals', team_ids: 'individuals', share_person_id: 'individuals', follow_council_id: 'councils', phase_id: 'project_phases' };
+const LIVE_REF = { responsible_id: 'individuals', team_ids: 'individuals', share_person_id: 'individuals', follow_council_id: 'councils', phase_id: 'project_phases', unified_into: 'unified' };   /* v6_120: عمل أو براند */
 let live = {};
 export function useRefs(full = {}) {
   live = Object.fromEntries(['individuals', 'councils', 'project_phases'].map(k => [k, new Map((full[k] || []).map(x => [x.id, x.name_ar || x.name || '']))]));
+  live.unified = new Map(['products', 'initiatives', 'projects', 'brands'].flatMap(k => (full[k] || []).map(x => [x.id, x.name || ''])));
 }
 const liveName = (key, id) => { const n = live[LIVE_REF[key]]?.get(id); return n ? fixCouncilName(n) : LOST_REF; };
 const MONEY = new Set(['budget', 'spent', 'value_amount']);

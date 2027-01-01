@@ -170,6 +170,7 @@ export class SupabaseAdapter extends DataAdapter {
       return [t.table, await fetchAll(() => (['card_people', 'card_reqs'].includes(t.table) ? q().is('deleted_at', null) : q()), P?.(t.table))];
     }));
   }
+  _asksRead(P) { return fetchAll(() => this.client.from('wb_asks').select('*'), P?.('card_asks')); }   /* v6_120: لمن يكتب في البطاقة وحده (RLS) */
   _seatRead(P) { return fetchAll(() => this.client.from('wb_council_seats').select('*').is('deleted_at', null), P?.('council_seats')); }   /* U3 (v6_100) */
 
   /* البطاقات وحدها (cards-live.js): جداولها والمقاعد ومراحل أعمالها. كلها أو لا شيء: أي خطأ أو قطع يرمي، فيبقى ما في الشاشة.
@@ -179,12 +180,12 @@ export class SupabaseAdapter extends DataAdapter {
     const mine = async () => { const id = (await c.auth.getSession()).data?.session?.user?.id; if (!id || String(id) !== String(userId)) throw new Error('الجلسة ليست لصاحب هذا التبويب'); };
     await mine();
     for (let i = 0; i < itemIds.length; i += 100) parts.push(itemIds.slice(i, i + 100));
-    const [cards, seats, ...phases] = await Promise.all([this._cardReads(), this.featureFlags?.councilSeats ? this._seatRead() : null,
+    const [cards, seats, asks, ...phases] = await Promise.all([this._cardReads(), this.featureFlags?.councilSeats ? this._seatRead() : null, this.featureFlags?.unify ? this._asksRead() : null,
       ...parts.map(ids => fetchAll(() => c.from('wb_project_phases').select('*').in('item_id', ids).order('sort_order')))]);
-    const bad = [...cards.map(([, r]) => r), seats, ...phases].find(r => r?.error || r?.truncated);
+    const bad = [...cards.map(([, r]) => r), seats, asks, ...phases].find(r => r?.error || r?.truncated);
     if (bad) throw bad.error || new Error('قراءة البطاقات ناقصة');
     await mine();
-    return { ...Object.fromEntries(cards.map(([t, r]) => [t, r.data || []])), ...(seats ? { council_seats: seats.data || [] } : {}), project_phases: phases.flatMap(r => r.data || []) };
+    return { ...Object.fromEntries(cards.map(([t, r]) => [t, r.data || []])), ...(seats ? { council_seats: seats.data || [] } : {}), ...(asks ? { card_asks: asks.data || [] } : {}), project_phases: phases.flatMap(r => r.data || []) };
   }
 
   async loadAll() {
@@ -222,6 +223,7 @@ export class SupabaseAdapter extends DataAdapter {
     const libP = go(c.from('wb_items').select('imported_from').limit(1));   /* H0 (v6_96): أصل المستورد من الأرشيف */
     const tagsP = go(c.from('wb_items').select('tags').limit(1));   /* C3 (v6_113): الوسوم الحرة */
     const answersP = go(c.from('wb_items').select('card_return_on').limit(1));   /* v6_119: من العمود نفسه، ولو لم يكن في القاعدة عمل واحد */
+    const asksP = this._asksRead(P), unifyP = go(c.from('wb_items').select('unified_into').limit(1));   /* v6_120: «وحّد» ورأس البطاقة */
     const gradP = go(c.from('wb_orgs').select('born_from_item_id, born_relation, born_at').limit(1));   /* N3 (v6_111): تخرّج المنتج إلى كيان */
     const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
     const shareP = this._readSharing(() => c.from('wb_tasks').select('id,follow_council_id,follow_work,share_person_id,phase_id').limit(1),
@@ -314,6 +316,10 @@ export class SupabaseAdapter extends DataAdapter {
     features.cardAnswers = features.cards && !answersR.error;
     /* العمود الغائب يعني أن v6_119 لم يُطبَّق؛ وتعذّر السؤال لا يعني شيئاً: الأعمدة الجديدة لا تُستعمل، ولا تُستعاد نسخة حتى يُعرف */
     features.cardAnswersUnread = !!answersR.error && !['42703', 'PGRST204'].includes(String(answersR.error.code));
+    const unifyR = await unifyP;   /* v6_120: الملف يُطبَّق كله معاً، فالعمود يعني الدوال أيضاً. وتعذّر السؤال يُخفي الميزة ويمنع الاستعادة */
+    const asksR = await asksP, unifyE = unifyR.error || asksR.error;
+    features.unify = !unifyE;
+    features.unifyUnread = [unifyR.error, asksR.error].some(e => e && !['42703', 'PGRST204', '42P01', 'PGRST205'].includes(String(e.code)));
     /* الجدول الغائب يعني أن الترحيل لم يُطبَّق؛ وفشل القراءة شيء آخر يُقال باسمه */
     features.cardsUnread = cardsBad.some(([, r]) => !['42P01', 'PGRST205'].includes(String(r.error.code)));
     const affLogR = await affLogP;
@@ -365,7 +371,7 @@ export class SupabaseAdapter extends DataAdapter {
     }
     const finLinks = mergeLinkStatus(linksR.data || [], statusR?.error ? [] : (statusR?.data || []));
     /* R14: جدول بلغ سقف الجلب الكلي → تحذير ظاهر (app.js) بدل مجاميع ناقصة بصمت */
-    features.truncated = Object.entries({ ...Object.fromEntries(annual), ...Object.fromEntries(governance), ...Object.fromEntries(cards), council_seats: seatsR, item_links: itemLinksR, decisions, tasks, items, concepts, risks: risksR, finance: finR, fin_links: linksR,
+    features.truncated = Object.entries({ ...Object.fromEntries(annual), ...Object.fromEntries(governance), ...Object.fromEntries(cards), card_asks: asksR, council_seats: seatsR, item_links: itemLinksR, decisions, tasks, items, concepts, risks: risksR, finance: finR, fin_links: linksR,
       individuals, entities, formation_members: formMembers, formation_entities: formEntities, project_phases: phases })
       .filter(([, r]) => r?.truncated).map(([k]) => k);
     features.loadedRows = Object.values(progress).reduce((a, b) => a + b, 0);
@@ -391,6 +397,7 @@ export class SupabaseAdapter extends DataAdapter {
       ...Object.fromEntries(annual.map(([table, r]) => [table, features.annual ? r.data || [] : []])),
       ...Object.fromEntries(governance.map(([table, r]) => [table, features.governance ? r.data || [] : []])),
       ...Object.fromEntries(cards.map(([table, r]) => [table, features.cards ? r.data || [] : []])),
+      card_asks:          features.cards && features.unify ? asksR.data || [] : [],
       council_seats:      seatsR.error ? [] : (seatsR.data || []),
       council_reqs:       reqsR.error ? [] : (reqsR.data || []),
       req_templates:      reqTplR.error ? [] : (reqTplR.data || []),
@@ -1183,6 +1190,12 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return data;
   }
+  /* v6_120: «وحّد» كله دوال خادمية (work-merge-actions.js). الخطأ يحمل hint: stale أو busy أو unified */
+  async unifyCall(fn, args = {}) {
+    const { data, error } = await this.client.rpc('wb_unify_' + fn, args);
+    if (error) throw error;
+    return data;
+  }
   async seatUndo(councilId, personId) {
     const { data, error } = await this.client.rpc('wb_seat_undo', { p_council: councilId, p_person: personId });
     if (error) throw error;
@@ -1305,7 +1318,7 @@ export class SupabaseAdapter extends DataAdapter {
      callback: حدث postgres_changes كما هو. onState(name, { joined, ok }): ok من رسالة system (true ثبت البث، false رُفض، null لم يُعرف بعد). */
   async subscribe(callback, onState) {
     if (this.rtChannels?.length) await this.unsubscribe();
-    const f = this.featureFlags || {}, cards = f.cards ? newRealtimeTables({ cards: true, councilSeats: f.councilSeats }) : [];
+    const f = this.featureFlags || {}, cards = f.cards ? newRealtimeTables({ cards: true, unify: f.unify, councilSeats: f.councilSeats }) : [];
     const rest = [
       'wb_portfolios','wb_concepts','wb_items','wb_project_phases',
       'wb_formations','wb_formation_members','wb_formation_entities',

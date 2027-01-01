@@ -29,6 +29,7 @@ import { riyadhToday } from '../dates.js';
 import { prefs } from '../prefs.js';
 import { mapMode, mapToggleHtml } from '../route-redirects.js';   /* S5 · T5: أوضاع الخريطة */
 import { currentToken } from '../lazy-view.js';
+import { unifiedKey } from '../components/work-merge-dialog.js';   /* v6_120 */
 import { toastError } from '../components/toast.js';
 import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
 import { JUDGE_NOTE } from '../kpi-model.js';
@@ -74,7 +75,7 @@ export function renderMap(root, store, router, params = {}, access = {}) {
   const inLevel = (k) => { if (!lvData || lvData.top || !k || !H.nodes.has(k)) return true;
     const c = H.nodes.get(k)?.level === 'council' ? H.nodes.get(k) : councilOf(H, k);
     return !c || lvData.has(c.id); };
-  const want0 = params.key || recall();
+  const want0 = unifiedKey(store.full, params.key || recall());
   const want = inLevel(want0) ? want0 : null;
   const def = defaultKey(H, store.councilId);
   const key = want && H.nodes.has(want) ? want : (inLevel(def) ? def : 'cmo:cmo');

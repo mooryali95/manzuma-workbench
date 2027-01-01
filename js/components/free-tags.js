@@ -21,6 +21,7 @@ import { offerUndo } from './undo.js';
 import { toastError, toastInfo } from './toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { inOneOp } from '../one-op.js';
+import { checkUnified } from '../work-merge-model.js';   /* v6_120 */
 
 export function freeTagsSectionHtml(store) {
   if (!tagsOn(store)) return '';
@@ -51,6 +52,7 @@ async function applyPlan(store, plan, label, after) {
     if (e?.code !== 'PROPOSAL_SUBMITTED') toastError(errorArDetail(e, 'تعذّر التطبيق', { owner: isOwnerHere(store) }));
   }
   if (done.length) offerUndo(`${label} · ${done.length}`, () => inOneOp(store, async (s) => {
+    checkUnified(s.full, done.map(c => ({ table: c.table, id: c.id, patch: { tags: c.before } })));
     for (const c of done.slice().reverse()) await s.actUpdate(c.table, c.id, { tags: c.before });
   }), after);
   after?.();

@@ -19,8 +19,23 @@ jobs:
         run: find js config.js -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: الاختبارات
         run: node --test 'tests/*.test.mjs'
-      - name: اختبار الترحيلات والصلاحيات في PostgreSQL معزول
-        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3 && node tests/sql/governance.mjs && node tests/sql/plan-deck.mjs && node tests/sql/activity-log.mjs && node tests/sql/people-sharing.mjs && node tests/sql/person-names.mjs && node tests/sql/plan-cards.mjs && CARDS_119=1 node tests/sql/plan-cards.mjs && node tests/sql/card-answers.mjs && node tests/sql/card-gates.mjs && node tests/sql/card-contract.mjs
+  sql:
+    # اختبار الترحيلات والصلاحيات في PostgreSQL معزول (PGlite). مهمة وحدها لأنها تبني القاعدة كاملة مرات
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: تثبيت PostgreSQL المعزول
+        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3
+      - name: الحوكمة والخطة والسجل والموارد والأسماء
+        run: node tests/sql/governance.mjs && node tests/sql/plan-deck.mjs && node tests/sql/activity-log.mjs && node tests/sql/people-sharing.mjs && node tests/sql/person-names.mjs
+      - name: البطاقات (v6_118 وv6_119)
+        run: node tests/sql/plan-cards.mjs && CARDS_119=1 node tests/sql/plan-cards.mjs && node tests/sql/card-answers.mjs && node tests/sql/card-gates.mjs
+      - name: "«وحّد» ورأس البطاقة (v6_120)، والمرآة المحلية تجيب كالقاعدة"
+        run: node tests/sql/unify.mjs && node tests/sql/card-head.mjs && node tests/sql/card-contract.mjs
   quality:
     # WP9: بوابات الجودة — ميزانية الفحص (lint ratchet)، سجل الترحيلات، النسخ التوأم
     runs-on: ubuntu-latest
@@ -220,6 +235,9 @@ jobs:
       - name: "المكتمل واحد في كل مكان (D1، e2e)"
         if: matrix.group == 'planning'
         run: node tests/e2e/done-unify.e2e.mjs
+      - name: "«وحّد» (e2e، v6_120): الاقتراح والمعاينة والتوحيد و«تراجع»، والروابط القديمة، وقبل الترحيل"
+        if: matrix.group == 'planning'
+        run: node tests/e2e/work-merge.e2e.mjs
       - name: "فحص اجتماعات MI (الوارد والاستيراد والإقرار)"
         if: matrix.group == 'governance'
         run: node tests/e2e/mi-meetings.e2e.mjs
@@ -319,6 +337,9 @@ jobs:
       - name: "مسودات «بطاقاتي»: ما على الشاشة هو ما يصل، وتبويبان، والصفحة القديمة (e2e، خطة 2027)"
         if: matrix.group == 'consistency'
         run: node tests/e2e/card-drafts.e2e.mjs
+      - name: "رأس البطاقة وما فيها و«اطلب تعديلاً» (e2e، v6_120)"
+        if: matrix.group == 'consistency'
+        run: node tests/e2e/card-head.e2e.mjs
       - name: فحص الإتاحة (axe، WCAG A/AA) وعرض 390px
         if: matrix.group == 'consistency'
         run: node tests/e2e/a11y.e2e.mjs

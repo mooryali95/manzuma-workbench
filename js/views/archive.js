@@ -23,6 +23,7 @@ import { norm } from '../plan-pick.js';
 import { icon as svgIcon } from '../icons.js';
 import { renderLibrary } from '../components/library-panel.js';
 import { libraryEntries } from '../library-model.js';
+import { askUndo, findWork, mayUndo, runOf } from '../components/work-merge-dialog.js';   /* v6_120 */
 
 let q = '', kind = null;
 
@@ -64,6 +65,12 @@ export function renderArchivePanel(root, store, router, params = {}, auth = stor
 const ARCH_ORDER = ['councils', 'portfolios', 'concepts', 'products', 'initiatives', 'projects', 'brands', 'formations'];
 const KIND_OF_TB = { councils: 'council', portfolios: 'portfolio', concepts: 'line', products: 'work', initiatives: 'work', projects: 'work', brands: 'brand', formations: 'formation' };
 const dateOf = (d) => d ? `${gregorian(d)} (${hijri(d)})` : '';
+const WORKS = new Set(['products', 'initiatives', 'projects']);
+/* v6_120: «وُحّد في …». والبراند يعود مع عمله، فلا زر عليه */
+function unifiedName(full, r) {
+  const brand = r._tb === 'brands', to = brand ? (full.brands || []).find(b => String(b.id) === String(r.unified_into)) : findWork(full, r.unified_into)?.row;
+  return `${to ? `وُحّد في «${esc(nm(to.name || to.name_ar || ''))}»` : 'وُحّد في سجل آخر'}${brand ? '، ويعود مع التراجع عن توحيد عمله' : ''}`;
+}
 function archivedPanel(panel, store, canWrite, again) {
   /* حذف المجلس والمحفظة للمالك وحده؛ غير المالك يرى السبب بدل فراغ صامت */
   const isOwner = authOf(store).owner;
@@ -89,15 +96,18 @@ function archivedPanel(panel, store, canWrite, again) {
         <div class="ar-list">${g.rows.map(r => {
           const ct = r._tb === 'concepts' ? conceptContents(store.full, r.id) : null;
           const from = originOf(store.full, r);
-          const mates = batchN(r);
+          const mates = batchN(r), uni = r.unified_into ? unifiedName(store.full, r) : '';
           return `<article class="ar-card" data-arch="${attr(r._tb + ':' + r.id)}">
           <div class="ar-main">
             <h4 class="ar-name">${TRASH_KINDS[r._tb]?.icon || ''} ${esc(nameOf(r))} <span class="badge-archived">${STATUS_LABEL.archived}</span></h4>
-            <p class="ar-meta">${from ? `${esc(from)} · ` : ''}أُرشف ${esc(timeAgo(r.archived_at))}${r.archived_at ? ` · ${esc(dateOf(r.archived_at))}` : ''}${r.archived_by ? ` · ${esc(r.archived_by)}` : ''}${mates ? ` · <b>أُرشف معه ${count(mates, 'item')}</b>` : ''}</p>
+            <p class="ar-meta">${from ? `${esc(from)} · ` : ''}أُرشف ${esc(timeAgo(r.archived_at))}${r.archived_at ? ` · ${esc(dateOf(r.archived_at))}` : ''}${r.archived_by ? ` · ${esc(r.archived_by)}` : ''}${mates && !uni ? ` · <b>أُرشف معه ${count(mates, 'item')}</b>` : ''}</p>
+            ${uni ? `<p class="ar-uni">${uni}</p>` : ''}
             ${what(r) ? `<p class="ar-sum">${esc(what(r))}</p>` : ''}
             ${ct?.items.length ? `<ul class="pf-del-list">${ct.items.slice(0, 8).map(i => `<li>${icon[i._kind]} ${esc(nm(i.name))}</li>`).join('')}${ct.items.length > 8 ? `<li class="more">و${ct.items.length - 8} غيرها</li>` : ''}</ul>` : ''}
           </div>
-          ${canWrite ? `<div class="ar-acts">
+          ${uni ? `<div class="ar-acts">${WORKS.has(r._tb) ? `<a class="btn sm" href="#item?id=${attr(encodeURIComponent(r.id))}&old=1">اعرض القديم</a>` : ''}
+            ${WORKS.has(r._tb) && mayUndo(store) ? `<button class="btn sm" type="button" data-mut data-ar="unify-undo" data-k="${attr(r._tb + ':' + r.id)}">تراجع عن التوحيد</button>` : ''}</div>`
+          : canWrite ? `<div class="ar-acts">
             <button class="btn primary sm" type="button" data-ar="restore" data-k="${attr(r._tb + ':' + r.id)}">↺ استعادة${mates ? ` (${mates + 1})` : ''}</button>
             ${r._tb === 'concepts' || r._tb === 'products' || r._tb === 'initiatives' || r._tb === 'projects' || r._tb === 'brands' || r._tb === 'formations'
               || isOwner ? `<button class="btn ghost danger sm" type="button" data-ar="delete" data-k="${attr(r._tb + ':' + r.id)}">🗑 حذف…</button>`
@@ -110,7 +120,8 @@ function archivedPanel(panel, store, canWrite, again) {
     const r = b && all.find(x => x._tb + ':' + x.id === b.dataset.k);
     if (!r) return;
     const kind = KIND_OF_TB[r._tb];
-    if (b.dataset.ar === 'restore') {
+    if (b.dataset.ar === 'unify-undo') askUndo(store, { from: r.id, run: runOf(r.id)?.run, name: nameOf(r) }, again);
+    else if (b.dataset.ar === 'restore') {
       b.disabled = true;
       confirmImpact({ store, kind, ids: [r.id], action: 'restore', onDone: again })
         .catch(err => { b.disabled = false; toastError('فشل الاستعادة: ' + (err?.message || err)); });

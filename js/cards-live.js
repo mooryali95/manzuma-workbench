@@ -13,7 +13,7 @@ import { dropToast, toastSticky } from './components/toast.js';
 
 const GAP = 5000, POLL = 45000, AFTER_EVENT = 300;
 const S = (v) => (v == null ? '' : String(v));
-const TABLES = ['card_people', 'card_reqs', 'card_updates', 'card_entries', 'council_seats'];
+const TABLES = ['card_people', 'card_reqs', 'card_updates', 'card_entries', 'card_asks', 'council_seats'];
 /* صفحة البطاقات المرسومة تضع هنا قراءة الروابط، وتنادي enter حين تُبنى من جديد */
 export const page = { links: null, enter: null };
 export const onCardsPage = (doc = globalThis.document) => !!doc?.querySelector?.('[data-plc]');
@@ -38,7 +38,7 @@ const order = new WeakMap(), orderOf = (store) => order.get(store) || (order.set
 
 /* ما لا يغيّر شيئاً يقرؤه loadAll. وكل اسم غيره كتابة، فما يُضاف إلى المحوّل يُعدّ من نفسه. replay ينتظر قراءة كاملة بعده فلا يُعدّ هو؛ يُعدّ حدث replayed */
 const READS = /^(_|(get|list|load|fetch|find|preview|snapshot|verify|local|explain|audit|subscribe|unsubscribe)([A-Z_]|$)|(init|reapply|attachStore|schedule|replay|constructor|addEventListener|removeEventListener|dispatchEvent|diffSnapshots|homeHistory|latestAssessments|assignableUsers|personContact|personNames|miRows|reportsOpenCount|pendingCount|captureUrl|workshopFileUrl|logAudit|scoped)$)/;
-export const isWrite = (name, args = []) => !READS.test(String(name)) && !(name === 'cardCall' && ['links_state', 'ties'].includes(args[0]));
+export const isWrite = (name, args = []) => !READS.test(String(name)) && !((name === 'cardCall' && ['links_state', 'ties', 'removed'].includes(args[0])) || (name === 'unifyCall' && ['state', 'preview'].includes(args[0])));
 /* المحوّل كما يراه المتجر وكل من يكتب بـstore.adapter: كل كتابة تُعدّ حين تبدأ وحين تنتهي، نجحت أو فشلت. القراءة والخصائص تمر كما هي */
 export function countWrites(store, adapter) {
   if (!adapter || typeof adapter !== 'object') return adapter;

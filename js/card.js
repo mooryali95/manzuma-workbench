@@ -5,7 +5,7 @@
  */
 import { SUPABASE } from '../config.js';
 import { riyadhToday } from './dates.js';
-import { VIEWS, altMissing, barBox, blockNow, calmView, dayHint, errorField, fid, firstTab, guideBox, infoOf, namesOf, otherOf, plan, planOf, stateChip, stepsBox, updateLines, weekOnly } from './card-draw.js';
+import { VIEWS, altMissing, askLabel, barBox, blockNow, calmView, dayHint, errorField, fid, firstTab, goneDay, guideBox, infoOf, namesOf, otherOf, plan, planOf, stateChip, stepsBox, updateLines, weekOnly } from './card-draw.js';
 import { LIMITS, cardError, cleanText, draftError, kindOf, membersInfo, newDraft, planNext, reqRows, rowError } from './card-rules.js';
 import { createStore } from './card-store.js';
 import { printer } from './card-print.js';
@@ -83,6 +83,7 @@ function paint({ all = false } = {}) {
   if (X.view.v === 'list') { put($('bar'), barBox(X, null)); return; }
   const c = X.view.v === 'card' && here(); if (!c) return;
   const now = planOf(X, c), g = typing() && now.reason === 'bad' ? { ...now, reason: 'fill', label: now.title } : now;   /* نصف كلمة ليست خطأ: لا يُقال قبل أن يترك الحقل */
+  const ask = $('o-sendask'); if (ask && ask.textContent !== askLabel(X, c.id)) ask.textContent = askLabel(X, c.id);
   put($('bar'), barBox(X, g)); put($('steps'), stepsBox(X, g)); if (all || !typing()) put($('guide'), guideBox(X, g));
   for (const s of g.secs) { put(root.querySelector(`[data-state="${CSS.escape(s.key)}"]`), stateChip(s)); if (s.key === 'members') for (const r of s.reqs) { const m = membersInfo(r, reqRows(r, { entries: g.rows })), el = root.querySelector(`[data-count="${CSS.escape(r.id)}"] bdi`); if (el) el.textContent = Math.min(m.have, m.needed); } }
 }
@@ -128,6 +129,7 @@ function openNext(c, r, id = '') {
 function errorOf(c) {
   const rows = store.rows(c.id);
   for (const r of c.reqs) if (altMissing(X, r, rows)) return { req: r.id, id: '', alt: true, text: rowError(r, { on: '' }, X.today) };
+  for (const r of c.reqs) { const e = goneDay(X, r, rows); if (e) return { req: r.id, id: e.id, text: rowError(r, { on: '' }, X.today) }; }
   return cardError(c, rows, store.upd(c.id), X.today);
 }
 function showError(c, e) {
@@ -159,6 +161,7 @@ async function send(ids, { nothing = false } = {}) {
   for (let i = 0; i < 4 && !stop; i++) {
     const was = store.trying(), b = store.begin(ids.filter(id => !(nothing && got.has(id) && !store.unsent().includes(id))), { nothing }); if (!b) break;
     if (!keys.includes(b.key)) keys.push(b.key);
+    sentAsks[b.key] = Object.fromEntries(b.body.cards.filter(c => cleanText(c.ask)).map(c => [c.id, cleanText(c.ask)]));
     res = await post({ action: 'send', ...b.body });
     if (res.ok) { const ours = store.landed(b.key, res); take(res); b.body.cards.forEach(c => got.add(c.id)); if (!ours || (was && !was.sure) || b.body.cards.some(c => c.entries?.length >= LIMITS.entries)) continue; break; }
     if (!store.failed(b.key, res.code)) { const r = await open(); if (!r.ok) { res = r; stop = r.code || 'net'; } continue; }   /* حسمتها نافذة أخرى */
@@ -171,12 +174,17 @@ async function send(ids, { nothing = false } = {}) {
   if (['contact', 'long', 'invalid'].includes(stop)) { X.note = res.error; render(); reveal($('note')); return; }
   failNow(['net', 'server'].includes(stop) ? '' : res.error || ''); render(); say('لم يصل بعد');
 }
+/* طلب بنص طلب ينتظر الرد لا يُسجَّل مرتين، فلا يعود بمفتاح هذا الإرسال: يُقال له إنه عندهم من قبل */
+const sentAsks = {};
+const askLines = (c, keys) => { const mine = (c.asks || []).filter(x => keys.includes(x.key)), again = [...new Set(keys.map(k => sentAsks[k]?.[c.id]).filter(Boolean))].filter(x => !mine.some(y => cleanText(y.text) === x));
+  return [...mine.map(x => `وصل طلبك إلى المكتب: «${x.text}». المكتب هو من يغيّره`), ...again.map(x => `طلبك عند المكتب من قبل: «${x}». ينتظر الرد`)]; };
 /* الإيصال من الصفحة التي عادت: ما سُجّل فعلاً، وما لم يصل باسمه وسببه */
 function arrived(ids, keys, before) {
   const lost = store.lost().filter(x => !before.has(x.id));
-  const cards = ids.map(id => { const c = cardOf(id), ups = c.updates.filter(u => u.mine), mine = ups.filter(u => keys.includes(u.key)), u = mine.length || 'head' in c ? mine : ups.slice(0, 1); return { id, name: c.name, lines: u.flatMap(updateLines), lost: lost.filter(x => x.card === id) }; });
+  const cards = ids.map(id => { const c = cardOf(id), ups = c.updates.filter(u => u.mine), mine = ups.filter(u => keys.includes(u.key)), u = mine.length || 'head' in c ? mine : ups.slice(0, 1); return { id, name: c.name, lines: [...u.flatMap(updateLines), ...askLines(c, keys)], lost: lost.filter(x => x.card === id) }; });
   for (const x of lost.filter(y => !ids.includes(y.card))) { const at = cards.find(y => y.id === x.card); if (at) at.lost.push(x); else cards.push({ id: x.card, name: x.name, lines: [], lost: [x], gone: true }); }
   if (!ids.length) { X.note = lost.length ? '' : 'لا جديد يُرسل.'; render(); return; }
+  X.ui.more.ask = false;
   const r = { at: X.page.sent_at || new Date().toISOString(), cards }; for (const id of ids) X.receipts[id] = r;
   if (typing()) { X.landed = ids[0]; paint(); say('وصل'); return; }   /* يكتب: لا ننقله من حقله */
   go({ v: 'receipt', card: ids[0] }); say(lost.length ? 'وصل، إلا ما هو مذكور' : 'وصلت');
@@ -229,6 +237,8 @@ const ACT = {
   send: (b) => send([b.card]),
   sendall: () => send(store.unsent()),
   retry() { const ids = X.fail?.ids || []; send(ids, { nothing: ids.some(id => !store.unsent().includes(id)) }); },
+  askhead() { X.ui.more.ask = !X.ui.more.ask || !!store.upd(X.view.card)?.ask; render(X.ui.more.ask ? { focus: fid('', '', 'ask') } : {}); },
+  sendask() { const c = here(); if (!cleanText(store.upd(c.id)?.ask)) { X.err = { req: '', text: 'اكتب ما يحتاج تعديلاً', at: fid('', '', 'ask') }; render({ focus: X.err.at }); say(X.err.text); return; } send([c.id]); },
   nothing: (b) => send([b.card], { nothing: true }),
   askrest() { X.ask = 'rest'; render(); reveal($('ask')?.querySelector('h2')); }, noask() { X.ask = ''; render(); },
   restall() { X.ask = ''; send(weekOnly(plan(X)).map(g => g.id), { nothing: true }); },
@@ -268,7 +278,7 @@ root.addEventListener('input', (ev) => {
     if (f === 'blocker' || f === 'from') setBlock({ [f]: el.value }); else if (f === 'gate_on' || f === 'evidence') store.note(c.id, 'gate', { ...store.upd(c.id)?.gate, [f === 'gate_on' ? 'on' : f]: el.value }); else store.note(c.id, f, el.value);
   }
   if (el.type === 'date') { const h = $(el.id + '-h'); if (h) h.innerHTML = dayHint(el.value); }
-  if (el.getAttribute('aria-invalid')) { el.removeAttribute('aria-invalid'); el.closest('.rq, .sec')?.querySelectorAll('.bad').forEach(x => x.remove()); }
+  if (el.getAttribute('aria-invalid')) { el.removeAttribute('aria-invalid'); el.closest('.rq, .sec, .rqs')?.querySelectorAll('.bad').forEach(x => x.remove()); }
   paint();
 });
 root.addEventListener('keydown', (ev) => { const el = ev.target; if (ev.key !== 'Enter' || ev.isComposing || el.tagName !== 'INPUT') return; ev.preventDefault(); const all = [...(el.closest('.nm, .sec')?.querySelectorAll('input,textarea,[data-do="next"]') || [])], n = all[all.indexOf(el) + 1]; if (n) n.focus(); else el.blur(); });
