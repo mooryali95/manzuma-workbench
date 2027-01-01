@@ -52,18 +52,41 @@ export function sheetOf({ card, rows, upd }, today) {
   const tables = (list) => `<div class="tbs n${Math.min(3, list.length)}">${list.map(x => `<div>${x.name ? `<h3>${x.name}</h3>` : ''}${table(x.all, x.seats)}</div>`).join('')}</div>`;
   const block = blockNow(card, upd), foot = `<footer><span>${council ? 'بطاقة تجهيز المجلس' : t(cardKind(card))} · خطة منظومة <bdi>2027</bdi> · تُعاد إلى <bdi>CMO</bdi></span><span class="fill">تاريخ التعبئة <b></b></span></footer>`;
   const last = pair([by('docs') && box(by('docs'), bodies(by('docs'))), box(by('block'), block.block === 'no' ? sq(true, 'لا عائق') : line('المطلوب', block.blocker) + line('ممن', block.from || BLOCKER_WITH[block.with] || ''))].filter(Boolean));
-  const near = few.slice(0, council ? 2 : 6), far = few.slice(near.length), tall = Math.max(6, ...first.map(x => x.seats.length));
+  const near = few.slice(0, council ? 2 : 6), far = few.slice(near.length);
   const pages = [`${head}${pair(['dates', 'place'].filter(by).map(k => box(by(k), bodies(by(k)))))}${council ? box(council, tables(first), 'mem') : ''}${pair(near.map(s => box(s, bodies(s))))}${last}${council ? '' : '<div class="grow"></div>'}${foot}`];
   for (let i = 0; i < rest.length; i += 2) pages.push(`${head}${box(council, tables(rest.slice(i, i + 2)), 'mem')}${i + 2 >= rest.length ? pair(far.splice(0, 2).map(s => box(s, bodies(s)))) : ''}<div class="grow"></div>${foot}`);
   while (far.length) pages.push(`${head}${pair(far.splice(0, 6).map(s => box(s, bodies(s))))}<div class="grow"></div>${foot}`);
-  const long = first.some(x => x.seats.some(i => cleanText(x.all[i]?.name).length > (first.length > 1 ? 18 : 40) || cleanText(x.all[i]?.org).length > (first.length > 1 ? 18 : 40)));   /* أسماء تنزل سطرين: مسافات أضيق لتبقى الصفحة واحدة */
-  return pages.map((p, i) => `<article class="paper${tall > 6 || near.length && council ? ' tight' : long || council && by('dates')?.reqs.length > 1 ? ' snug' : ''}" data-page="${i + 1}">${p}</article>`).join('');
+  return pages.map((p, i) => `<article class="paper" data-page="${i + 1}">${p}</article>`).join('');
+}
+
+/* ─── القياس: خط الجهاز يقرر كم تأخذ الورقة، فتُقاس به قبل الطباعة ويُختار أول ما يتسع ─── */
+const ROOM = 208 * 96 / 25.4;   /* الورقة 210مم، والباقي لفرق الطابعة عن الشاشة */
+const STEPS = [['', 1], ['', 0.97], ['snug', 1], ['tight', 1], ['snug tight', 1], ...[0.96, 0.92, 0.88, 0.84, 0.8].map(k => ['snug tight', k])];
+const clipped = (p) => [...p.querySelectorAll('td,th,dt,dd,h1,h2,h3,.ln,.ln b,.sq,.pr2,.pb,footer,dl > div')].some(e => e.clientWidth && e.scrollWidth > e.clientWidth + 1);
+function fit(p) {
+  for (const [cls, k] of STEPS) { p.className = `paper ${cls}`.trim(); p.style.setProperty('--k', k); if (p.offsetHeight <= ROOM && !clipped(p)) return true; }
+  return p.offsetHeight <= ROOM;
+}
+/* ما لا تسعه ورقة عند أصغر خط: أقسامها الأخيرة في ورقة تالية برأسها، ولا يُقص شيء */
+export function paginate(el) {
+  el.classList.add('measuring');
+  for (let p = el.querySelector('.paper'); p; p = p.nextElementSibling) {
+    if (fit(p)) continue;
+    const body = (x) => [...x.children].filter(e => !e.matches('header,dl,footer,.grow')), next = p.cloneNode(true); body(next).forEach(e => e.remove()); if (!next.querySelector('.grow')) next.querySelector('footer').before(Object.assign(document.createElement('div'), { className: 'grow' }));
+    let ok = false; while (!ok && body(p).length > 1) { next.querySelector('dl').after(body(p).at(-1)); ok = fit(p); }
+    const long = body(p)[0], more = !ok && long?.querySelector('tbody') && long.cloneNode(true);   /* قسم وحده أطول من ورقة: آخر صفوفه تنزل معه */
+    if (more) { const from = [...long.querySelectorAll('tbody')], to = [...more.querySelectorAll('tbody')]; to.forEach(x => x.replaceChildren()); next.querySelector('dl').after(more);
+      while (!ok && Math.max(...from.map(x => x.rows.length)) > 1) { const n = Math.max(...from.map(x => x.rows.length)); from.forEach((x, i) => { if (x.rows.length === n) to[i].prepend(x.rows[n - 1]); }); ok = fit(p); } to.forEach(x => { if (!x.rows.length) x.closest('.tbs > div').remove(); }); }
+    next.dataset.page = ''; if (body(next).length) p.after(next);
+  }
+  el.classList.remove('measuring');
+  let n = 0; for (const p of el.children) p.dataset.page = n = p.dataset.page === '1' ? 1 : n + 1;
 }
 
 export function printer({ cards, today, failed }) {
   let hash = '', title = '', began = false, el = null;
   const ready = () => {
-    const list = cards(); el ??= Object.assign(document.body.appendChild(document.createElement('div')), { id: 'paper' }); el.innerHTML = list.map(x => sheetOf(x, today())).join('');
+    const list = cards(); el ??= Object.assign(document.body.appendChild(document.createElement('div')), { id: 'paper' }); el.innerHTML = list.map(x => sheetOf(x, today())).join(''); paginate(el);
     if (location.hash) { hash = location.hash; history.replaceState(history.state, '', location.pathname + location.search); }
     if (!title) { title = document.title; document.title = list.length === 1 ? list[0].card.name : 'بطاقاتي'; }
   };

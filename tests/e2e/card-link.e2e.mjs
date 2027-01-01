@@ -1,7 +1,7 @@
 /**
  * tests/e2e/card-link.e2e.mjs · صفحة صاحب البطاقة /card (v6.119)، بأسماء مخترعة وخادم مصغّر بقواعد القاعدة (fixtures/card-world.mjs).
  * بعرض 320 و360 و390 (لمس) وبسياسة CSP الحقيقية: القائمة والدليل والأقسام، والإيصال لكل بطاقة، واليوم الذي تغيّر، والمجلسان، وقاعدة v6_118، والطباعة بلا رمز.
- *   node tests/e2e/card-link.e2e.mjs      (playwright وaxe-core؛ CL_PART=look|fill|rev|old|print لقسم وحده)
+ *   node tests/e2e/card-link.e2e.mjs      (playwright وaxe-core؛ CL_PART=look|fill|rev|old|print|fit لقسم وحده)
  */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -149,6 +149,46 @@ if (on('old')) {
   await pg.fill('#s-dates input[type="date"]', '2027-02-09'); await pg.click('[data-do="another"][data-req="bd"]'); await pg.locator('#s-dates input[type="date"]').nth(1).fill('2027-02-10'); await pg.click('#s-block [data-val="yes"]'); assert.equal(await pg.locator('[data-note="from"]').count(), 0); await pg.fill('[data-note="blocker"]', 'خطاب'); await pg.click('[data-do="with"][data-val="office"]'); await pg.click('#bar [data-do="send"]:visible'); await pg.waitForSelector('.arr'); const b = r.sends()[0].cards[0]; assert.deepEqual(b.blocker, { text: 'خطاب', with: 'office' }); assert.deepEqual(b.entries.map(e => Object.keys(e).sort().join()), ['id,on,req', 'id,on,req']); await done(r); ok('قاعدة v6_118: الصفحة تعمل بلا حقول لا تعرفها، والقرار القديم يُعرض «كتبت: …»');
 }
 
+if (on('fit')) {
+  /* الورقة بخط الجهاز أياً كان: صفحة واحدة بلا قص ولا تراكب، وbeforeprint وحده */
+  const ppl = (k, n, name, long) => Array.from({ length: n }, (_, i) => ({ id: k + i, state: 'proposed', name: `${name} ${long ? 'عبدالرحمن بن عبدالعزيز التجريبي الطويل' : 'تجريبي'} ${i + 1}`, org: long ? 'الهيئة العامة للتجارب والأمثلة الطويلة' : 'جهة ' + (i + 1), stage: ['agreed', 'approached', 'declined'][i % 3] }));
+  const fiq = (n = 6, x = {}) => req('bf', 'members', 'أعضاء المجلس الفقهي', { needed: n, ...x }), d2 = (x = {}) => req('bd2', 'dates', 'موعد المجلس الفقهي', x), B = (x) => council('b', 'براند النخلة', x), d1 = 'موعد المجلس التأسيسي';
+  const full = { p: { entries: [{ id: 'p1', state: 'recorded', time: '7:00 مساءً', text: 'القاعة الكبرى، فندق المثال، طريق الملك، الرياض' }] }, o: { entries: [{ id: 'o1', state: 'recorded', text: 'إدارة المجالس والوثائق في المكتب التنفيذي', on: '2027-02-01' }] } };
+  const long = (n) => council('b', 'براند النخلة للتجارب الطويلة والأمثلة', { ...full, head: { who: 'م. سالم بن عبدالله التجريبي الطويل', partner: 'شركة الأمثلة التجريبية المحدودة للاستثمار' }, m: { needed: n, entries: ppl('m', n, 'عضو', true) }, reqs: [fiq(n, { entries: ppl('f', n, 'فقيه', true) })] });
+  const CASES = {
+    'مجلس فارغ': B(), 'مجلس معبّأ': B({ ...full, m: { entries: ppl('m', 6, 'عضو') } }), 'مجلسان': B({ m: { entries: ppl('m', 6, 'عضو') }, reqs: [fiq(6, { entries: ppl('f', 6, 'فقيه') })] }),
+    'موعدان بيومين': B({ d: { title: d1, entries: [{ id: 'd1', state: 'confirmed', on: '2027-02-10' }] }, reqs: [fiq(), d2({ offer: '2027-02-18' })] }), 'موعدان بلا يوم مقترح': B({ d: { title: d1, offer: null }, reqs: [fiq(), d2()] }),
+    'أسماء طويلة': long(6), '12 مقعداً': B({ m: { needed: 12, entries: ppl('m', 12, 'عضو') } }), 'ثلاثة مجالس': B({ m: { needed: 4 }, reqs: [fiq(4), req('bg', 'members', 'أعضاء المجلس الاستشاري', { needed: 4 })] }), 'بطاقة مشروع': project('b', 'مشروع المنصة') };
+  const face = (x) => `@font-face{ font-family:T; src:local('DejaVu Sans'),local('Liberation Sans'),local('Arial'); ${x} } *{ font-family:T !important; }`, TALL = '#paper .paper{ line-height:1.61 !important; }';
+  const FONTS = { 'خط الجهاز': '', 'خطوط لينكس': `*{ font-family:'Liberation Sans','DejaVu Sans' !important; }`, 'أطول 15%': face('ascent-override:118%; descent-override:48%;') + TALL, 'أعرض 8%': face('size-adjust:108%;'), 'أطول وأعرض': face('size-adjust:108%; ascent-override:118%; descent-override:48%;') + TALL };
+  const sheets = async (pg, css) => {
+    await pg.emulateMedia({ media: 'screen' }); await pg.evaluate((x) => { dispatchEvent(new Event('afterprint')); const c = new CSSStyleSheet(); c.replaceSync(x); document.adoptedStyleSheets = [c]; }, css);
+    await pg.evaluate(async () => { await document.fonts.load('16px T', 'ابج').catch(() => {}); });
+    const w = await pg.evaluate(() => { const a = document.documentElement.scrollWidth; dispatchEvent(new Event('beforeprint')); const el = document.querySelector('#paper'); return [a, document.documentElement.scrollWidth, el.className, getComputedStyle(el).display]; }); assert.equal(w[1], w[0], 'لا عرض زائد على الشاشة'); assert.deepEqual(w.slice(2), ['', 'none'], 'الورقة مخفية عن الشاشة وعن القارئ');
+    await pg.emulateMedia({ media: 'print' });
+    const m = await pg.evaluate(() => [...document.querySelectorAll('.paper')].map(p => {
+      const P = p.getBoundingClientRect(), bad = [], say = (w, e) => bad.push(`${w}: ${e.className || e.tagName} ${e.textContent.trim().slice(0, 24)}`), kids = [...p.children];
+      for (const e of p.querySelectorAll('h1,h2,h3,dl > div,dt,dd,.pb,td,th,td span,.ln,.ln b,.ln span,.sq,.pr2,footer')) { const b = e.getBoundingClientRect(); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) say('مقصوص', e); if (b.bottom > P.bottom + 1 || b.left < P.left - 1 || b.right > P.right + 1) say('خارج الورقة', e); }
+      kids.forEach((e, i) => { if (i && e.getBoundingClientRect().top < kids[i - 1].getBoundingClientRect().bottom - 0.5) say('فوق ما قبله', e); });
+      /* الكلام نفسه: لا سطر فوق سطر (نصف الارتفاع الأوسط، فمقاييس الخط أعلى من حروفه) */
+      const t = [], walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const n = walk.currentNode; if (!n.data.trim() || n.parentElement.closest('svg')) continue; const r = document.createRange(); r.selectNodeContents(n); for (const b of r.getClientRects()) if (b.width > 1) t.push({ n, l: b.left + 1, r: b.right - 1, t: b.top + b.height * 0.3, b: b.bottom - b.height * 0.3 }); }
+      t.forEach((a, i) => { for (const b of t.slice(i + 1)) if (a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b) say('كلام فوق كلام', a.n.parentElement); });
+      for (const e of p.querySelectorAll('th')) { const n = e.firstChild; if (n) for (const w of n.data.trim().split(' ')) { const r = document.createRange(), i = n.data.indexOf(w); r.setStart(n, i); r.setEnd(n, i + w.length); if (new Set([...r.getClientRects()].map(b => Math.round(b.top))).size > 1) say('كلمة مكسورة', e); } }
+      const small = [...p.querySelectorAll('.w span,.ln b,.ln span,dd,.sq')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 11.99).length; if (small) bad.push('خط أصغر من 9pt');
+      const one = (q) => p.querySelectorAll(q).length; return { page: [p.dataset.page, one('header h1'), one('dl'), one('footer'), one('.pb') > 0].join(), heads: [...p.querySelectorAll('.pb h2')].map(e => e.textContent.replace(/\d/g, '').trim()), rows: one('tbody tr'), h: p.offsetHeight, bad, k: +p.style.getPropertyValue('--k'), cls: p.className };
+    }));
+    const n = []; for (const o of [{ preferCSSPageSize: true }, { format: 'A4', landscape: true }]) n.push(((await pg.pdf({ ...o, printBackground: true })).toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length); return { m, n };
+  };
+  for (const [name, card] of Object.entries(CASES)) {
+    const r = await L.open([card], { width: name === 'مجلسان' ? 390 : 1280, height: 900 });
+    for (const [font, css] of Object.entries(FONTS)) { const { m, n } = await sheets(r.pg, css), at = `${name} · ${font}`; assert.deepEqual([m.length, m.flatMap(x => x.bad), n], [1, [], [1, 1]], at); assert.ok(m[0].h <= 794, `${at}: ${m[0].h}`); if (!css && ['مجلس فارغ', 'مجلسان', 'بطاقة مشروع'].includes(name)) assert.ok(m[0].k >= 0.97 && m[0].cls === 'paper', `${at}: الشكل المعتاد، ${m[0].cls} ${m[0].k}`); }
+    await done(r);
+  }
+  ok('كل ورقة صفحة واحدة بخمسة خطوط، بلا قص ولا تراكب');
+  { /* ما لا يتسع عند أصغر خط: ورقة ثانية برأسها، وكل قسم مرة واحدة */
+    for (const many of [2, 4]) { const c = long(6); for (const q of c.reqs) for (const e of q.entries || []) if (e.name) { e.name += ' بن عبدالله بن محمد بن إبراهيم التجريبي'.repeat(many); e.org += ' وفروعها في مناطق المملكة كافة'.repeat(many); } const r = await L.open([c], { width: 1280, height: 900 }); for (const [font, css] of Object.entries(FONTS)) { const { m, n } = await sheets(r.pg, css); assert.ok(m.length > 1, `${font}: ورقتان`); assert.deepEqual([m.flatMap(x => x.bad), n], [[], [m.length, m.length]], font);
+      assert.deepEqual(m.map(x => x.page), m.map((_, i) => `${i + 1},1,1,1,true`), font); assert.deepEqual([...new Set(m.flatMap(x => x.heads))], ['التاريخ', 'الوقت والمكان', 'أعضاء المجلس', 'الوثائق', 'العائق'], font); assert.equal(m.reduce((a, x) => a + x.rows, 0), 12, font); } await done(r); } ok('ما لا يتسع ينزل إلى ورقة ثانية برأسها، ولا يُقص ولا يتكرر'); }
+}
 if (on('print')) {
   const people = (k, c) => Array.from({ length: 6 }, (_, i) => ({ id: k + i, state: 'proposed', name: `${c} تجريبي طويل الاسم ${i + 1}`, org: 'جهة ' + (i + 1), stage: ['agreed', 'approached', 'declined'][i % 3] }));
   const r = await L.open([council('b', 'براند النخلة', { head: { partner: null }, m: { entries: people('bm', 'عضو') }, reqs: [req('bf', 'members', 'أعضاء المجلس الفقهي', { needed: 6, entries: people('bf', 'فقيه') })] })], { width: 1280, height: 900 }), { pg } = r;
