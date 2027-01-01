@@ -311,6 +311,7 @@ BEGIN
   UPDATE wb_card_entries SET state = CASE WHEN id = p_pick THEN 'confirmed' ELSE 'unchosen' END, decided_by = auth.uid(), decided_at = now() WHERE req_id = q.id AND state = 'proposed';
   IF why = 'fixed' THEN
     back := back || jsonb_build_object('gate', g.id, 'start', g.start_date, 'end', g.end_date);
+    m.since := least(m.since, now());      -- now() بداية المعاملة: من بدأ قبل مكتب آخر وانتظر بعده يُحسب يومه أيضاً
     INSERT INTO wb_card_gate_memo SELECT m.* ON CONFLICT (phase_id) DO UPDATE SET orig_start = EXCLUDED.orig_start, orig_end = EXCLUDED.orig_end, set_start = EXCLUDED.set_start, set_end = EXCLUDED.set_end, since = EXCLUDED.since;
     SELECT c.s, c.e INTO v_s, v_e FROM wb_card_gate_calc(g.id) c;
     UPDATE wb_project_phases SET start_date = v_s, end_date = v_e, updated_at = now() WHERE id = g.id AND (start_date, end_date) IS DISTINCT FROM (v_s, v_e);
@@ -510,7 +511,7 @@ END $$;
 ALTER TABLE public.wb_card_reqs ENABLE TRIGGER trg_wb_card_req_lock;
 
 -- ─── 6) البوابات التي ثبّتتها أيام أُكّدت بـv6_118: أصلها من سجل المنصة. لا يتحرك هنا موعد بوابة ───
--- رجوعاً في السجل من موعدها الآن: ما كتبه تأكيد يوم قائم يُطوى، وتأكيد تبعه تراجعه يُتخطى، وما عداهما تعديل خطة يقف عنده. الشرح في docs/PLAN_CARDS.md
+-- رجوعاً في السجل من موعدها الآن: ما كتبه تأكيد يوم قائم يُطوى، وتأكيد تبعه تراجعه يُتخطى، وما عداهما تعديل خطة يقف عنده.
 DO $$ DECLARE g record; a record; z record; m wb_card_gate_memo; v_s date; v_e date; t timestamptz; lim bigint; BEGIN
   IF current_setting('mw.card119_first', true) IS DISTINCT FROM 'true' THEN RETURN; END IF;
   FOR g IN SELECT p.id, p.start_date, p.end_date FROM wb_project_phases p WHERE p.end_date IS NOT NULL
