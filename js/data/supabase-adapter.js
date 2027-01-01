@@ -222,6 +222,7 @@ export class SupabaseAdapter extends DataAdapter {
     const libP = go(c.from('wb_items').select('imported_from').limit(1));   /* H0 (v6_96): أصل المستورد من الأرشيف */
     const tagsP = go(c.from('wb_items').select('tags').limit(1));   /* C3 (v6_113): الوسوم الحرة */
     const answersP = go(c.from('wb_items').select('card_return_on').limit(1));   /* v6_119: من العمود نفسه، ولو لم يكن في القاعدة عمل واحد */
+    const unifyP = go(c.from('wb_items').select('unified_into').limit(1));   /* v6_120: «وحّد» ورأس البطاقة */
     const gradP = go(c.from('wb_orgs').select('born_from_item_id, born_relation, born_at').limit(1));   /* N3 (v6_111): تخرّج المنتج إلى كيان */
     const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
     const shareP = this._readSharing(() => c.from('wb_tasks').select('id,follow_council_id,follow_work,share_person_id,phase_id').limit(1),
@@ -314,6 +315,9 @@ export class SupabaseAdapter extends DataAdapter {
     features.cardAnswers = features.cards && !answersR.error;
     /* العمود الغائب يعني أن v6_119 لم يُطبَّق؛ وتعذّر السؤال لا يعني شيئاً: الأعمدة الجديدة لا تُستعمل، ولا تُستعاد نسخة حتى يُعرف */
     features.cardAnswersUnread = !!answersR.error && !['42703', 'PGRST204'].includes(String(answersR.error.code));
+    const unifyR = await unifyP;   /* v6_120: الملف يُطبَّق كله معاً، فالعمود يعني الدوال أيضاً. وتعذّر السؤال يُخفي الميزة ويمنع الاستعادة */
+    features.unify = !unifyR.error;
+    features.unifyUnread = !!unifyR.error && !['42703', 'PGRST204'].includes(String(unifyR.error.code));
     /* الجدول الغائب يعني أن الترحيل لم يُطبَّق؛ وفشل القراءة شيء آخر يُقال باسمه */
     features.cardsUnread = cardsBad.some(([, r]) => !['42P01', 'PGRST205'].includes(String(r.error.code)));
     const affLogR = await affLogP;
@@ -1180,6 +1184,12 @@ export class SupabaseAdapter extends DataAdapter {
   /* v6_118: أفعال البطاقات كلها دوال خادمية (cards-actions.js) */
   async cardCall(fn, args = {}) {
     const { data, error } = await this.client.rpc('wb_card_' + fn, args);
+    if (error) throw error;
+    return data;
+  }
+  /* v6_120: «وحّد» كله دوال خادمية (work-merge-actions.js). الخطأ يحمل hint: stale أو busy أو unified */
+  async unifyCall(fn, args = {}) {
+    const { data, error } = await this.client.rpc('wb_unify_' + fn, args);
     if (error) throw error;
     return data;
   }
