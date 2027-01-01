@@ -16,7 +16,7 @@ import { openInfoSheet, closeObjectSheet } from './object-sheet.js';
 import { toastUndo, toastError } from './toast.js';
 import { errorAr, errorArDetail } from '../error-ar.js';
 import { isOwnerHere } from './graduation-wizard.js';
-import { dualDate, riyadhToday } from '../dates.js';
+import { dualDate, riyadhDay, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { findWorkRow } from '../links-model.js';
 import { isDone as statusDone } from '../metrics.js';
@@ -192,7 +192,7 @@ export async function openCloseSheet(store, item, after) {
 
 /* شارة الرأس: «مكتمل ✓» أو «مكتمل · بانتظار المخطِّط ⚠» */
 export function closeBadgeHtml(state, item) {
-  if (state === 'closed') return `<span class="it-chip is-good cw-badge" data-close-badge="closed" title="${attr(item?.closed_at ? 'أُغلق ' + dualDate(String(item.closed_at).slice(0, 10)) : '')}">مكتمل ✓</span>`;
+  if (state === 'closed') return `<span class="it-chip is-good cw-badge" data-close-badge="closed" title="${attr(item?.closed_at ? 'أُغلق ' + dualDate(riyadhDay(item.closed_at)) : '')}">مكتمل ✓</span>`;
   if (state === 'closed_pending') return '<span class="it-chip is-warn cw-badge" data-close-badge="closed_pending" title="أُغلق هنا وما زالت مهام مفتوحة في المخطِّط">مكتمل · بانتظار المخطِّط ⚠</span>';
   if (state === 'ready') return '<span class="it-chip cw-badge" data-close-badge="ready">جاهز للإغلاق</span>';
   return '';
@@ -222,7 +222,7 @@ export function closedSectionHtml(store, rows = [], { label = 'المكتملة'
     <ul class="cw-closed-list" role="list">${list.map(r => `<li data-closed-row="${attr(r.id)}">
       <a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(nm(r.name || r.name_ar || '—'))}</a>
       ${doneChipHtml(store, r)}
-      ${isClosed(r) ? `<span class="cw-closed-date">أُغلق ${esc(dualDate(String(r.closed_at).slice(0, 10)))}</span>`
+      ${isClosed(r) ? `<span class="cw-closed-date">أُغلق ${esc(dualDate(riyadhDay(r.closed_at)))}</span>`
         : isCancelled(r) ? '' : '<span class="cw-closed-date" data-closed-informal>لم يُغلق رسمياً بعد</span>'}</li>`).join('')}</ul>
   </details>`;
 }

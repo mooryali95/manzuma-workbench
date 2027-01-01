@@ -216,3 +216,10 @@ test('R6: f_c على #board يُنقل إلى وسم المجلس xc ببقية 
   /* f_k/f_s وحدهما في migrateLegacyTags؛ f_c لا يمسه */
   assert.equal(C.migrateLegacyTags({ f_c: 'c1' }), null);
 });
+
+test('سطر «أُغلق في» بيوم الرياض لا بيوم UTC', async () => {
+  const { closedLine } = await import('../js/components/work-verdict.js');
+  const { dualDate } = await import('../js/dates.js');
+  assert.equal(closedLine({ closed_at: '2026-12-31T22:30:00Z' }), `أُغلق في ${dualDate('2027-01-01')}`);
+  assert.equal(closedLine({ closed_at: '2026-12-31' }), `أُغلق في ${dualDate('2026-12-31')}`);
+});

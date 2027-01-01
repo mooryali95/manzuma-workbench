@@ -8,7 +8,7 @@ import { verdictReason, plannerDelay, isDone, HEALTH_LABEL } from '../health-mod
 import { healthBucket } from '../lenses-model.js';
 import { KIND } from '../item-model.js';
 import { isCancelled } from '../close-model.js';
-import { dualDate, riyadhToday } from '../dates.js';
+import { dualDate, riyadhDay, riyadhToday } from '../dates.js';
 import { agoDays } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
@@ -17,7 +17,7 @@ const S = (v) => (v == null ? '' : String(v));
 export const doneState = (raw) => !raw || !isDone(raw) ? null : isCancelled(raw) && !raw.closed_at
   ? { key: 'cancelled', label: 'ملغى', chip: 'other', line: 'أُلغي، فهو خارج العدّ والمتابعة' }
   : { key: 'done', label: 'منجز ✓', chip: 'on_track', line: closedLine(raw) };
-export const closedLine = (raw) => (raw?.closed_at ? `أُغلق في ${dualDate(S(raw.closed_at).slice(0, 10))}` : 'مكتمل، ولم يُغلق رسمياً بعد');
+export const closedLine = (raw) => (raw?.closed_at ? `أُغلق في ${dualDate(riyadhDay(raw.closed_at))}` : 'مكتمل، ولم يُغلق رسمياً بعد');
 
 /* الشارة والسبب: «متأخر» · «متأخر 5 أيام: مرحلة «…» لم تكتمل»؛ والمنجز بلا حكم تأخر */
 export function workVerdictHtml(store, raw, { today = riyadhToday(), tag = 'p', short = false } = {}) {
