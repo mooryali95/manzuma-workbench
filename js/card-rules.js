@@ -102,7 +102,7 @@ export function listInfo(req) {
 const single = (over) => ({ one: true, open: (r) => !rowsOf(r, 'recorded').length, complete: (r) => rowsOf(r, 'recorded').length > 0,
   status: (r) => rowsOf(r, 'recorded').length ? 'سُجّل' : 'لم يُسجَّل', rec: (x) => `سُجّل: ${x.title}`, check: () => '', all: () => '', ...over });
 /* اليوم المحفوظ لهذا السطر: يوم مضى ولم يغيّره لا يُرفض. ونسخة «عدّله» تُقاس على سطر غيرها الذي نُسخت منه */
-const dayWas = (r, e) => onOf((r?.entries || []).find(x => x.id === e.id && x.state !== 'withdrawn') || (e.copy && rowsOf(r || {}, 'recorded').filter(x => x.mine === false).at(-1)) || null);
+const dayWas = (r, e) => onOf((r?.entries || []).find(x => x.id === e.id && x.state !== 'withdrawn') || (e.copy && rowsOf(r || {}, 'recorded', 'returned').filter(x => x.mine === false).at(-1)) || null);
 const okWord = (r) => { const v = rowsOf(r, 'recorded').at(-1); return !v ? 'لم يُسجَّل' : v.ok ? 'أكّده المكتب' : 'سُجّل'; };
 const TEXT = single({ fields: ['text'], label: 'نص أو رابط', fills: 'نصاً قصيراً أو رابطاً', done: 'حين يُكتب', office: 'يقرأه، أو يعيده بسبب', goes: 'سطر المطلوب في البطاقة',
   check: (e) => cleanText(e.text) ? textError(e.text, 'النص', LIMITS.value) : 'اكتب النص أو الرابط' });
@@ -284,7 +284,7 @@ export function sendBody(drafts, last, uuid = () => crypto.randomUUID()) {
 
 /* ─── السطر إلى الخادم: wireRow وحدها تبني سطر الإرسال، في صفحة الجوال وصفحة المكتب ───
    row: { id, ...ما غيّره } · stored: السطر كما في آخر قراءة، أو لا شيء لسطر جديد.
-   row.copy: true على سطر جديد نُسخ من جواب غيره («عدّله»، place وdocs): يُرسل كالمحفوظ، كل حقوله والفارغ ''، لأن الخادم يملأ الحقل الغائب من سطر غيره؛ والعلامة نفسها لا تُرسل.
+   row.copy: true على سطر جديد نُسخ من جواب غيره، ولو أعاده المكتب («عدّله»، place وdocs): يُرسل كالمحفوظ، كل حقوله والفارغ ''، لأن الخادم يملأ الحقل الغائب من سطر غيره؛ والعلامة نفسها لا تُرسل.
    الجديد: حقوله المملوءة. والمحفوظ: كل حقول نوعه كما هي وعليها ما غيّره، والفارغ '' فيُمسح؛ فلا يضيع حقل لا تعرضه شاشته */
 const asked = (req) => Object.hasOwn(req, 'offer');   /* قاعدة v6_119 */
 const fieldsOf = (req, row, stored) => kindOf(req.kind).fields.filter(f => f === 'choice' ? 'choice' in row || !!stored?.choice : f === 'on' && req.kind === 'decision' ? 'choice' in row || !!stored?.choice : f !== 'offer' || asked(req));

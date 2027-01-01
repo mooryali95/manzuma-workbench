@@ -295,5 +295,6 @@ test('v6.119 (A6): يوم الوثائق الماضي يُرفض إن تغيّر
   const past = '2027-01-02', O = { id: 'o', kind: 'docs', title: 'الوثائق', offer: null, entries: [{ id: 'a', mine: true, state: 'recorded', text: 'المكتب', on: past }] }, T = '2027-01-05';
   assert.equal(R.rowError(O, { id: 'a', text: 'مكتب المشروع', on: past }, T), ''); assert.match(R.rowError(O, { id: 'a', text: 'المكتب', on: '2027-01-03' }, T), /مضى/); assert.match(R.rowError(O, { id: 'b', text: 'المكتب', on: past }, T), /مضى/, 'سطر جديد');
   const C = { ...O, entries: [{ ...O.entries[0], mine: false }] }; assert.equal(R.rowError(C, { id: 'b', copy: true, text: 'غيره', on: past }, T), ''); assert.match(R.rowError(C, { id: 'b', copy: true, text: 'غيره', on: '2027-01-03' }, T), /مضى/);
+  assert.equal(R.rowError({ ...C, entries: [{ ...C.entries[0], state: 'returned' }] }, { id: 'b', copy: true, text: 'غيره', on: past }, T), '', 'وجواب غيره المُعاد حيّ');
   assert.equal(R.draftError({ ...R.newDraft(), entries: { a: { req: 'o', text: 'مكتب المشروع', on: past } } }, T, [O]), null); assert.equal(R.cardError({ reqs: [O] }, { a: { req: 'o', text: 'مكتب المشروع' } }, null, T), null);
 });

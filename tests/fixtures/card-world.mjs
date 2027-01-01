@@ -26,12 +26,14 @@ export function cardServer({ person = 'سالم التجريبي', today, until 
       if (cur && (cur.by !== by || ['confirmed', 'unchosen', 'withdrawn'].includes(cur.state))) { if (cur.state === 'withdrawn' && e.remove) continue; skip(e, r, cur.by !== by ? 'taken' : cur.state === 'confirmed' ? 'confirmed' : 'closed'); continue; }
       if (r.kind === 'dates' && live(r.id).some(x => x.state === 'confirmed')) { skip(e, r, 'chosen'); continue; }
       if (e.remove) { if (cur) { withdraw(cur); rec(); } continue; }
+      /* A5: سطر جديد فوق سطر غيره: الحقل الغائب يُؤخذ منه، والفارغ يُمسح · A6: اليوم الماضي يُرفض إن تغيّر */
+      const from = cur || (!old && ['place', 'docs'].includes(r.kind) ? all.filter(x => x.by !== by && ['recorded', 'returned'].includes(x.state)).at(-1) : null);
       const val = {}, take = (k, v = clean(e[k])) => { if (v) val[k] = v; }, need = (x, t) => { if (!x) refuse('invalid', t); };
       if (r.kind === 'members') { take('name'); take('title'); if (!old) take('org'); val.stage = e.stage || 'named'; need(val.name, 'اكتب اسم العضو'); }
       else if (r.kind === 'dates') { take('on'); take('text'); need(val.on, 'اختر اليوم المقترح'); need(val.on >= today, 'اليوم المقترح مضى. اختر يوماً قادماً'); if (!old) { if ('offer' in e) take('offer'); else if (cur?.on === val.on) take('offer', cur.offer); } }
       else if (r.kind === 'list') { take('name'); take('text'); need(val.name, 'اكتب الاسم'); }
-      else if (r.kind === 'place') { take('time', 'time' in e ? clean(e.time) : cur?.time); take('text'); need(val.time || val.text, 'اكتب الوقت أو المكان'); }
-      else if (r.kind === 'docs') { take('on', 'on' in e ? clean(e.on) : cur?.on); take('text'); need(val.on || val.text, 'اكتب من يجهّز الوثائق أو متى تكون جاهزة'); }
+      else if (r.kind === 'place') { take('time', 'time' in e ? clean(e.time) : from?.time); take('text', 'text' in e || cur ? clean(e.text) : from?.text); need(val.time || val.text, 'اكتب الوقت أو المكان'); }
+      else if (r.kind === 'docs') { take('on', 'on' in e ? clean(e.on) : from?.on); take('text', 'text' in e || cur ? clean(e.text) : from?.text); need(val.on || val.text, 'اكتب من يجهّز الوثائق أو متى تكون جاهزة'); need(!val.on || val.on >= today || val.on === from?.on, 'اليوم الذي تكون فيه الوثائق جاهزة مضى. اختر يوماً قادماً'); }
       else if (r.kind === 'decision' && !old && ('choice' in e || cur?.choice)) { take('choice', 'choice' in e ? clean(e.choice) : cur.choice); take('text'); if (val.choice !== 'waiting') { take('on', 'on' in e ? clean(e.on) : val.choice === cur?.choice ? cur.on : undefined); need(val.on, 'اختر يوم القرار'); } }
       else if (r.kind === 'date') { take('on'); need(val.on, 'اختر تاريخاً صحيحاً'); } else if (r.kind !== 'tick') { take('text'); need(val.text, `اكتب «${r.title}»`); }
       if (!MANY.includes(r.kind)) for (const x of all) if (x.id !== e.id && ['recorded', 'returned'].includes(x.state)) withdraw(x);
