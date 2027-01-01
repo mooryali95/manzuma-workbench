@@ -60,7 +60,8 @@ await part('S21 مجلس وحده', async (T) => {
   await no(reopen(T, 'd1', U(1), T.day(-1)), /اليوم المقترح مضى/); await no(reopen(T, 'd1', U(9)), /stale/); await no(reopen(T, 'd1', U(1), null, 4), /42501|صلاحية/); await no(reopen(T, 'x1', U(1)), /المطلوب غير موجود/);
   const r = await reopen(T, 'd1', U(1), '2030-06-01'); assert.deepEqual([r.gate, r.gate_on, await T.gate('g1')], ['moved', '2030-02-28', was]); const e = await T.entry(U(1)); assert.deepEqual([e.state, e.reason, (await T.row('wb_card_reqs', 'd1')).offer_on], ['returned', 'تغيّر الموعد. اختر من جديد', '2030-06-01']);
   await no(reopen(T, 'd1', U(1)), /stale/); await no(T.undo(r.undo, 1), /تغيّر الموعد بعد فعلك/); await T.undo(r.undo); assert.deepEqual([await T.gate('g1'), (await T.entry(U(1))).state, (await T.row('wb_card_reqs', 'd1')).offer_on], [set, 'confirmed', null]);
-  const again = await reopen(T, 'd1', U(1)); await T.office('k1', 'mgr', { id: 'k1', entries: [{ req: 'd1', id: U(3), on: '2030-02-11' }] }); await no(T.undo(again.undo), /تغيّر الموعد بعد فعلك/);
+  const by = await reopen(T, 'd1', U(1)); await T.db.exec(`insert into wb_card_entries(id,item_id,req_id,person_id,channel,state,value_on) values('${U(7)}','k1','d1','help','link','proposed','2030-02-12')`); await no(T.undo(by.undo), /تغيّر الموعد بعد فعلك/); await T.db.exec(`delete from wb_card_entries where id='${U(7)}'`); await T.undo(by.undo);      // ولو بقي السطر «معاداً»
+  const again = await reopen(T, 'd1', U(1)); await T.office('k1', 'help', { id: 'k1', entries: [{ req: 'd1', id: U(3), on: '2030-02-11' }] }); await no(T.undo(again.undo), /تغيّر الموعد بعد فعلك/);
 });
 await part('S21 مجلسان في بوابة', async (T) => {
   const set = await days(T); assert.equal(set.e, '2030-02-15'); const a = await reopen(T, 'd2', U(2)); assert.deepEqual([a.gate, a.gate_on], ['moved', '2030-02-10']); await T.undo(a.undo); assert.deepEqual(await T.gate('g1'), set);
