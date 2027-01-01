@@ -68,7 +68,7 @@ export const FIELD_MORE = {
   dimensions:'الأبعاد', competencies:'الكفاءات', assessor_email:'المقيِّم',
   body:'النص', summary:'الملخص', cards:'البطاقات', files:'الملفات', transcript:'النص المفرَّغ', decisions:'القرارات', actions:'التكليفات', participants:'الحضور', duration_min:'المدة (دقيقة)',
   op:'العملية', value:'القيمة', green:'حد الأخضر', red:'حد الأحمر', level:'المستوى', slip_days:'أيام الانزياح', slip_pct:'نسبة الانزياح',
-  card_type:'نوع البطاقة', weight:'الوزن', done_on:'يوم الإغلاق', reported_on:'أُبلغ بإغلاقها', needed:'العدد المطلوب',
+  card_type:'نوع البطاقة', card_partner:'الشريك أو الجهة', card_return_on:'تُعاد في', offer_on:'اليوم المقترح', weight:'الوزن', done_on:'يوم الإغلاق', reported_on:'أُبلغ بإغلاقها', needed:'العدد المطلوب',
   phone:'الهاتف', job_title:'المسمى', responsible_id:'المسؤول', team_ids:'الفريق', follow_council_id:'المجلس المتابع',
   members_see_tasks:'كل الأعضاء يرون مهام المجلس', phase_id:'المرحلة', follow_work:'تتبع مجلس عملها', share_person_id:'أُرسلت إلى',
   valid_from:'سارٍ من', valid_until:'سارٍ حتى', contracted_by:'تعاقد عن طريق', merged_into:'دُمج في', withdrawn_reason:'سبب السحب', what:'ماذا', format:'الصيغة', rows:'عدد السجلات',

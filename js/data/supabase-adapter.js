@@ -309,6 +309,7 @@ export class SupabaseAdapter extends DataAdapter {
     const seatsR = await seatsP;
     const cards = await cardsP, cardsBad = cards.filter(([, r]) => r.error);
     features.cards = !cardsBad.length;
+    features.cardAnswers = features.cards && (items.data || []).some(i => 'card_return_on' in i);   /* v6_119: من عموده في الأعمال نفسها (تُقرأ بـ*) */
     /* الجدول الغائب يعني أن الترحيل لم يُطبَّق؛ وفشل القراءة شيء آخر يُقال باسمه */
     features.cardsUnread = cardsBad.some(([, r]) => !['42P01', 'PGRST205'].includes(String(r.error.code)));
     const affLogR = await affLogP;
@@ -1405,6 +1406,7 @@ export class SupabaseAdapter extends DataAdapter {
       }
       counts[NEW_TBL[t]] = n;
     } else if (has(t)) await up(NEW_TBL[t], restorable(t, snap[t]), 'id', INSERT_ONLY.has(t));   /* السجل: on conflict do nothing */
+    if (snap.card_skipped?.length) (counts.skipped ||= []).push(...snap.card_skipped);   /* restoreShape: ما يحتاج v6_119 */
     if (f.cards && snap.card_updates?.length) await this.cardCall('heal');   /* علامة «أُبلغ بإغلاقها» من بلاغها وحده */
     return counts;
   }

@@ -1,9 +1,10 @@
 /**
  * cards-model.js (خطة 2027، المرحلة 1): ما يعرضه المكتب عن «البطاقات». نقي بلا DOM ولا مخزن.
  * البطاقة عمل قائم (card_type)، وبواباتها مراحله، وأعضاؤها مقاعد المجلس نفسها. هنا قراءة وترتيب فقط؛
- * والقواعد المشتركة مع صفحة الجوال في card-rules.js. شكل cardView مرآة wb_card_view في v6_118.
+ * والقواعد المشتركة مع صفحة الجوال في card-rules.js. شكل cardView مرآة wb_card_view في v6_119 (وعلى قاعدة v6_118 وحدها: بلا حقوله الجديدة).
+ * «مقترح الأعضاء» لا يُقفل بجواب «معتذر»: من اعتذر لا يُحسب في العدد ولا في ما ينتظر المكتب.
  */
-import { addDays, clockTime, riyadhDay, stampTime } from './dates.js';
+import { addDays, clockTime, riyadhDay, riyadhToday, stampTime } from './dates.js';
 import { resolveHome } from './hierarchy-model.js';
 import { SEAT_STATES, personSeatIn, seatsOf } from './seats-model.js';
 import { candidates, labelOf, whyOf, withoutTitle, nameText } from './person-names-model.js';
@@ -17,6 +18,7 @@ const same = (a, b) => a != null && b != null && S(a) === S(b);
 export const CARD_TABLES = ['card_people', 'card_reqs', 'card_updates', 'card_entries'];
 export const MIGRATION_NOTE = 'شغّل ملف v6_118 لتفعيل البطاقات';
 export const cardsOn = (store) => !!store?.full?.features?.cards;
+export const answersOn = (full) => !!full?.features?.cardAnswers;   /* v6_119 */
 const ITEMS = [['projects', 'project'], ['initiatives', 'initiative'], ['products', 'product']];
 
 /* الأعمال التي هي بطاقات حية، بترتيبها */
@@ -65,8 +67,13 @@ export function cardName(full, item) {
   const brand = item.card_type === 'brand' ? (full.brands || []).find(b => same(b.id, item.brand_id)) : null;
   return S(brand?.name || item.name || item.name_ar);
 }
-export function cardView(full, item, { canWrite = true, owner = true } = {}) {
-  const main = mainOf(full, item.id);
+/* المالك كما يعيده wb_card_view: مالك البراند، وإلا المسؤول عن العمل */
+function cardOwner(full, item) {
+  const brand = item.card_type === 'brand' ? (full.brands || []).find(b => same(b.id, item.brand_id)) : null;
+  return livePerson(full, brand?.owner_individual_id ?? item.responsible_id)?.name_ar ?? null;
+}
+export function cardView(full, item, { canWrite = true, owner = true, today = riyadhToday() } = {}) {
+  const main = mainOf(full, item.id), v119 = answersOn(full);
   const gates = (full.project_phases || []).filter(g => same(g.item_id, item.id) && !g.deleted_at)
     .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || S(a.start_date).localeCompare(S(b.start_date)) || S(a.id).localeCompare(S(b.id)))
     .map(g => ({ id: S(g.id), name: S(g.name_ar), start: g.start_date, end: g.end_date, when: S(g.import_batch).startsWith('p27-') ? g.description_ar || null : null,
@@ -80,12 +87,14 @@ export function cardView(full, item, { canWrite = true, owner = true } = {}) {
           if (members && e.state === 'confirmed') { if (!seat || seen.has(S(seat.id))) return null; seen.add(S(seat.id)); }
           return { id: S(e.id), state: e.state, mine: main ? same(e.person_id, main.id) : e.person_id == null, by: livePerson(full, e.person_id), channel: e.channel, at: e.updated_at || e.created_at,
             name: seat ? S(livePerson(full, seat.individual_id)?.name_ar) : S(e.name), title: seat ? S(seat.title) : S(e.title), stage: e.stage || null,
-            seat: seat?.status || null, seatRow: seat, on: e.value_on || null, text: e.value_text || null, reason: e.reason || null, updated_at: e.updated_at };
+            seat: seat?.status || null, seatRow: seat, on: e.value_on || null, text: e.value_text || null, reason: e.reason || null, updated_at: e.updated_at,
+            ...(v119 ? { org: e.org || null, time: e.time_text || null, choice: e.choice || null, offer: e.offer_seen || null, ok: e.state === 'recorded' && !!e.ok_at } : {}) };
         }).filter(Boolean);
-      return { id: S(r.id), title: S(r.title), kind: r.kind, gate: r.phase_id == null ? null : S(r.phase_id), row: r, entries, known: canWrite,   /* من لا يكتب لا تصله السطور، فلا يُقال له «لم يُسجَّل» */
+      return { id: S(r.id), title: S(r.title), kind: r.kind, gate: r.phase_id == null ? null : S(r.phase_id), row: r, entries, known: canWrite, ...(v119 ? { offer: r.kind === 'dates' && r.offer_on >= today ? r.offer_on : null } : {}),   /* من لا يكتب لا تصله السطور، فلا يُقال له «لم يُسجَّل» */
         ...(members ? reqCount(full, r, { canRead: canWrite, owner }) : r.kind === 'list' ? { needed: r.needed ?? null, closed: !!r.closed_at, filled: entries.filter(e => e.state === 'recorded').length } : {}) };
     });
-  return { id: S(item.id), name: cardName(full, item), type: item.card_type, item, main, contributors: contributorsOf(full, item.id), gates, reqs, updates: updatesOf(full, item.id) };
+  const boss = v119 ? cardOwner(full, item) : null;
+  return { id: S(item.id), name: cardName(full, item), type: item.card_type, item, main, ...(v119 ? { owner: boss, head: { who: main?.name_ar ?? boss, partner: item.card_partner || null, return_on: item.card_return_on || null } } : {}), contributors: contributorsOf(full, item.id), gates, reqs, updates: updatesOf(full, item.id) };
 }
 
 /* المجلس لقائمة الأعضاء: مجالس البراند المباشرة أولاً، ثم ما يكتب فيه. لا يُملأ شيء مسبقاً */
@@ -96,19 +105,20 @@ export function councilChoices(full, item, canWriteIn = () => true) {
 }
 
 /* ─── قائمة الأعضاء: ما ينتظر التأكيد وما في المجلس ───
-   ask: ready (لا أحد بهذا الاسم) · similar (قد يكون هو) · seated (له مقعد هنا). لا يُربط اسم وحده أبداً */
+   ask: ready (لا أحد بهذا الاسم) · similar (قد يكون هو) · seated (له مقعد هنا). لا يُربط اسم وحده أبداً
+   declined: اعتذر قبل التأكيد فلا يؤكد · inside[].out: اعتذر بعد أن شغل مقعداً، فيُفرَّغ مقعده من صفحة المجلس */
 export function membersPanel(full, req) {
   const { council, archived } = reqCouncil(full, req.row);
   const all = (full.individuals || []).filter(p => !p.deleted_at), seats = council ? seatsOf(full, council).filter(s => !s.over) : [];
-  const waiting = req.entries.filter(e => e.state === 'proposed').map(e => {
+  const waiting = req.entries.filter(isWaiting).map(e => {
     const found = candidates(e.name, all).people.map(p => ({ id: S(p.id), label: labelOf(p, all), why: whyOf(e.name, p), seat: council ? personSeatIn(full, council.id, p.id)?.seat_no ?? null : null }));
     return { ...e, people: found, ask: !found.length ? 'ready' : found.some(p => p.seat) ? 'seated' : 'similar' };
   });
-  const inside = req.entries.filter(e => e.state === 'confirmed').map(e => ({ ...e, word: SEAT_STATES[e.seat]?.ar || '', no: Number(e.seatRow.seat_no),
+  const inside = req.entries.filter(e => e.state === 'confirmed').map(e => ({ ...e, word: SEAT_STATES[e.seat]?.ar || '', no: Number(e.seatRow.seat_no), out: e.stage === 'declined',
     ahead: e.stage === 'agreed' && e.seat !== 'confirmed' ? { say: 'وافق', to: 'confirmed', label: 'ثبّت' } : e.stage === 'approached' && e.seat === 'proposed' ? { say: 'تواصلنا معه', to: 'invited', label: 'مدعو' } : null }));
   const vacant = seats.filter(s => !s.person).map(s => ({ no: s.no, title: s.title }));
   return { council, archived, canConfirm: !!council && !archived, seatsKey: JSON.stringify([seats.length, vacant]), councilName: council ? fixCouncilName(council.name_ar) : '', seats, vacant, waiting, inside,
-    returned: req.entries.filter(e => e.state === 'returned'), ready: waiting.filter(e => e.ask === 'ready'), choose: waiting.filter(e => e.ask !== 'ready').length, info: membersInfo(req) };
+    declined: req.entries.filter(e => e.state === 'proposed' && e.stage === 'declined'), returned: req.entries.filter(e => e.state === 'returned'), ready: waiting.filter(e => e.ask === 'ready'), choose: waiting.filter(e => e.ask !== 'ready').length, info: membersInfo(req) };
 }
 /* ─── الأيام المقترحة: المكتب يختار يوماً ───
    where مرآة why في wb_card_dates: fixed (داخل أشهر البوابة، فيُثبَّت عليها) · outside · no_gate · no_dates · done. past: مضى فلا يُختار */
@@ -122,12 +132,33 @@ export function dayWhere(gate, on) {
 export function daysPanel(card, req, today) {
   const gate = card.gates.find(g => g.id === req.gate) || null, has = (st) => req.entries.filter(e => e.state === st);
   const chosen = has('confirmed')[0] || null;
-  return { gate, chosen, chosenWhere: chosen ? dayWhere(gate, S(chosen.on)) : null, planDay: chosen && gate?.end && gate.end !== chosen.on ? gate.end : null,
+  const planDay = chosen && gate?.end && gate.end !== chosen.on ? gate.end : null;
+  return { gate, chosen, chosenWhere: chosen ? dayWhere(gate, S(chosen.on)) : null, planDay, offer: req.offer || null, offerPast: !chosen && !!req.row?.offer_on && req.row.offer_on < today ? req.row.offer_on : null,
+    /* موعد البوابة يوم أُكد في مطلوب آخر لها */
+    lastDay: !!planDay && card.reqs.some(r => r !== req && r.kind === 'dates' && r.gate === req.gate && r.entries.some(e => e.state === 'confirmed' && e.on === planDay)),
     options: has('proposed').map(e => ({ ...e, where: dayWhere(gate, S(e.on)), past: S(e.on) < today })), others: has('unchosen'), returned: has('returned') };
 }
 export const daysSeen = (panel) => panel.options.map(e => ({ id: e.id, on: e.on, text: e.text || null }));
-/* ما ينتظر المكتب في المطلوب: أسماء تُؤكد أو أيام يُختار منها */
-export const waitingOf = (req) => (['members', 'dates'].includes(req.kind) ? req.entries.filter(e => e.state === 'proposed').length : 0);
+/* جواب اليوم مع اليوم المقترح: وافق عليه · وافق على مقترح تغيّر بعده · أو اختار بدلاً منه */
+export function offerNote(e, offer) {
+  if (offer && e.on === offer) return { key: 'yes', text: 'وافق على المقترح' };
+  if (!e.offer) return null;
+  return e.offer === e.on ? { key: 'old', text: 'وافق عليه قبل تغيير المقترح' } : { key: 'other', text: `بدل ${dayText(e.offer)}` };
+}
+/* ما ينتظر المكتب في المطلوب، ومصدره هذا وحده: أسماء تُؤكد (لا من اعتذر)، وأيام يُختار منها، ووقت ومكان ووثائق وقرار لم تؤكد بعد.
+   «لم يُقرَّر بعد» لا ينتظر المكتب. ويوم الحدث والنص والعلامة والقائمة تقبل التأكيد ولا تُحسب */
+const isWaiting = (e) => e.state === 'proposed' && e.stage !== 'declined';
+const AWAITS = { members: isWaiting, dates: (e) => e.state === 'proposed', place: (e) => e.state === 'recorded' && !e.ok, docs: (e) => e.state === 'recorded' && !e.ok,
+  decision: (e) => e.state === 'recorded' && !e.ok && ['accepted', 'declined'].includes(e.choice) };
+export const waitingOf = (req) => (Object.hasOwn(AWAITS, req.kind) ? req.entries.filter(AWAITS[req.kind]).length : 0);
+/* ─── تأكيد الأجوبة (wb_card_decide): كل نوع إلا الأعضاء والأيام ─── */
+export const decidable = (kind) => !['members', 'dates'].includes(kind);
+export const canOk = (e) => e.state === 'recorded' && !e.ok && e.choice !== 'waiting';
+/* ما ظهر على الشاشة من السطر، بلا الفارغ. يقبل سطر cardView وصف القاعدة */
+export const entrySeen = (e) => Object.fromEntries([['name', e.name], ['on', e.on ?? e.value_on], ['text', e.text ?? e.value_text], ['time', e.time ?? e.time_text], ['choice', e.choice], ['org', e.org]].filter(([, v]) => v != null && v !== ''));
+export const decideRows = (entries) => entries.map(e => ({ entry: e.id, seen: entrySeen(e) }));
+/* «من إدارة الجهة» (v6_119) أو «عند المكتب» */
+export const blockerWhere = (b) => (b?.from ? ` من ${b.from}` : b?.withAr ? ` عند ${b.withAr}` : '');
 
 /* ما يُرسل للتأكيد: الاسم والصفة كما ظهرا على الشاشة */
 export const memberRow = (e, pick = {}) => ({ entry: e.id, name: e.name, title: e.title || null, ...pick });
@@ -143,12 +174,12 @@ const inScope = (full, item, f) => {
 };
 export const pendingGate = (card) => { const u = card.updates.find(x => x.gate_state === 'pending' && x.gate_id != null); return u && card.gates.some(g => g.id === S(u.gate_id) && g.status !== 'completed') ? u : null; };
 function officeCard(full, t, row, today, write, owner = true) {
-  const c = { ...cardView(full, row, { canWrite: write, owner }), table: t, write };
+  const c = { ...cardView(full, row, { canWrite: write, owner, today }), table: t, write };
   const fresh = c.updates.filter(u => updatedThisWeek(u.at, today) && (c.main ? same(u.person_id, c.main.id) : u.channel === 'office'));
   const waits = write ? c.reqs.filter(r => !r.hidden && waitingOf(r)).map(r => ({ req: r, n: waitingOf(r) })) : [];
   return { ...c, now: cardNow(c, today), last: latestLine(c.updates), lastRow: c.updates[0] || null, blocker: openBlocker(c.updates), blockerRow: c.updates.find(u => u.blocker || u.no_blocker) || null, fresh: fresh.length > 0, pending: pendingGate(c), waits };
 }
-const waitText = (w) => (w.req.kind === 'dates' ? count(w.n, 'يوم مقترح', 'يومان مقترحان', 'أيام مقترحة', 'يوماً مقترحاً') : count(w.n, 'اسم واحد', 'اسمان', 'أسماء', 'اسماً'));
+const waitText = (w) => (!['members', 'dates'].includes(w.req.kind) ? `جواب «${w.req.title}»` : w.req.kind === 'dates' ? count(w.n, 'يوم مقترح', 'يومان مقترحان', 'أيام مقترحة', 'يوماً مقترحاً') : count(w.n, 'اسم واحد', 'اسمان', 'أسماء', 'اسماً'));
 /* f: نطاق الكيان والمجلس والمحفظة وحده. links: من links_state أو null. canWrite(item) لكل بطاقة */
 export function officeModel(full, { f = null, links = null, today, canWrite = () => true, owner = true } = {}) {
   const all = cardItems(full), shown = all.filter(({ row }) => inScope(full, row, f));
@@ -255,5 +286,5 @@ export function portfolioLine(full, itemId, now = Date.now()) {
   const c = cardItem(full, itemId);
   if (!full?.features?.cards || !c) return null;
   const ups = updatesOf(full, itemId), l = latestLine(ups), b = openBlocker(ups), cut = (t) => ([...t].length > 80 ? [...t].slice(0, 79).join('') + '…' : t);
-  return { text: l ? `آخر تحديث: ${stampTime(l.at, now)} · ${cut(l.text)}` : 'لم يصل تحديث بعد', blocker: b ? `عائق${b.withAr ? ` عند ${b.withAr}` : ''}` : '' };
+  return { text: l ? `آخر تحديث: ${stampTime(l.at, now)} · ${cut(l.text)}` : 'لم يصل تحديث بعد', blocker: b ? `عائق${blockerWhere(b)}` : '' };
 }
