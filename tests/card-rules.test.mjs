@@ -285,3 +285,15 @@ test('أسماء الخطوات: كلمات كاملة، بلا كلمة الف�
 });
 
 test('أسباب ما لم يصل: لكل سبب من الخادم جملة، وقبل v6_119 جملة عامة', () => { for (const w of ['confirmed', 'chosen', 'closed', 'taken', 'gone', 'card', '']) assert.ok(R.LOST_WHY[w].length > 5, w); });
+
+test('v6.119 (A5): نسخة «عدّله» تُرسل كل حقولها والفارغ يُمسح، والجديد العادي يحذف الفارغ', () => {
+  const P = { id: 'p', kind: 'place', title: 'المكان', offer: null, entries: [{ id: 'z', mine: false, state: 'recorded', time: '7', text: 'القاعة' }] }, O = { ...P, id: 'o', kind: 'docs', entries: [] };
+  assert.deepEqual(R.wireRow(P, { id: 'a', copy: true, text: 'قاعة أخرى', time: '' }), { id: 'a', req: 'p', time: '', text: 'قاعة أخرى' }); assert.deepEqual(R.wireRow(P, { id: 'a', copy: true, text: 'قاعة أخرى' }), { id: 'a', req: 'p', time: '', text: 'قاعة أخرى' });
+  assert.deepEqual(R.wireRow(O, { id: 'a', copy: true, text: 'المكتب' }), { id: 'a', req: 'o', text: 'المكتب', on: '' }); assert.deepEqual(R.wireRow(P, { id: 'a', text: 'قاعة أخرى', time: '' }), { id: 'a', req: 'p', text: 'قاعة أخرى' });
+});
+test('v6.119 (A6): يوم الوثائق الماضي يُرفض إن تغيّر وحده', () => {
+  const past = '2027-01-02', O = { id: 'o', kind: 'docs', title: 'الوثائق', offer: null, entries: [{ id: 'a', mine: true, state: 'recorded', text: 'المكتب', on: past }] }, T = '2027-01-05';
+  assert.equal(R.rowError(O, { id: 'a', text: 'مكتب المشروع', on: past }, T), ''); assert.match(R.rowError(O, { id: 'a', text: 'المكتب', on: '2027-01-03' }, T), /مضى/); assert.match(R.rowError(O, { id: 'b', text: 'المكتب', on: past }, T), /مضى/, 'سطر جديد');
+  const C = { ...O, entries: [{ ...O.entries[0], mine: false }] }; assert.equal(R.rowError(C, { id: 'b', copy: true, text: 'غيره', on: past }, T), ''); assert.match(R.rowError(C, { id: 'b', copy: true, text: 'غيره', on: '2027-01-03' }, T), /مضى/);
+  assert.equal(R.draftError({ ...R.newDraft(), entries: { a: { req: 'o', text: 'مكتب المشروع', on: past } } }, T, [O]), null); assert.equal(R.cardError({ reqs: [O] }, { a: { req: 'o', text: 'مكتب المشروع' } }, null, T), null);
+});
