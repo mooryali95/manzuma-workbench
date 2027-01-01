@@ -176,28 +176,49 @@ export const liveDraft = (card, draft) => ({ ...draft, entries: Object.fromEntri
   return now ? [now.id, e] : [id, e.was && !e.remove ? { ...e.was, ...e } : e];
 })) });
 export const answerText = (r, e) => (r.kind === 'tick' ? 'تم' : [e.name, e.org, e.title, r.kind === 'members' && ANSWERS[e.stage], CHOICES[e.choice], e.on && dayText(e.on), e.time, e.text].filter(Boolean).join(' · '));
+const alike = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null), NOTES = ['block', 'blocker', 'from', 'with'];
+/* وصل الإرسال وضاع رده: tried المسودة كما أُرسلت، وsent البطاقة في جسم الإرسال. يبقى ما كُتب بعدها وحده، فوق ما حُفظ */
+export function landDraft(card, draft, tried, sent, uuid = () => crypto.randomUUID()) {
+  const entries = {}, block = NOTES.every(k => alike(draft[k], tried[k]));
+  for (const [id, e] of Object.entries(draft.entries)) {
+    const was = tried.entries[id], r = card.reqs.find(q => q.id === e.req); if (was && alike(e, was)) continue;
+    const row = was && r && !('closed' in e) ? (sent.entries || []).find(x => x.req === e.req && !('closed' in x) && (isOne(r) || x.id === id)) : null;
+    if (!row) { entries[id] = e; continue; }
+    if (row.remove) { entries[uuid()] = { ...(e.was || {}), ...e, was: null }; continue; }   /* حُذف ثم كُتب من جديد: المعرّف المسحوب لا يُقبل */
+    entries[id] = { ...Object.fromEntries(Object.entries(e).filter(([k, v]) => !['req', 'was'].includes(k) && !alike(v, was[k]))), req: e.req, was: { ...(e.was || {}), ...pick(r, row) } };
+  }
+  return { ...draft, done: alike(draft.done, tried.done) ? '' : draft.done, next: alike(draft.next, tried.next) ? null : draft.next, plan: '',
+    ...(block ? { block: null, blocker: '', from: '', with: '' } : {}), gate: alike(draft.gate, tried.gate) ? null : draft.gate, entries };
+}
+/* نص ما كُتب في مطلوب حُذف، أو '' إن لم يُكتب فيه شيء يُفقد. req { title, kind } كما كان في النموذج */
+export function lostText(req, e) {
+  if ('closed' in e) return e.closed ? 'اكتملت القائمة' : '';
+  if (e.remove || (req.kind === 'tick' && !e.ok) || kindOf(req.kind).fields.every(f => !(f in e) || flat(f, e[f]) === flat(f, e.was?.[f]))) return '';
+  return answerText(req, { ...(e.was || {}), ...e });
+}
 /* قبل الحفظ: draft ما يُرسل (بلا ما ساوى المحفوظ)، وcheck السطور كاملة للفحص،
-   وnewer ما وصل بعد أول لمسة: { req, id, now, gone, hard }. hard: يمس ما لمسه المكتب، أو مطلوباً له جواب واحد، فيُسأل عنه مرة قبل الحفظ */
+   وnewer ما وصل بعد أول لمسة: { req, id, now, gone, hard }. hard: يمس ما لمسه المكتب، أو مطلوباً له جواب واحد، فيُسأل عنه مرة قبل الحفظ.
+   lost ما كُتب في مطلوب حُذف من البطاقة: لا يُرسل ولا يحبس غيره. moved: المعرّف الجديد لسطر حُذف ويُكتب من جديد */
 export function settleDraft(card, draft, uuid = () => crypto.randomUUID()) {
-  const entries = {}, full = {}, newer = [];
+  const entries = {}, full = {}, newer = [], lost = [], moved = {};
   for (const [id, e] of Object.entries(liveDraft(card, draft).entries)) {
     const r = card.reqs.find(q => q.id === e.req);
-    if (!r) { const { was: _w, ...rest } = e; entries[id] = full[id] = rest; continue; }
+    if (!r) { lost.push(e); continue; }
     if ('closed' in e) { if (!!e.closed !== !!r.closed) entries[id] = full[id] = { req: r.id, closed: !!e.closed }; continue; }
     const now = answerNow(r, id), was = e.was || null, gone = !!was && !now, own = pick(r, e), filled = (x) => kindOf(r.kind).fields.some(f => !['stage', 'offer'].includes(f) && cleanText(x?.[f]));
     const row = reqRows(r, { entries: { [id]: e } }).find(x => x.id === id) || e, there = now?.state === 'recorded';
     let remove = !!e.remove;
     if (remove ? !now : r.kind === 'tick' ? !!e.ok === there
-      : (now && sameAnswer(r, own, now)) || (!filled(own) && (!now || ('offer' in r && r.kind === 'decision' && !now.choice)))) continue;   /* لا شيء، أو كالمحفوظ. والجواب القديم للقرار لا يُمسح باختيار تُرك */
+      : (now && now.state !== 'returned' && sameAnswer(r, own, now)) || (!filled(own) && (!now || ('offer' in r && r.kind === 'decision' && !now.choice)))) continue;   /* لا شيء، أو كالمحفوظ. والجواب القديم للقرار لا يُمسح باختيار تُرك */
     if (r.kind === 'tick' ? !e.ok : !filled(row)) remove = true;
-    const at = gone ? uuid() : id;   /* المعرّف المسحوب لا يقبله الخادم من جديد */
+    const at = gone ? (moved[id] = uuid()) : id;   /* المعرّف المسحوب لا يقبله الخادم من جديد */
     entries[at] = { req: r.id, ...(remove ? { remove } : { ...own, ...(r.kind === 'members' && !now ? { stage: own.stage || 'named' } : {}) }) };
     full[at] = remove ? entries[at] : { ...row, ...(r.kind === 'decision' && 'offer' in r ? { choice: row.choice || '' } : {}) };
-    const moved = kindOf(r.kind).fields.filter(f => f !== 'offer' && !(now?.state === 'confirmed' && ['name', 'title'].includes(f)) && flat(f, was?.[f]) !== flat(f, now?.[f]));
+    const changed = kindOf(r.kind).fields.filter(f => f !== 'offer' && !(now?.state === 'confirmed' && ['name', 'title'].includes(f)) && flat(f, was?.[f]) !== flat(f, now?.[f]));
     if (r.kind === 'dates' && r.entries.some(x => x.state === 'confirmed')) continue;
-    if (gone || (now && (was ? moved.length : isOne(r)))) newer.push({ req: r, id, now: now || was, gone, remove, hard: gone || isOne(r) || remove || moved.some(f => f in e) });
+    if (gone || (now && (was ? changed.length : isOne(r)))) newer.push({ req: r, id, now: now || was, gone, remove, hard: gone || isOne(r) || remove || changed.some(f => f in e) });
   }
-  return { draft: { ...draft, entries }, check: { ...draft, entries: full }, newer };
+  return { draft: { ...draft, entries }, check: { ...draft, entries: full }, newer, lost, moved };
 }
 /* كل سطر يبنيه wireRow فوق آخر محفوظ منه */
 export const wireDraft = (card, draft) => ({ ...draft, entries: Object.fromEntries(Object.entries(draft.entries).map(([id, e]) => {

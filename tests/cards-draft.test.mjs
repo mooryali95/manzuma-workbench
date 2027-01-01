@@ -2,7 +2,7 @@
    ومعرفة v6_119 من عمودها، لا من وجود عمل في القاعدة */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardView, daysPanel, officeModel, personCards, settleDraft, touchRow, wireDraft } from '../js/cards-model.js';
+import { cardView, daysPanel, landDraft, lostText, officeModel, personCards, settleDraft, touchRow, wireDraft } from '../js/cards-model.js';
 import { newDraft } from '../js/card-rules.js';
 import { addDays, riyadhToday } from '../js/dates.js';
 import { readCards } from '../js/cards-live.js';
@@ -62,6 +62,28 @@ test('بوابة لها موعدان: بعد تأكيد الأول لا يُقا
   Object.assign(s.card_reqs.at(-1), { phase_id: 'g' }); s.card_reqs.push(R('rd2', 'dates', { phase_id: 'g' })); s.card_entries.push(E('d2', 'rd2', { state: 'proposed', value_on: '2028-03-10' }));
   const at = () => { const c = view(s); return daysPanel(c, c.reqs.find(r => r.id === 'rd2'), today); }; assert.equal(at().options[0].where, 'outside');
   s.card_entries.push(E('d1', 'rd', { state: 'confirmed', value_on: '2028-02-10' })); assert.deepEqual([at().options[0].where, at().lastDay], ['unknown', true]);
+});
+
+test('جواب أُعيد وكُتب كما كان: يُرسل، فلا يبقى معاداً', () => {
+  const s = base(), d = newDraft(); Object.assign(row(s, 'a1'), { state: 'returned', reason: 'تأكد من القاعة' }); touchRow(view(s), d, 'rp', 'a1', { text: 'القاعة' }); touchRow(view(s), d, 'rp', 'a1', { text: 'القاعة الصغرى' });
+  assert.deepEqual(sent(s, d).wire, { a1: { id: 'a1', req: 'rp', time: '7 مساءً', text: 'القاعة الصغرى' } });
+});
+test('ضاع الرد ثم كُتب حقل آخر: ما حُفظ ليس جواباً أحدث ولا يُرسل ثانية، وما كُتب بعده وحده يُقارن', () => {
+  const s = base(), d = { ...newDraft('خطة'), done: 'خبر', block: 'no' }; touchRow(view(s), d, 'rp', 'a1', { time: '8 مساءً' }); touchRow(view(s), d, 'rk', 'k1', { text: 'مكتب' });
+  const tried = structuredClone(d), body = { id: 'w', entries: Object.values(sent(s, d).wire) }; row(s, 'a1').time_text = '8 مساءً'; s.card_entries.push(E('k1', 'rk', { value_text: 'مكتب' }));
+  assert.deepEqual(sent(s, landDraft(view(s), d, tried, body)).draft, { ...newDraft(''), entries: {} }, 'لم يُكتب بعدها شيء');
+  touchRow(view(s), d, 'rp', 'a1', { text: 'قاعة أخرى' }); d.next = 'نجتمع'; let x = sent(s, landDraft(view(s), d, tried, body));
+  assert.deepEqual([x.newer, x.wire, x.draft.done, x.draft.block, x.draft.next], [[], { a1: { id: 'a1', req: 'rp', time: '8 مساءً', text: 'قاعة أخرى' } }, '', null, 'نجتمع']);
+  row(s, 'a1').value_text = 'قاعة صاحبها'; x = sent(s, landDraft(view(s), d, tried, body)); assert.deepEqual([x.newer.length, x.newer[0].hard], [1, true], 'وجواب غيره بعد ما حُفظ يُسأل عنه');
+});
+test('ضاع رد الحذف ثم كُتب السطر من جديد: بمعرّف جديد', () => {
+  const s = base(), d = newDraft(); touchRow(view(s), d, 'rp', 'a1', { time: '', text: '' }); const tried = structuredClone(d), body = { id: 'w', entries: Object.values(sent(s, d).wire) }; row(s, 'a1').state = 'withdrawn';
+  touchRow(view(s), d, 'rp', 'a1', { time: '9 مساءً' }); const x = sent(s, landDraft(view(s), d, tried, body, () => 'n2')); assert.deepEqual([x.newer, x.wire], [[], { n2: { id: 'n2', req: 'rp', time: '9 مساءً' } }]);
+});
+test('مطلوب حُذف والنموذج مفتوح: لا يُرسل ولا يحبس غيره، ونصه يُقال', () => {
+  const s = base(), d = newDraft(); touchRow(view(s), d, 'rp', 'a1', { time: '8 مساءً' }); touchRow(view(s), d, 'rk', 'k1', { text: 'مكتب' }); s.card_reqs = s.card_reqs.filter(r => r.id !== 'rp');
+  const x = sent(s, d); assert.deepEqual([Object.keys(x.wire), Object.keys(x.check.entries), x.lost.length], [['k1'], ['k1'], 1]); assert.equal(lostText({ kind: 'place' }, x.lost[0]), '8 مساءً · القاعة الصغرى');
+  assert.equal(lostText({ kind: 'place' }, { req: 'rp', was: { time: '8' }, time: '8' }), ''); assert.equal(lostText({ kind: 'list' }, { req: 'rl', closed: true }), 'اكتملت القائمة');
 });
 
 const server = (fail) => createClient('https://x.test', 'k', { auth: { persistSession: false }, global: { fetch: async (url) => { const u = new URL(url), code = /\/wb_items$/.test(u.pathname) && u.searchParams.get('select') === 'card_return_on' ? fail : null;
