@@ -43,7 +43,28 @@ export function unifiedBlock(full, kind, id, action) {
   }
   if (action !== 'delete') return null;
   const old = rows.find(r => same(r.unified_into, id));
-  return old ? `وُحّد فيه «${S(old.name)}». تراجع عن التوحيد قبل الحذف` : null;
+  if (old) return `وُحّد فيه «${S(old.name)}». تراجع عن التوحيد قبل الحذف`;
+  /* حذف المنتج يبدأ بأعماله: يُمنع قبل أولها لا في منتصفها */
+  const kid = k === 'work' && rows.find(r => same(r.parent_item_id, id) && !r.deleted_at && (r.unified_into != null || rows.some(x => same(x.unified_into, r.id))));
+  return kid ? `فيه عمل موحّد: «${S(kid.name)}». تراجع عن التوحيد قبل الحذف` : null;
+}
+
+/* قبل أول كتابة في عملية من خطوات كثيرة: ترفض كلها إن كانت خطوة منها يرفضها wb_unify_guard، فلا تقف في منتصفها.
+   ops: [{ table, id, patch }] أو [{ table, id, op: 'remove' }]، بترتيب تنفيذها */
+const PLACE = new Set(['entity_id', 'parent_id', 'parent_item_id', 'portfolio_override_id', 'updated_at']);
+export function checkUnified(full, ops = []) {
+  if (!unifyOn(full)) return;
+  const gone = new Set(), moved = new Map(), all = works(full), stop = (why) => { throw Object.assign(new Error(why), { code: 'UNIFIED' }); };
+  for (const o of ops) {
+    const k = KIND[o.table], rows = k === 'work' || k === 'brand' ? rowsOf(full, k) : [], row = rows.find(r => same(r.id, o.id));
+    if (o.op === 'remove' || o.patch?.deleted_at) {
+      if (row) { const old = rows.find(r => same(r.unified_into, o.id)); if (row.unified_into != null) stop(unifiedBlock(full, k, o.id, 'restore')); if (old) stop(`وُحّد فيه «${S(old.name)}». تراجع عن التوحيد قبل الحذف`); gone.add(S(o.id)); }
+      if (k === 'concept') { const w = all.find(r => !r.deleted_at && !gone.has(S(r.id)) && same(moved.has(S(r.id)) ? moved.get(S(r.id)) : r.parent_id, o.id) && (r.unified_into != null || all.some(x => same(x.unified_into, r.id)))); if (w) stop(`فيه عمل موحّد: «${S(w.name)}». تراجع عن التوحيد قبل الحذف`); }
+    } else if (row && o.patch) {
+      if (row.unified_into != null && Object.keys(o.patch).some(c => (k !== 'work' || !PLACE.has(c)) && JSON.stringify(o.patch[c] ?? null) !== JSON.stringify(row[c] ?? null))) stop(unifiedBlock(full, k, o.id, 'restore'));
+      if (k === 'work' && 'parent_id' in o.patch) moved.set(S(o.id), o.patch.parent_id);
+    }
+  }
 }
 
 /* ─── الاستعادة من نسخة: الأزواج الموحدة نفسها هنا وهناك، وإلا لا يُكتب شيء ─── */

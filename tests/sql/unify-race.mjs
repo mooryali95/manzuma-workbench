@@ -71,6 +71,8 @@ const jobs = [
   worker('تسليم القرار', 1, async (as, id, c) => { await c.exec(`set session_replication_role=replica; update wb_decisions set ruya_change_order_id=null,change_verdict=null where ruya_change_order_id is not null; set session_replication_role=origin`); }, 60),
   worker('الميزانية', 1, async (as) => { await as(`update wb_item_finance set kpi_actual=$1 where item_id in ('old','plan')`, [String(seq)]); }),
   worker('خطر ومرحلة', 2, async (as, id) => { await as(`insert into wb_risks(id,item_id,title,likelihood,impact) values($1,$2,'خطر',1,1)`, [id, pick()]); kept.push(['wb_risks', id]); await as(`update wb_project_phases set progress=(progress+1)::int%100 where item_id=$1`, [pick()]); }),
+  worker('مكان القديم', 1, async (as) => { await as(`update wb_items set parent_id=$1 where id='old'`, [any(['ca', 'cc'])]); }),
+  worker('مهمة على مرحلة', 2, (as, id) => save('wb_tasks', async () => { await as(`insert into wb_tasks(id,owner_id,title,link_level,link_id,phase_id) select $1,$2,'مهمة','item',p.item_id,p.id from wb_project_phases p where p.id=$3`, [id, ME(2), any(['ph1', 'ph2'])]); return id; })),
   worker('اسم العمل', 2, async (as) => { await as(`update wb_items set description=$1 where id=$2`, ['وصف ' + seq, pick()]); }),
 ];
 /* كل لحظة يُقرأ فيها: التوحيد قائم ⇒ لا صف على المخفي */

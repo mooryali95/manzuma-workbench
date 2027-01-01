@@ -236,6 +236,7 @@ await part('S12', async (T) => {
   await T.db.exec(`update wb_portfolios set council_id='b' where id='pc'; update wb_concepts set council_id='b' where id='cc'`); assert.equal(await T.as(2, `select wb_unify_said('wb_items','old')`), 'وُحّد «ملكة الباحث» في «سجل لا تصل إليه». تراجع عن التوحيد أولاً'); assert.match(await T.as(2, `select wb_unify_said('wb_concepts','cc')`), /سجل لا تصل إليه/);
   await T.db.exec(`update wb_portfolios set council_id='b' where id='pa'; update wb_concepts set council_id='b' where id='ca'`); assert.equal(await T.as(2, `select wb_unify_said('wb_items','plan')`), 'وُحّد فيه «سجل لا تصل إليه». تراجع عن التوحيد قبل الحذف');
   /* حساب بلا دور: لا اسم براند ولا عمل من رسالة الرفض */
+  await T.db.exec(`update wb_portfolios set council_id='a' where id in ('pa','pc'); update wb_concepts set council_id='a' where id in ('ca','cc')`);
   for (const n of [6, 9]) for (const q of [`insert into wb_brand_orgs(id,brand_id,org_id) values('zz${n}','bs','ob')`, `insert into wb_items(id,name,entity_type,parent_item_id) values('zz${n}','س','مبادرة','old')`, `select wb_unify_said('wb_items','old')`, `select wb_unify_said('wb_items','plan')`, `select wb_unify_said('wb_brands','bs')`, `select wb_unify_said('wb_concepts','ca')`])
     { const said = await T.as(n, q).then(S => String(S), (e) => e.message); assert.ok(!/ملكة|براند قديم|براند الخطة/.test(said), `${n}: ${said}`); }
   await no(T.as(2, `insert into wb_brand_orgs(id,brand_id,org_id) values('zz2','bs','ob')`), /وُحّد «براند قديم» في «براند الخطة»/);

@@ -11,6 +11,7 @@ import { PHASE_KINDS } from '../phase-kind.js';
 import { inOneOp } from '../one-op.js';
 import { runBulk } from './bulk-bar.js';
 import { confirmDiff } from './impact-dialog.js';
+import { checkUnified } from '../work-merge-model.js';   /* v6_120 */
 import { toastSuccess, toastError } from './toast.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -23,6 +24,7 @@ const makeId = (p) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 
 const run = (store, ops) => inOneOp(store, (s) => runOps(s, ops));   /* عملية واحدة في السجل */
 async function runOps(store, ops) {
+  checkUnified(store.full, ops);
   const done = [];
   for (const o of ops) {
     if (o.op === 'create') { await store.actCreate(o.table, o.record); done.push(o); }
