@@ -67,6 +67,8 @@ const N = (page, slot) => page.locator(`[data-slot="${slot}"] [data-wp-n]`).firs
 const top = (page, sel) => page.evaluate(s => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [Math.round(r.top), Math.round(r.bottom)] : null; }, sel);
 const over = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 const focusAttr = (page) => page.evaluate(() => { const a = document.activeElement; return a && a !== document.body ? [...a.attributes].filter(x => x.name.startsWith('data-')).map(x => `${x.name}=${x.value}`)[0] || a.tagName : 'body'; });
+/* التركيز ينتقل بعد الرسم، فيُنتظر وصوله لا وقت ثابت: قد يسبقه الفحص على جهاز بطيء */
+const focusOn = async (page, re, not = '') => { let f = ''; for (let i = 0; i < 60; i++) { f = await focusAttr(page); if (re.test(f) && f !== not) return [true, f]; await page.waitForTimeout(50); } return [false, f]; };
 const LS = (page, tb) => page.evaluate(t => JSON.parse(localStorage.getItem('manzuma_wb_v4'))[t] || [], tb);
 const btn = (page, name) => page.getByRole('button', { name, exact: true });
 async function until(page, fn, arg, ms = 5000) { return page.waitForFunction(fn, arg, { timeout: ms, polling: 60 }).then(() => true, () => false); }
@@ -158,8 +160,8 @@ async function tasks(page, w) {
   const id = (await LS(page, 'tasks')).find(t => t.title === 'مراجعة العقد')?.id;
   await page.locator(`[data-wt-tick="task:${id}"]`).click();
   check(await toast(page, 'أُنجزت «مراجعة العقد»') && await until(page, () => document.querySelector('[data-slot="ready"] [data-wp-n]')?.dataset.wpN === '1'), 'الإنجاز: تنبيه وانتقال إلى «الجاهز»', await N(page, 'ready'));
-  await page.waitForTimeout(200);
-  check(/^data-wt-tick=task:|^data-wp-sum=/.test(await focusAttr(page)), 'التركيز انتقل إلى الخانة التالية', await focusAttr(page));
+  const [moved, at] = await focusOn(page, /^data-wt-tick=task:|^data-wp-sum=/, `data-wt-tick=task:${id}`);
+  check(moved, 'التركيز انتقل إلى الخانة التالية', at);
   await undo(page);
   check(await N(page, 'ready') === '0' && await N(page, 'left') === '6', '«تراجع» يعيدها');
   await reload(page);
@@ -369,7 +371,7 @@ async function review(browser, w, h) {
   phases.push({ id: 'm3', item_id: 'ie', name_ar: 'معلم فات', start_date: day(-2), end_date: day(-2), status: 'not_started', is_milestone: true, sort_order: 0 }, { id: 'g', item_id: 'ig', name_ar: 'إعداد', start_date: day(0), end_date: day(9), status: 'not_started', sort_order: 0 });
   const tasks = ['x1', 'x2', 'x3'].map((id, i) => ({ id, title: 'مهمة ' + id, link_level: 'item', link_id: 'il', owner_id: null, done: false, source: 'manual', confidence: 'confirmed', due_date: day(i + 1), created_at: NOW }));
   const { ctx, page } = await open(browser, { w, h, seed: { project_phases: phases, tasks, products: [...FIXTURE.products, work('po', 'منتج وحيد', 'منتج', { orbit_owner: 'أحمد العمري' })] }, hash: '#item?id=il&tab=plan' });
-  const is = async (want, msg) => { await page.waitForTimeout(450); const f = await focusAttr(page); check(f === want, msg, f); };
+  const is = async (want, msg) => { await page.waitForTimeout(450); const [ok, f] = await focusOn(page, { test: x => x === want }); check(ok, msg, f); };
   /* التركيز */
   await page.locator('[data-wt-edit="x1"]').focus(); await page.keyboard.press('Enter'); await page.locator('#modal-body [data-name="title"]').fill('مهمة أولى'); await page.locator('#modal-confirm').click();
   await is('data-wt-edit=x1', 'بعد حفظ تعديل المهمة: زرها نفسه');
@@ -383,7 +385,7 @@ async function review(browser, w, h) {
   await is('data-wp-stage=phase', 'بعد إضافة مرحلة: زر الإضافة');
   const extra = (await LS(page, 'project_phases')).find(x => x.name_ar === 'إضافية').id;
   await page.locator(`[data-wp-del="${extra}"]`).focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(250); await page.locator('#modal-confirm').click();
-  await page.waitForTimeout(450); check(/^data-wp-(del|head)=/.test(await focusAttr(page)), 'بعد حذف مرحلة: جارتها أو العنوان', await focusAttr(page));
+  const [near, where] = await focusOn(page, /^data-wp-(del|head)=/, `data-wp-del=${extra}`); check(near, 'بعد حذف مرحلة: جارتها أو العنوان', where);
   /* السطر والقائمة، والمضاف أولاً */
   const left = () => page.locator('[data-wp-line] a').nth(1).innerText(), l0 = parseInt((await left()).replace(/\D+/g, ''), 10);
   await page.locator('[data-wp-title]').fill('الأحدث'); await page.locator('[data-wp-title]').press('Enter'); await seen(page, 'الأحدث', '[data-wp-mine]');
