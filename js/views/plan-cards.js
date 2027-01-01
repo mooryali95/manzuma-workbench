@@ -108,13 +108,13 @@ const NO_ANSWER = 'لم يُسأل بعد';
 function waitingRow(c, r, e, p, ok, ctx) {
   const d = { c: c.id, r: r.id, e: e.id }, said0 = ui.codes.get(e.id), free = p.vacant;
   const code = said0 && (!SEAT_CODES.has(said0.code) || said0.key === p.seatsKey) ? said0 : null;   /* تغيّرت المقاعد بعد الرد: لم يعد صحيحاً */
-  const ask = e.ask === 'ready' ? `<p class="plc-soft">لا أحد بهذا الاسم في الموارد. التأكيد يضيفه.</p>${ok ? btn('mem', 'أكّد', { cls: 'primary', data: d }) : ''}`
+  const ready = e.ask === 'ready', ask = ready ? ''
     : `<div class="plc-ask">${e.people.map(x => `<div><p>${x.seat ? `«${esc(x.label)}» له المقعد ${x.seat} من قبل.` : `هل هو «${esc(x.label)}»؟`} <span>${esc(x.why)}</span></p>${ok ? btn('mem', x.seat ? 'اربطه' : 'نعم، هو', { data: { ...d, person: x.id } }) : ''}</div>`).join('')}
       ${ok ? btn('mem', 'شخص جديد', { data: { ...d, fresh: 1 } }) : ''}</div>`;
   const said = code && (code.code === 'full' ? `${fullText(code.seats)}. <a href="#council?id=${attr(encodeURIComponent(p.council?.id || ''))}&sec=seats">افتح صفحة المجلس</a>` : esc(CODE_TEXT[code.code] || 'لم يُؤكَّد'));
-  return `<li class="plc-ent plc-wait" data-entry="${attr(e.id)}"><div class="plc-ent-t"><b>${esc(e.name)}</b> ${soft(dots(esc(e.org), esc(e.title)))} ${answerChip(e, ctx)}<small>${by(e, ctx)}</small></div>
+  return `<li class="plc-ent plc-wait" data-entry="${attr(e.id)}"><div class="plc-ent-t"><b>${esc(e.name)}</b> ${soft(dots(esc(e.org), esc(e.title)))} ${answerChip(e, ctx)}<small>${by(e, ctx)}</small>${ready ? '<small>لا أحد بهذا الاسم في الموارد. التأكيد يضيفه.</small>' : ''}</div>
     ${said ? `<p class="plc-err" role="alert">${said}</p>` : ''}${ask}
-    ${c.write ? `<div class="plc-acts">${ok && free.length ? `<label class="plc-seat">المقعد <select data-seat="${attr(e.id)}"><option value="">تلقائي</option>${free.map(s => `<option value="${s.no}"${S(ui.seat.get(e.id)) === S(s.no) ? ' selected' : ''}>${s.no}${s.title ? ` · ${esc(s.title)}` : ''}</option>`).join('')}</select></label>` : ''}
+    ${c.write ? `<div class="plc-acts">${ready && ok ? btn('mem', 'أكّد', { cls: 'primary', data: d }) : ''}${ok && free.length ? `<label class="plc-seat">المقعد <select data-seat="${attr(e.id)}"><option value="">تلقائي</option>${free.map(s => `<option value="${s.no}"${S(ui.seat.get(e.id)) === S(s.no) ? ' selected' : ''}>${s.no}${s.title ? ` · ${esc(s.title)}` : ''}</option>`).join('')}</select></label>` : ''}
       ${ok ? btn('mem-find', 'ابحث في الموارد', { cls: 'plc-link', data: d }) : ''}${backBtn(c, r, e)}</div>` : ''}</li>`;
 }
 

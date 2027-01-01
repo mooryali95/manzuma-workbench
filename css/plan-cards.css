@@ -71,8 +71,8 @@
 .plc-ent-t{ flex:0 1 440px; min-width:0; overflow-wrap:anywhere; }
 .plc-ent-t small{ display:block; color:var(--ink-3); font-size:var(--m-sm, 12px); }
 .plc-day .plc-ent-t .plc-soft{ margin-inline-start:8px; }
-.plc-wait > .plc-acts{ flex-basis:100%; }
-.plc-ask{ flex-basis:100%; background:var(--gold-bg-soft); border-radius:var(--r-md); padding:var(--s-2) var(--s-3); display:grid; gap:var(--s-2); justify-items:start; }
+.plc-wait > .plc-acts, .plc-wait > .plc-ent-t{ flex-basis:100%; }
+.plc-ask{ flex-basis:100%; background:var(--gold-bg-soft); border-radius:var(--r-md); padding:var(--s-2) var(--s-3); display:grid; gap:var(--s-2); justify-items:start; max-width:640px; box-sizing:border-box; }
 .plc-ask > div{ display:flex; flex-wrap:wrap; align-items:center; gap:4px var(--s-3); }
 .plc-ask p{ margin:0; }
 .plc-ask p span{ color:var(--ink-3); font-size:13px; }

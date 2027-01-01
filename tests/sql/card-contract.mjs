@@ -6,6 +6,7 @@ import { cardDb, ok, U, SQL119 } from './fixtures/card-db.mjs';
 import { canOk, cardView, daysPanel, daysSeen, decideRows, membersPanel, wireDraft } from '../../js/cards-model.js';
 import { phaseDoneOn, runCard } from '../../js/cards-local.js';
 import { cardBody, newDraft } from '../../js/card-rules.js';
+import { createStore } from '../../js/card-store.js';
 
 const S = (v) => (v == null ? '' : String(v)), ME = (n) => `00000000-0000-0000-0000-00000000000${n}`, strip = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== '' && v !== false));
 const ENTRY = ['id', 'req_id', 'item_id', 'person_id', 'channel', 'state', 'name', 'title', 'stage', 'value_text', 'reason', 'decided_by', 'individual_id', 'seat_id'], ENTRY119 = ['org', 'time_text', 'choice'];
@@ -14,7 +15,7 @@ const VIEW_ENTRY = ['id', 'state', 'name', 'title', 'stage', 'org', 'time', 'cho
 
 async function twin(v119) {
   const T = await cardDb(), { db, q, as, day, today } = T, opts = { answers: v119 }, ids = new Map();
-  if (v119) await db.exec(SQL119.replace("THEN jsonb_build_object('gate_on', c.e) ELSE", "THEN jsonb_build_object('gate_on', (SELECT x.e FROM wb_card_gate_calc(g.id) x)) ELSE"));   /* TEMP */
+  if (v119) await db.exec(SQL119);
   await db.exec(`insert into wb_individuals(id,name_ar) values('mgr','مسؤول أ'),('help','شريك أ'),('own','مالك البراند'),('sit','جالس أ'),('old0','اسم موجود');
     insert into wb_brands(id,name,org_id,owner_individual_id) values('b1','براند أ','oa','own');
     insert into wb_councils(id,name_ar,org_id,seat_count) values('c3','مجلس ثلاثة','oa',3),('c6','مجلس ستة','oa',6);
@@ -205,7 +206,45 @@ async function both(T, msg, card, fn = 'office_send') {
   try { await T.as(2, `select wb_card_${fn}(${a.map((_, i) => '$' + (i + 1)).join()})`, a.map(x => (typeof x === 'object' ? JSON.stringify(x) : x))); } catch (e) { why = e.message; }
   assert.ok(why, msg + ': لم يُرفض'); await T.step(msg, fn, fn === 'edit' ? { p_item: a[0], p_patch: a[1], p_seen: a[2] } : { p_item: a[0], p_person: a[1], p_key: a[2], p_card: a[3] }, { why });
 }
-async function fromPhone() {  }
+/* جسم مخزن صفحة الجوال نفسه (put ثم begin) في القاعدة والمرآة، ثم يُقرأ العرض الحقيقي: المخزن نظيف ولا شيء في «لم يصل» */
+async function fromPhone(T, N) {
+  const { v119, step, q, today, day } = T, kinds = [['qm', 'members'], ['qd', 'dates', '2030-06-12'], ['qx', 'text'], ['qt', 'tick'], ['ql', 'list'], ['qa', 'date'], ...(v119 ? [['qp', 'place'], ['qo', 'docs'], ['qc', 'decision']] : [])];
+  let n = 90; for (const [id, kind, offer] of kinds) { const row = { id, item_id: 'k1', kind, title: 'من الجوال ' + id, phase_id: null, council_id: null, sort_order: ++n, ...(v119 ? { offer_on: offer || null } : {}) }, ks = Object.keys(row), lit = (v) => (v == null ? 'null' : `'${v}'`); await T.set(`insert into wb_card_reqs(${ks.join()}) values(${ks.map(k => lit(row[k])).join()})`, s => { s.card_reqs.push({ needed: null, closed_at: null, ...row }); }); }
+  let k = 5000, sendKey = 800000 + (v119 ? 0 : 5000);
+  const phone = async (who) => {
+    let raw = null; const st = createStore({ read: () => raw, write: (x) => { raw = x; return true; }, now: () => Date.now(), uuid: () => U(sendKey++) });
+    const page = async () => ({ ok: true, person: who, today, until: '2030-12-31', cards: Object.values((await q('select wb_card_view($1) v', [who]))[0])[0] });
+    st.adopt(await page()); const rq = (id) => st.page().cards.find(c => c.id === 'k1').reqs.find(r => r.id === id), own = (id) => rq(id).entries.filter(e => e.mine !== false && e.state !== 'withdrawn');
+    const go = async (msg, skipped = []) => {
+      const b = st.begin(['k1']); assert.ok(b, msg + ': لا شيء يُرسل'); const body = b.body.cards[0], r = await step('الجوال: ' + msg, 'office_send', { p_item: 'k1', p_person: who, p_key: b.key, p_card: body });
+      assert.deepEqual(r.skipped, skipped, msg + ': المتروك'); st.landed(b.key, { ...await page(), skipped: r.skipped }); assert.deepEqual([st.rows('k1'), st.upd('k1'), st.unsent()], [{}, null, []], msg + ': المخزن نظيف'); if (!skipped.length) assert.deepEqual(st.lost(), [], msg + ': لا شيء لم يصل'); return body;
+    };
+    return { st, rq, own, go, put: (id, slot, patch) => st.put('k1', rq(id), slot, patch), refresh: async () => st.adopt(await page()) };
+  };
+  const a = await phone('mgr'), m1 = N(k++), d1 = N(k++), d2 = N(k++), l1 = N(k++);
+  a.put('qm', m1, { name: 'اسم من الجوال', title: 'عضو', stage: 'agreed', ...(v119 ? { org: 'جهة الجوال' } : {}) }); a.put('qd', d1, { on: '2030-06-12', text: 'صباحاً', ...(v119 ? { offer: '2030-06-12' } : {}) }); a.put('qd', d2, { on: '2030-06-19' });
+  a.put('qx', '', { text: 'نص' }); a.put('qt', '', {}); a.put('ql', l1, { name: 'جهة ج' }); a.put('ql', 'closed', { closed: true }); a.put('qa', '', { on: day(-1) });
+  if (v119) { a.put('qp', '', { time: '7:00 مساءً', text: 'قاعة أ' }); a.put('qo', '', { text: 'مكتب أ', on: '2030-05-20' }); a.put('qc', '', { choice: 'accepted', on: day(-1), text: 'ملاحظة' }); }
+  a.st.note('k1', 'done', 'جهّزنا القاعة'); a.st.note('k1', 'block', { block: 'yes', blocker: 'ننتظر خطاباً', ...(v119 ? { from: 'البلدية' } : { with: 'entity' }) }); await a.go('كل الأنواع');
+  a.put('qm', m1, { stage: 'approached' }); await a.go('الجواب وحده'); a.put('qm', m1, { title: '' }); await a.go('مسح الصفة'); assert.equal(a.own('qm')[0].title ?? null, null);
+  a.put('qd', d1, { text: '' }); await a.go('مسح وقت اليوم'); a.st.clear('k1', a.rq('qd'), d2); a.put('ql', 'closed', { closed: false }); await a.go('حذف يوم وفتح القائمة');
+  a.st.clear('k1', a.rq('qx'), ''); await a.go('حذف النص'); assert.equal(a.own('qx').length, 0);
+  if (!v119) { say118(T); return; }
+  a.put('qm', m1, { org: '' }); await a.go('مسح الجهة'); assert.equal(a.own('qm')[0].org ?? null, null);
+  a.put('qp', '', { time: '' }); await a.go('مسح الوقت وبقاء المكان'); assert.deepEqual([a.own('qp')[0].time ?? null, a.own('qp')[0].text], [null, 'قاعة أ']);
+  a.put('qo', '', { on: '' }); await a.go('مسح يوم الوثائق'); assert.deepEqual([a.own('qo')[0].on ?? null, a.own('qo')[0].text], [null, 'مكتب أ']);
+  a.put('qc', '', { choice: 'waiting' }); await a.go('القرار لم يصدر: بلا يوم'); assert.equal(a.own('qc')[0].on ?? null, null); a.put('qc', '', { choice: 'declined', on: today }); await a.go('ثم لم يُعتمد');
+  /* المقترح: ما وافق عليه يبقى مربوطاً بما رآه ولو غيّره المكتب، وجواب جديد يربطه بالجديد */
+  await step('المكتب يغيّر المقترح', 'edit', { p_item: 'k1', p_patch: { offers: { qd: '2030-06-26' } }, p_seen: { offers: { qd: '2030-06-12' } } }); await a.refresh();
+  a.put('qd', d1, { text: 'الظهر' }); await a.go('الوقت وحده لا يغيّر ما رآه'); assert.equal(a.own('qd')[0].offer, '2030-06-12'); const d3 = N(k++); a.put('qd', d3, { on: '2030-06-26', offer: '2030-06-26' }); await a.go('ووافق على الجديد'); assert.equal(a.own('qd').find(e => e.id === d3).offer, '2030-06-26');
+  /* «عدّله»: زميله يكتب جواباً مكان جوابه، ثم يعدّل الأول فيعود إليه */
+  const b = await phone('help'), old = b.rq('qp').entries[0]; assert.equal(old.mine, false); b.put('qp', '', { time: old.time || '', text: 'قاعة ب' }); await b.go('زميله يعدّل المكان'); assert.deepEqual(b.rq('qp').entries.map(e => [e.text, e.mine]), [['قاعة ب', true]]);
+  await a.refresh(); assert.equal(a.rq('qp').entries[0].mine, false); a.put('qp', '', { time: '8:00 مساءً', text: 'قاعة ب' }); await a.go('ويعيده الأول بوقت');
+  /* أكده المكتب: لا يُكتب فوقه إلا بجواب جديد، والمعاد يُجاب ثانية */
+  await step('أعاد المكتب القرار', 'decide', { p_rows: decideRows(a.rq('qc').entries.filter(e => e.state === 'recorded')), p_reason: 'أرفق المحضر' }); await a.refresh(); a.put('qc', '', { choice: 'declined', on: today, text: 'المحضر مرفق' }); await a.go('يجيب عن المعاد');
+  ok('v6_119: ما ترسله صفحة الجوال من مخزنها، بالمسح والمقترح و«عدّله» والمعاد');
+}
+const say118 = () => ok('v6_118 وحدها: ما ترسله صفحة الجوال من مخزنها');
 
 await run(true); await run(false);
 ok('المرآة المحلية = القاعدة، على v6_119 وعلى v6_118 وحدها');
