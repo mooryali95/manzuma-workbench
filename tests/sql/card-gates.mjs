@@ -8,6 +8,7 @@ const SEEDS = +process.env.CARD_SEEDS || 8, STEPS = +process.env.CARD_STEPS || 1
 
 /* كسور القاعدة: كل واحد يبدّل سطراً في الترحيل، ولا بد أن يفشل به هذا الفحص */
 const BREAKS = {
+  'race': ['m.since := least(m.since, now());', ''],
   'undo-p': ['SET start_date = b.s, end_date = b.e, updated_at = now() WHERE id = g.id;', "SET start_date = (p ->> 'start')::date, end_date = (p ->> 'end')::date, updated_at = now() WHERE id = g.id;"],
   'latest': ['SELECT max(x.value_on) FILTER (WHERE x.id IS DISTINCT FROM p_but) AS d', 'SELECT min(x.value_on) FILTER (WHERE x.id IS DISTINCT FROM p_but) AS d'],
   'start': ['ELSE least(m.orig_start, c.d) END, coalesce(c.d, m.orig_end)', 'ELSE m.orig_start END, coalesce(c.d, m.orig_end)'],
@@ -73,6 +74,12 @@ ok('ذاكرة ما أُكّد بـv6_118: الأصل من السجل، وتعد
 /* ═══ 2) يوم أبكر بعد يوم هو نهاية البوابة، على v6_119 نفسه ═══ */
 {
   await make('s1', '2030-05-01', '2030-05-15', ['s1a', 's1b']); const a = await pick('s1a', '2030-05-15'), b = await pick('s1b', '2030-05-06'); assert.equal(b.gate_on, '2030-05-15'); assert.deepEqual(await at('s1'), ['2030-05-01', '2030-05-15']); await undo(a.undo); assert.deepEqual(await at('s1'), ['2030-05-01', '2030-05-06']); await undo(b.undo); assert.deepEqual(await at('s1'), ['2030-05-01', '2030-05-15']); ok('يوم أبكر بعد يوم هو نهاية البوابة لا يقصّرها');
+}
+
+/* مكتبان معاً: من بدأت معاملته قبل الآخر ووصل إلى القفل بعده. ذاكرة بدأت «بعد» وقته تمثّلها هنا ساعة إلى الأمام */
+{
+  await make('w1', '2030-05-01', '2030-05-31', ['w1a', 'w1b']); await pick('w1a', '2030-05-10'); await db.exec(`update wb_card_gate_memo set since=now()+interval '1 minute' where phase_id='w1'; update wb_card_entries set decided_at=now()+interval '1 minute' where req_id='w1a'`);
+  const x = await pick('w1b', '2030-05-20'); assert.equal(x.gate_on, '2030-05-20'); await undo(x.undo); assert.deepEqual(await at('w1'), ['2030-05-01', '2030-05-10']); ok('مكتبان معاً: يوم من بدأ أولاً ووصل أخيراً يُحسب');
 }
 
 /* كل سبب أولَ نداء في جلسته: إعادة تعريف الدالة تمحو ما حفظته الجلسة، وبدونها يُخفي تأكيد «fixed» سابق خطأً في قراءة متغير لم يُملأ */
