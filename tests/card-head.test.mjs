@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cardView, headOn, officeModel, reopenEffect, wireDraft } from '../js/cards-model.js';
-import { runCard } from '../js/cards-local.js';
+import { runCard, visibleCards } from '../js/cards-local.js';
 import { cardBody, newDraft } from '../js/card-rules.js';
 import { createStore } from '../js/card-store.js';
 import { addDays, riyadhToday } from '../js/dates.js';
@@ -31,8 +31,22 @@ test('U7 «غيّر الموعد»: ما تقوله الشاشة قبل الفع
 });
 test('U8 «اطلب تعديلاً»: وحده بلا سطر الخطة، وينتظر حتى يُرد عليه، ولا يُحسب تحديث الأسبوع', () => {
   const s = base(), body = cardBody('w', { ...wireDraft(view(s), { ...newDraft('زيارة الجهة') }), ask: '  غيّروا   الاسم ' }); assert.deepEqual(body, { id: 'w', ask: 'غيّروا الاسم' });
-  s.card_updates.push({ id: 'u1', item_id: 'w', person_id: 'p1', channel: 'link', nothing: true, ask: 'غيّروا الاسم', at: new Date().toISOString(), send_key: 'k1' }); let v = view(s); assert.deepEqual(v.asks.map(a => [a.id, a.text, a.reply]), [['u1', 'غيّروا الاسم', null]]);
-  const waits = () => JSON.stringify(officeModel(s, { today }) ?? '').includes('طلب تعديل في'); assert.equal(waits(), true); s.card_updates[0].reply = 'غيّرناه'; assert.equal(waits(), false); s.features.unify = false; v = view(s); assert.equal(v.asks, undefined);
+  s.card_asks = [{ id: 'a1', item_id: 'w', person_id: 'p1', channel: 'link', text: 'غيّروا الاسم', at: new Date().toISOString(), send_key: 'k1', reply: null }]; let v = view(s); assert.deepEqual(v.asks.map(a => [a.id, a.text, a.reply]), [['a1', 'غيّروا الاسم', null]]); assert.deepEqual([v.updates.length, v.asks[0].kind], [0, 'ask']);
+  const waits = () => JSON.stringify(officeModel(s, { today }) ?? '').includes('طلب تعديل في'); assert.equal(waits(), true); s.card_asks[0].reply = 'غيّرناه'; assert.equal(waits(), false); s.features.unify = false; v = view(s); assert.equal(v.asks, undefined);
+});
+test('U8 للطلب رده وحده: لا يغلقه الرد على العائق، ولا يظهر رده في التحديثات، وله «تراجع»', () => {
+  const s = base({ card_updates: [{ id: 'u1', item_id: 'w', person_id: 'p1', channel: 'link', blocker: 'ننتظر الموافقة', at: AT, send_key: 'k1', reply: null }], card_asks: [{ id: 'a1', item_id: 'w', person_id: 'p1', channel: 'link', text: 'غيّروا الاسم', at: AT, send_key: 'k1', reply: null, reply_by: null, reply_at: null }] });
+  run(s, 'review', { p_update: 'u1', p_action: 'reply', p_text: 'نتابع' }); assert.deepEqual([s.card_asks[0].reply, officeModel(s, { today }).side.pending.length], [null, 1], 'الطلب باقٍ');
+  const u = run(s, 'ask_reply', { p_ask: 'a1', p_text: 'غيّرناه' }); assert.deepEqual([view(s).asks[0].reply, s.card_updates[0].reply, officeModel(s, { today }).side.pending.length], ['غيّرناه', 'نتابع', 0]);
+  const u2 = run(s, 'ask_reply', { p_ask: 'a1', p_text: 'وأضفنا المجلس' }); assert.throws(() => run(s, 'undo', { p: u }), /تغيّر الرد بعدك/); run(s, 'undo', { p: u2 }); assert.equal(s.card_asks[0].reply, 'غيّرناه'); run(s, 'undo', { p: u }); assert.deepEqual([s.card_asks[0].reply, s.card_asks[0].reply_by, s.card_asks[0].reply_at], [null, null, null]);
+  run(s, 'ask_reply', { p_ask: 'a1', p_text: 'تم' }); assert.throws(() => runCard(s, 'ask_reply', { p_ask: 'a1', p_text: 'رد آخر' }, { ...c, me: 'u2' }, ON), /رد زميلك/); assert.throws(() => run(s, 'ask_reply', { p_ask: 'a1', p_text: '  ' }), /اكتب الرد/);
+  assert.throws(() => runCard(s, 'ask_reply', { p_ask: 'a1', p_text: 'تم' }, { me: 'u9', owner: false, write: () => false, see: () => true }, ON), /لا تملك صلاحية/); assert.throws(() => runCard(s, 'ask_reply', { p_ask: 'a1', p_text: 'تم' }, c, { answers: true, head: false }), /فعل غير معروف/);
+  const sees = (w) => visibleCards(s, { owner: false, write: () => w, see: () => true }).card_asks.length; s.projects[0].portfolio_override_id = 'pf'; s.portfolios = [{ id: 'pf', council_id: 'c1' }]; assert.deepEqual([sees(true), sees(false)], [1, 0], 'لمن يكتب في البطاقة وحده');
+});
+test('إعادة الإضافة بمعرّفها: نفسها إن لم يتغيّر شيء، وما عُدّل أو أُزيل بعدها يُرفض ولا يُبتلع', () => {
+  const s = base(), row = { id: 'new-req-1', kind: 'docs', title: 'الوثائق' }, add = (x) => run(s, 'req_add', { p_item: 'w', p_rows: [{ ...row, ...x }] }), u = add();
+  for (const x of [{ title: 'الملفات' }, { gate: 'g' }, { kind: 'place' }]) assert.throws(() => add(x), /تغيّر المطلوب/, JSON.stringify(x)); assert.deepEqual(add({ title: ' الوثائق ' }), u); run(s, 'undo', { p: u }); assert.throws(() => add(), /تغيّر المطلوب/, 'أُزيل بعدها');
+  const day = { id: 'new-req-2', kind: 'dates', title: 'موعد', offer: addDays(today, 5) }; add(day); add(day); assert.throws(() => add({ ...day, offer: addDays(today, 6) }), /تغيّر المطلوب/); const m = { id: 'new-req-3', kind: 'members', title: 'أعضاء', council: 'c1', needed: 3 }; add(m); add(m); assert.throws(() => add({ ...m, needed: 2 }), /تغيّر المطلوب/); assert.throws(() => add({ ...m, council: 'c2' }), /تغيّر المطلوب/);
 });
 test('U8 مخزن الجوال: ضاع الرد ثم فُتحت الصفحة فلا يُرسل الطلب مرتين، والمرفوض يبقى', () => {
   let raw = null, n = 0; const make = () => createStore({ read: () => raw, write: (x) => { raw = x; return true; }, now: () => Date.parse(AT) + 864e5, uuid: () => `10000000-0000-4000-8000-00000000000${++n}` });

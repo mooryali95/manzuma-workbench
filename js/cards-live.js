@@ -13,7 +13,7 @@ import { dropToast, toastSticky } from './components/toast.js';
 
 const GAP = 5000, POLL = 45000, AFTER_EVENT = 300;
 const S = (v) => (v == null ? '' : String(v));
-const TABLES = ['card_people', 'card_reqs', 'card_updates', 'card_entries', 'council_seats'];
+const TABLES = ['card_people', 'card_reqs', 'card_updates', 'card_entries', 'card_asks', 'council_seats'];
 /* صفحة البطاقات المرسومة تضع هنا قراءة الروابط، وتنادي enter حين تُبنى من جديد */
 export const page = { links: null, enter: null };
 export const onCardsPage = (doc = globalThis.document) => !!doc?.querySelector?.('[data-plc]');

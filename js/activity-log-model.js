@@ -71,7 +71,7 @@ export const FIELD_MORE = {
   card_type:'نوع البطاقة', card_partner:'الشريك أو الجهة', card_return_on:'تُعاد في', offer_on:'اليوم المقترح', weight:'الوزن', done_on:'يوم الإغلاق', reported_on:'أُبلغ بإغلاقها', needed:'العدد المطلوب',
   phone:'الهاتف', job_title:'المسمى', responsible_id:'المسؤول', team_ids:'الفريق', follow_council_id:'المجلس المتابع',
   members_see_tasks:'كل الأعضاء يرون مهام المجلس', phase_id:'المرحلة', follow_work:'تتبع مجلس عملها', share_person_id:'أُرسلت إلى',
-  valid_from:'سارٍ من', valid_until:'سارٍ حتى', contracted_by:'تعاقد عن طريق', merged_into:'دُمج في', unified_into:'وُحّد في', ask:'طلب التعديل', withdrawn_reason:'سبب السحب', what:'ماذا', format:'الصيغة', rows:'عدد السجلات',
+  valid_from:'سارٍ من', valid_until:'سارٍ حتى', contracted_by:'تعاقد عن طريق', merged_into:'دُمج في', unified_into:'وُحّد في', withdrawn_reason:'سبب السحب', what:'ماذا', format:'الصيغة', rows:'عدد السجلات',
 };
 /* الجدول: [صيغ العدد لـ count()، بديل الاسم حين يغيب name (n = اسم العمل أو المكان من place)] */
 export const TABLE_NOUN = {

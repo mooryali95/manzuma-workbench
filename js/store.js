@@ -67,7 +67,7 @@ async function readItemMembers(adapter) {
   try { return pm.normMembers(await adapter.listItemMembers()); }
   catch (e) { console.warn('item members skipped:', e?.message); return []; }
 }
-const CARD_EVENTS = new Set(newRealtimeTables({ cards: true, councilSeats: true }));   /* جداول قناة «wb-cards» */
+const CARD_EVENTS = new Set(newRealtimeTables({ cards: true, unify: true, councilSeats: true }));   /* جداول قناة «wb-cards» */
 const NEW_SOFT = new Set(Object.values(NEW_DB_TABLE));
 /* v6_115: من يرى المهام تغيّر (مجلس العمل المتابع، أو خيار المجلس، أو ربط حساب). لا يصل حدث المهمة لمن لم يكن يراها، فتلزم قراءة كاملة */
 function audienceOf(full, p) {
