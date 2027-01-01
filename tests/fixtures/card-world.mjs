@@ -19,15 +19,15 @@ export function cardServer({ person = 'سالم التجريبي', today, until 
     let gate = null;
     if (body.gate) { const g = c.gates.find(x => x.id === body.gate.id); if (!g) refuse('stale', 'هذه البوابة لم تعد في البطاقة. حدّث الصفحة'); if (g.status === 'completed') skipped.push(old ? { gate: g.id } : { gate: g.id, why: 'closed' }); else { g.reported_on = today; gate = { gate: g.name, gate_on: body.gate.on, evidence: clean(body.gate.evidence), gate_state: 'pending' }; } }
     for (const e of body.entries || []) {
-      const r = c.reqs.find(x => x.id === e.req), all = S.entries[r.id], cur = all.find(x => x.id === e.id), rec = () => { recs[r.id] ??= { req: r.id, title: r.title, kind: r.kind, ...(MANY.includes(r.kind) ? { n: 0 } : {}) }; if (MANY.includes(r.kind)) recs[r.id].n++; };
+      const r = c.reqs.find(x => x.id === e.req), all = S.entries[r.id], cur = all.find(x => x.id === e.id), rec = (k = 1) => { recs[r.id] ??= { req: r.id, title: r.title, kind: r.kind, n: 0 }; recs[r.id].n += k; };
       if (r.kind === 'list' && 'closed' in e) { r.closed = !!e.closed; recs[r.id] ??= { req: r.id, title: r.title, kind: r.kind, n: 0 }; continue; }
       const stageOnly = r.kind === 'members' && cur && !('name' in e) && 'stage' in e && !e.remove;
       if (stageOnly && cur.by === by && ['proposed', 'returned', 'confirmed'].includes(cur.state)) { cur.stage = e.stage || 'named'; if (!old && 'org' in e) { if (clean(e.org)) cur.org = clean(e.org); else delete cur.org; } recs[r.id] ??= { req: r.id, title: r.title, kind: r.kind, stages: 1 }; continue; }
       if (cur && (cur.by !== by || ['confirmed', 'unchosen', 'withdrawn'].includes(cur.state))) { if (cur.state === 'withdrawn' && e.remove) continue; skip(e, r, cur.by !== by ? 'taken' : cur.state === 'confirmed' ? 'confirmed' : 'closed'); continue; }
       if (r.kind === 'dates' && live(r.id).some(x => x.state === 'confirmed')) { skip(e, r, 'chosen'); continue; }
-      if (e.remove) { if (cur) { withdraw(cur); rec(); } continue; }
-      /* A5: سطر جديد فوق سطر غيره: الحقل الغائب يُؤخذ منه، والفارغ يُمسح · A6: اليوم الماضي يُرفض إن تغيّر */
-      const from = cur || (!old && ['place', 'docs'].includes(r.kind) ? all.filter(x => x.by !== by && ['recorded', 'returned'].includes(x.state)).at(-1) : null);
+      if (e.remove) { if (cur) { withdraw(cur); rec(0); } continue; }
+      /* A5: سطر جديد فوق سطر حيّ، لأيٍّ كان: الحقل الغائب يُؤخذ منه، والفارغ يُمسح · A6: اليوم الماضي يُرفض إن تغيّر */
+      const from = cur || (!old && ['place', 'docs'].includes(r.kind) ? all.filter(x => ['recorded', 'returned'].includes(x.state)).at(-1) : null);
       const val = {}, take = (k, v = clean(e[k])) => { if (v) val[k] = v; }, need = (x, t) => { if (!x) refuse('invalid', t); };
       if (r.kind === 'members') { take('name'); take('title'); if (!old) take('org'); val.stage = e.stage || 'named'; need(val.name, 'اكتب اسم العضو'); }
       else if (r.kind === 'dates') { take('on'); take('text'); need(val.on, 'اختر اليوم المقترح'); need(val.on >= today, 'اليوم المقترح مضى. اختر يوماً قادماً'); if (!old) { if ('offer' in e) take('offer'); else if (cur?.on === val.on) take('offer', cur.offer); } }

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../js/card-store.js';
-import { cardBody, newDraft } from '../js/card-rules.js';
+import { LOST_WHY, cardBody, newDraft, reqRows } from '../js/card-rules.js';
 import { cardServer } from './fixtures/card-world.mjs';
 
 const T = '2027-01-05', G = (id, x = {}) => ({ id, name: 'بوابة ' + id, start: '2027-02-01', end: '2027-02-28', status: 'not_started', reported_on: null, ...x });
@@ -16,7 +16,7 @@ function device(server, { ids = { n: 0 }, clock = { t: Date.parse('2027-01-05T08
   D.open = (link = 'a') => {
     const key = 'mw.card2.' + link, s = createStore({
       read: () => disk.get(key) ?? null, write: (v) => { if (D.full) return false; disk.set(key, v); D.writes = (D.writes || 0) + 1; return true; }, now: () => clock.t, uuid: () => `id-${++ids.n}`,
-      old: () => disk.get('mw.card.' + link) ?? null, others: () => [...disk].filter(([k]) => k.startsWith('mw.card2.') && k !== key).map(([k, raw]) => ({ key: k, raw })), erase: (k) => disk.delete(k || 'mw.card.' + link) });
+      old: () => disk.get('mw.card.' + link) ?? null, others: () => [...disk].filter(([k]) => /^mw\.card2?\./.test(k) && k !== key && k !== 'mw.card.' + link).map(([k, raw]) => ({ key: k, raw })), erase: (k) => disk.delete(k || 'mw.card.' + link) });
     return s;
   };
   D.fresh = (link) => { const s = D.open(link); s.adopt(server.page()); return s; };
@@ -160,6 +160,78 @@ test('الرابط المجدَّد: ما لم يُرسل في السابق يُ
   const other = cardServer({ person: 'شخص آخر', today: T, cards: CARDS() }), z = D.open('c'); z.adopt(other.page()); assert.equal(z.left(), null, 'لا يُعرض لغيره');
   const n = D.fresh('b'); assert.match(n.left().text, /لم يُرسل/); assert.deepEqual(n.left().cards, ['براند أ']); assert.equal(n.take(), true); assert.equal(n.left(), null); assert.ok(!D.disk.has('mw.card2.a')); assert.deepEqual(ok(srv, n, ['k1']).body.cards, [{ id: 'k1', next: 'لم يُرسل' }]); assert.equal(sent(srv).filter(u => u.done).length, 1);
 });
+
+/* ─── مراجعة 704ffd5 ─── */
+const PLACE = { time: '7:00 مساءً', text: 'القاعة' };
+test('مسح الحقلين ثم كتب واحداً (1): الممسوح يبقى ممسوحاً عند المكتب، في المحفوظ وفي نسخة «عدّله»، وبعد إعادة الفتح', () => {
+  for (const reload of [false, true]) {
+    const srv = world(), D = device(srv); let s = D.fresh(); const re = () => { if (reload) s = D.fresh(); };
+    s.put('k1', R(s, 'm'), 'm1', { name: 'خالد الأول', org: 'جهة أولى', stage: 'agreed' }); s.put('k1', R(s, 'p'), '', PLACE); s.put('k1', R(s, 'o'), '', { text: 'مكتب', on: '2027-02-01' }); s.put('k1', R(s, 'l'), 'l1', { name: 'اسم', text: 'ملاحظة' }); ok(srv, s, ['k1']); srv.entries('m')[0].title = 'رئيس'; s.adopt(srv.page());
+    for (const [r, slot, a, b, v] of [['m', 'm1', 'name', 'org', 'سعد الثاني'], ['p', '', 'text', 'time', 'الفندق'], ['o', '', 'text', 'on', 'غيره'], ['l', 'l1', 'name', 'text', 'آخر']]) { s.put('k1', R(s, r), slot, { [b]: '' }); s.put('k1', R(s, r), slot, { [a]: '' }); re(); s.put('k1', R(s, r), slot, { [a]: v }); }
+    ok(srv, s, ['k1']); const one = (r, ...f) => { const e = srv.live(r).at(-1); return f.map(k => e[k] ?? ''); };
+    assert.deepEqual([one('m', 'name', 'org', 'title'), one('p', 'text', 'time'), one('o', 'text', 'on'), one('l', 'name', 'text')], [['سعد الثاني', '', ''], ['الفندق', ''], ['غيره', ''], ['آخر', '']]);
+  }
+  const srv = world(), D = device(srv); srv.write('k1', 'غيره', { id: 'k1', entries: [{ id: 'z1', req: 'p', ...PLACE }] }, 'kz', 'link'); let s = D.fresh(); s.put('k1', R(s, 'p'), '', { copy: true, ...PLACE }); s.put('k1', R(s, 'p'), '', { time: '' }); s.put('k1', R(s, 'p'), '', { text: '' });
+  assert.deepEqual(s.unsent(), [], 'نسخة أُفرغت لا تُرسل'); assert.deepEqual(s.rows('k1'), {}); s.put('k1', R(s, 'p'), '', { text: 'الفندق' }); ok(srv, s, ['k1']); assert.deepEqual(srv.live('p').map(e => [e.time, e.text]), [[undefined, 'الفندق']]); assert.deepEqual(s.lost(), []);
+});
+test('«استعمله هنا» وفي الحقل نفسه غيره (2): الأحدث يبقى، والأقدم إلى «لم يصل» بسببه', () => {
+  const srv = world(), D = device(srv), a = D.fresh('a'); a.note('k1', 'done', 'خبر طويل من السابق'); a.put('k2', R(a, 't'), '', { text: 'نص السابق' }); a.note('k1', 'next', 'نفسه');
+  const b = D.fresh('b'); D.clock.t += 5000; b.note('k1', 'done', 'كلمتان'); b.put('k2', R(b, 't'), '', { text: 'نص الجديد' }); b.note('k1', 'next', 'نفسه'); assert.equal(b.take(), true);
+  assert.equal(b.upd('k1').done, 'كلمتان'); assert.deepEqual(b.lost().map(x => [x.text, x.why]).sort(), [['خبر طويل من السابق', 'newer'], ['نص السابق', 'newer']]); assert.equal(LOST_WHY.newer, 'كتبت غيره هنا');
+});
+test('أرسلت نافذة أخرى (4): النافذة الأولى تعرف أن صفحتها أقدم، وما يُكتب بعدها يُضاف إلى جوابه الحيّ', () => {
+  const srv = world(), D = device(srv), a = D.fresh(), b = D.fresh(); assert.equal(a.behind(), 0); b.put('k1', R(b, 'p'), '', { text: 'القاعة الكبرى' }); ok(srv, b, ['k1']); a.merge(D.disk.get('mw.card2.a')); assert.ok(a.behind() > 0, 'تُقرأ الصفحة قبل الرسم');
+  a.put('k1', R(a, 'p'), '', { time: '8 مساءً' }); a.adopt(srv.page()); assert.equal(a.behind(), 0); assert.deepEqual(reqRows(R(a, 'p'), { entries: a.rows('k1') }).map(e => [e.time, e.text]), [['8 مساءً', 'القاعة الكبرى']], 'الشاشة تعرض الاثنين'); const body = ok(srv, a, ['k1']).body.cards[0].entries[0];
+  assert.deepEqual([body.time, body.text], ['8 مساءً', 'القاعة الكبرى']); assert.deepEqual(srv.live('p').map(e => [e.time, e.text]), [['8 مساءً', 'القاعة الكبرى']]);
+  /* سجّله المكتب عنه وله مسودة، أو سجّل غيره وله مسودة */
+  const w = world(), E = device(w), s = E.fresh(); s.put('k1', R(s, 'p'), '', { text: 'مكاني' }); w.write('k1', 'سالم التجريبي', { id: 'k1', entries: [{ id: 'of1', req: 'p', time: '9' }] }, 'kof', 'office'); w.write('k1', 'غيره', { id: 'k1', entries: [{ id: 'z2', req: 'o', on: '2027-02-02' }] }, 'kz', 'link');
+  s.put('k1', R(s, 'o'), '', { text: 'مكتبي' }); s.adopt(w.page()); const draw = (r) => reqRows(R(s, r), { entries: s.rows('k1') }).filter(e => e.mine !== false).map(e => [e.time ?? e.on, e.text]); assert.deepEqual([draw('p'), draw('o')], [[['9', 'مكاني']], [['2027-02-02', 'مكتبي']]]); ok(w, s, ['k1']); assert.deepEqual([w.live('p')[0].time, w.live('o')[0].on], ['9', '2027-02-02']);
+});
+test('سجل v6.118 لرابط جُدّد أو أُوقف (5): يُعرض نصه، ولصاحبه وحده', () => {
+  const rec = old118({ drafts: { k1: { ...newDraft(), done: 'خبر من الصفحة السابقة', entries: { a1: { req: 'm', name: 'عضو قديم' } } } } }), srv = world(), D = device(srv); D.disk.set('mw.card.a', rec);
+  const dead = D.open('a'); assert.match(dead.text(), /خبر من الصفحة السابقة[\s\S]*عضو قديم/, 'الرابط الموقوف'); assert.ok(D.disk.has('mw.card.a'));
+  const s = D.fresh('b'); assert.match(s.left().text, /خبر من الصفحة السابقة/); assert.equal(s.take(), true); assert.equal(s.upd('k1').done, 'خبر من الصفحة السابقة'); assert.ok(!D.disk.has('mw.card.a')); ok(srv, s, ['k1']); assert.equal(srv.live('m')[0].name, 'عضو قديم');
+  D.disk.set('mw.card.x', old118({ drafts: { k1: { ...newDraft(), done: 'لي' }, zz: { ...newDraft(), done: 'لغيره' } } })); assert.equal(D.fresh('c').left(), null, 'فيه بطاقة ليست هنا'); D.disk.set('mw.card.x', old118({ drafts: {}, forms: { nope: { id: '', name: 'اسم لغيره' } } })); assert.equal(D.fresh('c').left(), null);
+});
+test('نافذة قديمة تعيد كتابة سجلها بعد الإرسال (6): لا يُحوَّل ولا يُرسل مرتين', () => {
+  const srv = world(), D = device(srv), d = { ...newDraft(), done: 'خبر الأسبوع', block: 'no', entries: { a1: { req: 'm', name: 'عضو' }, a2: { req: 'p', text: 'مكان' } } }, rec = old118({ drafts: { k1: d } }); D.disk.set('mw.card.a', rec); ok(srv, D.fresh(), ['k1']);
+  const s0 = D.fresh(); s0.put('k1', R(s0, 'm'), 'a1', { name: 'عضو مصحّح' }); ok(srv, s0, ['k1']); D.disk.set('mw.card.a', rec); const s = D.fresh(); assert.deepEqual(s.unsent(), []); assert.deepEqual(s.lost(), []); assert.equal(srv.S.updates.k1.filter(u => u.done).length, 1);
+  const E = device(srv); E.disk.set('mw.card.a', rec); const z = E.fresh(); assert.equal(z.upd('k1'), null, 'وصل من جهاز آخر');
+});
+test('«لا يزال لم يُقرَّر» (19): جواب يُرسل وإن لم يتغير، ومرة', () => {
+  const srv = world(), D = device(srv); let s = D.fresh(); s.put('k1', R(s, 'x'), '', { choice: 'waiting' }); ok(srv, s, ['k1']); s.put('k1', R(s, 'x'), '', { choice: 'waiting' }); assert.deepEqual(s.unsent(), []);
+  s.put('k1', R(s, 'x'), '', { choice: 'waiting', again: true }); s = D.fresh(); assert.deepEqual(s.unsent(), ['k1']); const b = ok(srv, s, ['k1']); assert.ok(!('again' in b.body.cards[0].entries[0])); assert.deepEqual(s.unsent(), []); assert.equal(sent(srv).length, 2);
+});
+
+/* ─── ثابت 12: الشاشة كما عند المكتب. scr ما يراه: يُرسم كما ترسمه الصفحة، ويُكتب فيه حرفاً حرفاً بلا إعادة رسم ─── */
+const SHOWN = { p: ['time', 'text'], o: ['text', 'on'], m: ['name', 'org'], l: ['name', 'text'], t: ['text'] };
+function mirror(seed) {
+  const rnd = rng(seed), pick = (a) => a[Math.floor(rnd() * a.length)], clock = { t: Date.parse('2027-01-05T08:00:00Z') }, srv = world({ clock }), D = device(srv, { clock }), trail = []; let n = 0;
+  const cardFor = (id) => (id === 't' ? 'k2' : 'k1'), key = (id, slot) => `${id}|${slot}`;
+  const draw = (t) => { if (t.s.behind()) t.s.adopt(srv.page()); t.scr = {}; for (const id of Object.keys(SHOWN)) for (const e of reqRows(R(t.s, id), { entries: t.s.rows(cardFor(id)) })) if (e.mine !== false) t.scr[key(id, ['m', 'l'].includes(id) ? e.id : '')] = Object.fromEntries(SHOWN[id].map(f => [f, e[f] || ''])); };
+  const tab = () => { const t = { s: D.fresh() }; draw(t); return t; }, tabs = [tab(), tab()], tell = (from) => { for (const t of tabs) if (t !== from) { t.s.merge(D.disk.get('mw.card2.a')); draw(t); } };
+  const seat = (slot, id) => { while (srv.entries(id).some(e => e.id === slot && e.state === 'withdrawn')) slot += 'ج'; return slot; };   /* ما سُحب لا يعود معرّفه، كما في الصفحة */
+  const where = () => `بذرة ${seed}: ${trail.slice(-12).join(' ← ')}`;
+  const type = (t, id, slot, f, v) => {
+    const o = !t.scr[key(id, slot)] && ['p', 'o'].includes(id) && R(t.s, id).entries.find(e => e.mine === false && ['recorded', 'returned'].includes(e.state));   /* جواب غيره: «عدّله» أولاً */
+    if (o) { const c = Object.fromEntries(SHOWN[id].filter(x => o[x]).map(x => [x, o[x]])); t.s.put('k1', R(t.s, id), '', { copy: true, ...c }); t.scr[key(id, slot)] = Object.fromEntries(SHOWN[id].map(x => [x, c[x] || ''])); trail.push('عدّله ' + id); }
+    (t.scr[key(id, slot)] ??= Object.fromEntries(SHOWN[id].map(x => [x, ''])))[f] = v; t.s.put(cardFor(id), R(t.s, id), slot, { [f]: v }); trail.push(`${tabs.indexOf(t)}:${id}${slot}.${f}=${v}`); };
+  for (let i = 0; i < 24; i++) {
+    clock.t += 3000; const t = pick(tabs), z = rnd(), id = pick(Object.keys(SHOWN)), slot = ['m', 'l'].includes(id) ? seat(id + pick([1, 2]), id) : '', val = (f) => f === 'on' ? '2027-02-1' + pick([1, 2, 3]) : 'نص' + (++n);
+    if (z < 0.2) { const [a, b] = rnd() < 0.5 ? SHOWN[id] : [...SHOWN[id]].reverse(), v = b || a; type(t, id, slot, a, ''); if (b) type(t, id, slot, b, ''); type(t, id, slot, v, val(v)); tell(t); }   /* امسح هذا، وامسح ذاك، واكتب أحدهما */
+    else if (z < 0.66) { const f = pick(SHOWN[id]); type(t, id, slot, f, rnd() < 0.35 ? '' : val(f)); tell(t); }
+    else if (z < 0.74) { const r = pick(['p', 'o', 'm', 'l']), e = pick(srv.live(r).concat(null)); if (e?.by !== 'غيره' && ['proposed', 'recorded'].includes(e?.state)) { e.state = 'returned'; e.reason = 'ناقص'; trail.push('أعاد ' + r); } }
+    else if (z < 0.8) { const r = pick(['p', 'o']); srv.write('k1', pick(['غيره', 'سالم التجريبي']), { id: 'k1', entries: [{ id: 'w' + i, req: r, text: 'كتبه المكتب ' + i }] }, 'w' + i, 'office'); trail.push('كتب المكتب ' + r); for (const x of tabs) { x.s.adopt(srv.page()); draw(x); } }
+    else {
+      for (const k of Object.keys(t.scr)) { const [id, slot] = k.split('|'); if (slot && !t.scr[k].name && SHOWN[id].some(f => t.scr[k][f])) type(t, id, slot, 'name', val('name')); }   /* اسم ناقص: الصفحة تسأل عنه */
+      const lose = rnd() < 0.25, seen = structuredClone(t.scr); let b, r, turns = 0; trail.push(`${tabs.indexOf(t)}:${lose ? 'ضاع الرد' : 'أرسل'}`);
+      do { b = t.s.begin(['k1', 'k2']); if (!b) break; r = srv.send(b.body); assert.ok(r.ok, r.error + where()); if (lose && !turns) { t.s.failed(b.key, 'net'); if (rnd() < 0.5) { clock.t += 40000; t.s.adopt(srv.page()); } } else t.s.landed(b.key, r); } while (++turns < 5 && (t.s.trying() || t.s.unsent().length));
+      for (const [k, v] of Object.entries(seen)) { const [id, slot] = k.split('|'), e = srv.live(id).filter(x => x.by !== 'غيره' && (!slot || x.id === slot)).at(-1) || {}; for (const f of SHOWN[id]) assert.equal(e[f] || '', v[f], `الشاشة غير ما عند المكتب في ${id}.${f} · ${where()}`); }
+      assert.deepEqual(t.s.lost(), [], where()); for (const x of tabs) { x.s.merge(D.disk.get('mw.card2.a')); } for (const x of tabs) { if (x === t) { x.s.adopt(srv.page()); } draw(x); }
+    }
+  }
+}
+test('ثابت 12، 400 بذرة × 24 خطوة بنافذتين: ما تعرضه الشاشة هو ما عند المكتب بعد كل إرسال', () => { const only = Number(process.env.CARD_SEED || 0); for (let s = only || 1; s <= (only || 400); s++) mirror(s); });
 
 /* ─── سلسلة عشوائية ببذرة: كل نص لم يمسحه في السطور أو الملاحظات أو عند المكتب أو في lost؛ ولا نص في تحديثين؛ ولا مفتاح بجسمين ─── */
 const rng = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
