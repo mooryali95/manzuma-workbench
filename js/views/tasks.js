@@ -38,6 +38,7 @@ import { finishWithToast, reopenWithToast, tooSoon, oneKey } from '../components
 import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
 import { prefs } from '../prefs.js';
+import { unifiedKey } from '../components/work-merge-dialog.js';   /* v6_120 */
 import { currentScope, scopeCouncilIds } from '../scope.js';   /* U1 */
 import { taskPfKind, taskInOrgScope, orgTaskInCouncils, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn } from '../task-pf-model.js';   /* N1 */
 import { pfBadge, pfCtl, bindPfCtl } from '../components/task-pf.js';
@@ -199,7 +200,7 @@ function actionRow(store, a) {
 /* R5: قوائم «مهامي» بنطاقها (العقدة node/scope ونطاق الشارة) وتكليفات القرارات — المصدر الواحد للصفحة ولعدّاد قسمها في المكتب */
 export function taskLists(store, params = {}) {
   const H = store.hierarchy;
-  const scopeKey = params.node && H.nodes.has(params.node) ? params.node : null;
+  const node = unifiedKey(store.full, params.node), scopeKey = node && H.nodes.has(node) ? node : null;
   const scopeSelf = params.scope === 'self';
   const scopeOrg = scopeKey && H.nodes.get(scopeKey)?.level === 'org' ? H.nodes.get(scopeKey).id : null;
   /* تحت عمل: بأبيه الفعلي (task-core)، فسلسلة الهيكل يقطعها وضع التسطيح عن المنتج */
@@ -412,7 +413,7 @@ function bind(root, store, router, params) {
   const inp = root.querySelector('#tk-cap-in');
   const prev = root.querySelector('#tk-cap-preview');
   const pinned = () => ui.capKey && H.nodes.has(ui.capKey) ? ui.capKey : null;
-  const scopeKey = params.node && H.nodes.has(params.node) ? params.node : null;
+  const node = unifiedKey(store.full, params.node), scopeKey = node && H.nodes.has(node) ? node : null;
   const capLink = (text) => {
     const p = pinned();
     if (p) { const n = H.nodes.get(p); return { level: n.level, id: n.id, said: null, confidence: 'confirmed', alts: null, pinned: true }; }

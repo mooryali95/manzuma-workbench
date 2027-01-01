@@ -10,6 +10,7 @@
  * (رقاقة العودة والسابق/التالي في القائمة)، والرجوع يعيد الدرج مفتوحاً على موضع التمرير نفسه.
  * الأعداد من المصدر الواحد: قمرة القيادة (pulseRows) وworksAtLevel وentityGrid، فعدد الصفوف = الرقم.
  */
+import { resolveUnified } from '../work-merge-model.js';   /* v6_120 */
 import { parseDr, drValue, withDr, opsHref, workRow, worksOfKind, worksOfPortfolio, drTitle, workKind, resolveList, fromValue, itemHrefFrom, listAllowed } from '../drill-model.js';
 import { entityGrid, cellWorks } from '../entity-grid-model.js';
 import { cockpitModel, viewAccess, needSubHtml } from './cockpit.js';
@@ -103,7 +104,7 @@ function content(store, view, params, spec) {
     return { title: drTitle(spec, { full }), sub: council ? nm(council.name_ar || '') : scopeName, count: raws.length, html: list(rowsFor(store, full, raws)), ops: opsHref(spec, level) };
   }
   /* w: تفصيل عمل */
-  const found = findWork(full, spec.a);
+  const found = findWork(full, resolveUnified(full, 'work', spec.a) || spec.a);
   if (!found) return { title: 'عمل', sub: '', count: 0, html: '<p class="it-muted" data-dd-empty>العمل غير موجود أو خارج صلاحيتك.</p>', ops: opsHref(spec, level) };
   const today = riyadhToday();
   const w = rowsFor(store, full, [found.r])[0];

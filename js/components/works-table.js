@@ -27,6 +27,7 @@ import { execEdit } from '../works-table-actions.js';
 import { bulkBarHtml, bindBulkBar } from './bulk-bar.js';
 import { confirmDiff, confirmImpact } from './impact-dialog.js';
 import { offerUndo } from './undo.js';
+import { splitUnified } from './work-merge-dialog.js';   /* v6_120 */
 import { toastError, friendlyError, toastInfo } from './toast.js';
 import { closedSectionHtml } from './close-work.js';   /* C1 */
 import { visibleWorks, liveWork, archivedIn, unarchivedScope, seesPortfolios } from '../visible-works.js';
@@ -272,6 +273,11 @@ export function renderWorksTable(host, store, router, params = {}) {
   /* «استعادة» و«حذف…»: معاينة الأثر نفسها (confirmImpact) لكل جدول بالتتابع، وفيها «تراجع» كما كانت في «الإدارة» */
   const impactBulk = async (A, list) => {
     if (A.owner && !isOwnerOf(store)) { toastError('الحذف للمالك وحده'); return; }
+    /* v6_120: مرة واحدة للدفعة كلها لا لكل جدول */
+    const { keep, left } = splitUnified(store.full, 'work', list.map(r => r.id), A.key);
+    if (left) toastInfo(left);
+    list = list.filter(r => keep.includes(r.id));
+    if (!list.length) return;
     const byTable = new Map();
     for (const r of list) { if (!byTable.has(r.table)) byTable.set(r.table, []); byTable.get(r.table).push(r.id); }
     for (const ids of byTable.values()) {

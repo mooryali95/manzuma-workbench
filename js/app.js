@@ -99,6 +99,7 @@ import { crumbsForPage } from './crumbs-model.js';
 import { crumbsHtml, setCrumbGuard } from './components/crumbs.js';
 import { syncEntityBar } from './components/entity-bar.js';   /* T4 */
 import { settleEdits } from './components/edit-guard.js';   /* P1b */
+import { unifiedRoute } from './components/work-merge-dialog.js';   /* v6_120 */
 import { mark as perfMark, summary as perfSummary, progressText } from './perf.js';   /* v6.74 */
 import { routeContext } from './route-context.js';
 import { renderLazy, nextToken, currentToken } from './lazy-view.js';   /* v6.74 */
@@ -229,6 +230,16 @@ class Router {
       try { history.replaceState(history.state, '', location.pathname + location.search + (adm ? hashOf(legacy) : routeHash(legacy))); } catch {}
       this.currentRoute = legacy;
       window._markActiveNav?.();
+      return this.render(arrive);
+    }
+    /* v6_120: رابط سجل وُحّد ← السجل الباقي، بتبويبه ومستواه كما هما (قبل قراءة المستوى، فلا يُؤخذ من مكان القديم) */
+    const uni = unifiedRoute(store.full, view, params);
+    if (uni) {
+      const qs = Object.entries(uni.params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+      try { history.replaceState(history.state, '', location.pathname + location.search + '#' + view + '?' + qs); } catch {}
+      this.currentRoute = { view, params: uni.params };
+      toastInfo(`وُحّد «${uni.name}» في هذا السجل`);
       return this.render(arrive);
     }
     /* v6.64: رابط بمجلس حُذف أو دُمج أو أُرشف ← «كل المجالس»، ويُعاد كتابة الرابط بلا المجلس مع تنبيه مرة واحدة */

@@ -15,6 +15,7 @@ import { openView } from './filter-panel.js';
 import { visibleOrg } from './board-context.js';
 import { buildAdminIndex, rankAdmin, parseAdminQuery, childrenText, ADMIN_WORD, OPEN_CENTER } from '../palette-admin-model.js';
 import { prefs, strings } from '../prefs.js';
+import { unifiedKey } from './work-merge-dialog.js';   /* v6_120 */
 
 const RECENT_KEY = 'manzuma.recent';
 let access = null;
@@ -282,7 +283,7 @@ function draw(q) {
   if (!nq) {
     /* فارغ: زرتَ مؤخراً، ثم الصفحات والأوامر */
     const byRef = new Map(entries.filter(x => x.ref).map(x => [x.ref, x]));
-    const recent = recentRefs().map(r => byRef.get(r)).filter(Boolean).slice(0, 5);
+    const recent = [...new Set(recentRefs().map(r => unifiedKey(store.full, r)))].map(r => byRef.get(r)).filter(Boolean).slice(0, 5);
     const views = entries.filter(x => x.kind === 'view').slice(0, 8);
     const pages = entries.filter(x => x.kind === 'page' || x.kind === 'action');
     hits = [...recent, ...views, ...pages];

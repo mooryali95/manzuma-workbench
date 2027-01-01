@@ -52,6 +52,7 @@ import { renderHomeLine } from '../components/home-line.js';   /* S-2 */
 import { journeyStrip } from '../components/journey-strip.js';   /* N4 */
 import { canGraduate, graduatedBadgeHtml, openGraduationWizard } from '../components/graduation-wizard.js';   /* N3 */
 import { closeStateOf, splitClosed } from '../close-model.js';   /* C1 */
+import { aboutHtml, bindAbout, gearItem, oldRecordHtml, openMergePicker } from '../components/work-merge-dialog.js';   /* v6_120 */
 import { workVerdictHtml, plannerLineHtml, lateNextHtml, findGone, goneHtml, doneState } from '../components/work-verdict.js';   /* P1a */
 import { workPage } from '../components/work-plan.js';   /* P3 */
 import { peopleChips, openPeople, openFollow } from '../components/work-people.js';
@@ -75,9 +76,13 @@ function tabOf(key, kind) {
 export function renderItem(root, store, router, params = {}) {
   const ctx = itemContext(store.state, params.id) || itemContext(scopedState(store), params.id);   /* P1b: من كل البيانات الظاهرة إن غاب عن مجلس الإسقاط */
   root.innerHTML = '';
+  if (params.old === '1') {   /* v6_120: السجل القديم كما حُفظ، للقراءة */
+    const old = oldRecordHtml(store, params.id);
+    if (old) { root.innerHTML = old; return; }
+  }
   const gone = ctx ? null : findGone(store, params.id);
   if (gone && gone.state !== 'hidden') {   /* P1a: المؤرشف والمحذوف يُسمّيان بحالهما وطريقهما */
-    root.innerHTML = goneHtml(gone, { canRestore: store.canWrite && !store.isProposer && !isLeadView(), canAdmin: store.canWrite });
+    root.innerHTML = goneHtml(gone, { canRestore: !gone.raw.unified_into && store.canWrite && !store.isProposer && !isLeadView(), canAdmin: store.canWrite });
     root.querySelector('[data-gone-restore]')?.addEventListener('click', (e) => openObjectSheet({ store, router, kind: 'work', id: gone.raw.id, anchor: e.currentTarget, onDone: () => router.refresh() }));
     return;
   }
@@ -164,6 +169,7 @@ export function renderItem(root, store, router, params = {}) {
           { a: 'edit', icon: '✎', label: 'تعديل…' },
           item.planner_project_id ? { a: 'open-plan', icon: '↗', label: 'فتح خطته المربوطة' } : { a: 'link-plan', icon: '🔗', label: 'ربط خطة…' },
           kind === 'product' && { a: 'add-work', icon: '＋', label: 'مبادرة أو مشروع تحته' },
+          gearItem(store, item),
           { a: 'manage', icon: '⚙', label: 'إدارة…' },
           { sep: true },
           { a: 'delete', icon: '🗑', label: kind === 'product' && children.length ? 'حذف المنتج وأعماله…' : 'حذف…', danger: true }
@@ -204,9 +210,10 @@ export function renderItem(root, store, router, params = {}) {
       + (general ? '' : '<div data-wp-project></div>')
       + (item.orbit_decision ? `<div class="it-pending"><b>قرار منتظر</b> ${esc(item.orbit_decision)}</div>` : '')
       + (general ? '' : projectKpisHtml({ item, pct, pctSrc, decisions, openActions, ent }))
-      + `<section class="it-desc card" data-it-about><h3>عن ${{ product: 'هذا المنتج', initiative: 'هذه المبادرة', project: 'هذا المشروع' }[kind]}</h3><p>${item.description ? esc(item.description) : '<span class="it-muted">لا وصف بعد.</span>'}</p>${kind !== 'product' && linksOn(store) ? '<div class="it-home" data-home></div>' : ''}</section>`;
+      + `<section class="it-desc card" data-it-about><h3>عن ${{ product: 'هذا المنتج', initiative: 'هذه المبادرة', project: 'هذا المشروع' }[kind]}</h3><p>${item.description ? esc(item.description) : '<span class="it-muted">لا وصف بعد.</span>'}</p>${kind !== 'product' && linksOn(store) ? '<div class="it-home" data-home></div>' : ''}${aboutHtml(store, item, () => { if (panel.isConnected) router.refresh(); })}</section>`;
     if (!general) page.project(panel.querySelector('[data-wp-project]'));
     aboutExtras(panel.querySelector('[data-it-about]'));
+    bindAbout(panel, store, router, item, () => router.refresh());
   }
   else if (tab === 'works') panel.innerHTML = worksHtml(store, children, canWrite);
   else if (tab === 'plan' && general) page.plan(panel);
@@ -264,6 +271,7 @@ export function renderItem(root, store, router, params = {}) {
     else if (a === 'add-work') openQuickCreate(store, router, { level: 'initiative', parentId: item.id });
     else if (a === 'close-work') openCloseSheet(store, liveItem(), () => router.refresh());
     else if (a === 'reopen-work') reopenWork(store, liveItem(), () => router.refresh());
+    else if (a === 'unify') openMergePicker(store, router, liveItem(), { redraw: () => router.refresh() });
     else if (a === 'graduate') openGraduationWizard(store, (store.full?.products || []).find(p => String(p.id) === String(item.id)) || item, () => router.refresh());
   };
   hero.addEventListener('click', (e) => {
