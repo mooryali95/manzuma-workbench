@@ -3,7 +3,7 @@
  * كل تأكيد وإعادة ورد يمر بدالة خادمية واحدة cardCall تفحص الصلاحية وما رآه المكتب، وتعيد ما يلزم «تراجع».
  * الرابط: الرمز لا يُحفظ ولا يُكتب في الصفحة؛ يعيش داخل نقرة النسخ وحدها.
  */
-import { offerUndo } from './components/undo.js';
+import { offerUndo as offer } from './components/undo.js';
 import { toastError, toastInfo, toastSuccess } from './components/toast.js';
 import { canWriteCouncil } from './council-gate.js';
 import { writeIn } from './queue-actions.js';
@@ -13,7 +13,7 @@ import { inOneOp } from './one-op.js';
 import { own } from './own-action.js';
 import { afterAction, readCards } from './cards-live.js';
 import { uid } from './models.js';
-import { count, dayText, newDraft, sendBody } from './card-rules.js';
+import { CHOICES, count, dayText, newDraft, sendBody } from './card-rules.js';
 import { answersOn, decidable, decideRows, linkMessage, linkUrl, memberSeen, reqCouncil, withoutCards } from './cards-model.js';
 import { createPerson } from './seats-actions.js';
 import { councilOrg } from './person-add.js';
@@ -28,6 +28,12 @@ export function canWriteCard(store, item) {
   return cid != null && canWriteCouncil(store, cid);
 }
 const why = (e) => S(e?.message || e) || 'خطأ غير معروف';
+/* رسائل «تراجع» هنا: آخر اثنتين وحدهما، فلا تغطي الصفوف التالية. وما يُتراجع عنه الآن، وما يبقى حتى يُغلق، لا يُرفع */
+export function lastUndos(n = 2) {
+  const all = [...(globalThis.document?.querySelectorAll?.('.toast-container .toast-undo:not(.toast-sticky)') || [])].filter(t => !t.style.animation && !t.querySelector('[data-tu-close], .tu-btn:disabled'));
+  for (const t of all.slice(0, Math.max(0, all.length - n))) t.remove();
+}
+const offerUndo = (...a) => { const t = offer(...a); lastUndos(); return t; };
 async function call(store, fn, args = {}) {
   store.markLocalWrite();            /* بوابة «القيادة» ترفض هنا */
   store.assertOnline('cards');
@@ -58,17 +64,18 @@ export async function linksState(store) {
 
 /* ─── البوابة والرد والإعادة ─── */
 export const confirmGate = (store, card, u, after) => act(store, 'review', { p_update: u.id, p_action: 'confirm' }, `أُكدت «${u.gate_name}» في ${card.name}`, after, 'لم تُؤكَّد البوابة');
-export const returnGate = (store, card, u, reason, after) => act(store, 'review', { p_update: u.id, p_action: 'return', p_text: reason }, `أُعيدت «${u.gate_name}». السبب يظهر لصاحب البطاقة`, after, 'لم تُعَد البوابة');
-export const replyTo = (store, u, text, after) => act(store, 'review', { p_update: u.id, p_action: 'reply', p_text: text }, 'أُرسل الرد. يظهر لصاحب البطاقة', after, 'لم يُحفظ الرد');
+export const returnGate = (store, card, u, reason, after) => act(store, 'review', { p_update: u.id, p_action: 'return', p_text: reason }, `أُعيدت «${u.gate_name}» في ${card.name}. السبب يظهر لصاحب البطاقة`, after, 'لم تُعَد البوابة');
+export const replyTo = (store, card, u, text, after) => act(store, 'review', { p_update: u.id, p_action: 'reply', p_text: text }, `أُرسل الرد في ${card.name}. يظهر لصاحب البطاقة`, after, 'لم يُحفظ الرد');
 /* الأعضاء بـwb_card_return كما كانوا. وكل جواب غيرهم في v6_119 بـwb_card_decide: يقارن السطر كله، فلا يُعاد جواب تغيّر وقته أو يومه أو قراره وحده */
-export const returnEntry = (store, req, e, reason, after) => act(store, ...(answersOn(store.full) && decidable(req.kind) ? ['decide', { p_rows: decideRows([e]), p_reason: reason }]
-  : ['return', { p_entry: e.id, p_reason: reason, p_seen: e.name || e.text || e.on || '', ...(req.kind === 'members' && memberSeen(e) ? { p_seen_more: memberSeen(e) } : {}) }]), 'أُعيد بسبب. السبب يظهر لصاحب البطاقة', after, 'لم يُعَد');
+export const returnEntry = (store, card, req, e, reason, after) => act(store, ...(answersOn(store.full) && decidable(req.kind) ? ['decide', { p_rows: decideRows([e]), p_reason: reason }]
+  : ['return', { p_entry: e.id, p_reason: reason, p_seen: e.name || e.text || e.on || '', ...(req.kind === 'members' && memberSeen(e) ? { p_seen_more: memberSeen(e) } : {}) }]), `أُعيد «${e.name || req.title}» في ${card.name}. السبب يظهر لصاحب البطاقة`, after, 'لم يُعَد');
 /* تأكيد أجوبة مطلوب واحد. سبقك زميل إليها كلها: لا شيء لتراجع عنه */
-export async function confirmAnswers(store, req, entries, after) {
+const okSay = (card, req, e) => (req.kind !== 'decision' ? `أُكد «${req.title}» في ${card.name}` : `${card.name}: أُكد جواب «${req.title}»${CHOICES[e.choice] ? `: ${CHOICES[e.choice]}` : ''}`);   /* القرار بجوابه: تأكيد الجواب ليس اعتماداً */
+export async function confirmAnswers(store, card, req, entries, after) {
   try {
     const undo = await call(store, 'decide', { p_rows: decideRows(entries), p_reason: null });
     await freshCards(store);
-    if (undo?.rows?.length) offerUndo(`أُكد «${req.title}»`, undoing(store, undo, after), after); else toastInfo('مؤكد من قبل');
+    if (undo?.rows?.length) offerUndo(okSay(card, req, entries[0]), undoing(store, undo, after), after); else toastInfo(`«${req.title}» في ${card.name} مؤكد من قبل`);
     after?.();
     return undo;
   } catch (e) { toastError(`لم يُؤكَّد: ${why(e)}`); await freshCards(store, false); after?.(); return null; }
@@ -89,14 +96,14 @@ async function days(store, args, message, after) {
     return r;
   } catch (e) { toastError(`لم يُحفظ: ${why(e)}`); await freshCards(store, false); after?.(); return null; }
 }
-export const chooseDay = (store, req, seen, entry, after) => days(store, { p_req: req.id, p_seen: seen, p_pick: entry.id, p_reason: null }, (r) => `اختير ${dayText(r.on)}${DAY_SAY[r.why] || ''}${r.gate_on && r.gate_on !== r.on ? `. البوابة على ${dayText(r.gate_on)}، آخر يوم مؤكد` : ''}`, after);
-export const returnDays = (store, req, seen, reason, after) => days(store, { p_req: req.id, p_seen: seen, p_pick: null, p_reason: reason }, () => 'أُعيدت الأيام المقترحة. السبب يظهر لصاحب البطاقة', after);
+export const chooseDay = (store, card, req, seen, entry, after) => days(store, { p_req: req.id, p_seen: seen, p_pick: entry.id, p_reason: null }, (r) => `${card.name}: اختير ${dayText(r.on)}${DAY_SAY[r.why] || ''}${r.gate_on && r.gate_on !== r.on ? `. البوابة على ${dayText(r.gate_on)}، آخر يوم مؤكد` : ''}`, after);
+export const returnDays = (store, card, req, seen, reason, after) => days(store, { p_req: req.id, p_seen: seen, p_pick: null, p_reason: reason }, () => `أُعيدت الأيام المقترحة في ${card.name}. السبب يظهر لصاحب البطاقة`, after);
 
 /* ─── الأعضاء ─── */
 export const CODE_TEXT = { no_council: 'اختر المجلس أولاً، ثم أكّد الأعضاء', gone: 'تغيّرت بيانات هذا العضو. راجعها ثم أكّد', same_name: 'في الموارد شخص بهذا الاسم. هل هو نفسه؟', choose_seat: 'بقيت مقاعد لها صفات. اختر المقعد', taken: 'هذا المقعد مشغول الآن. اختر غيره' };
 export const fullText = (n) => `${n === 6 ? 'المقاعد الستة' : `المقاعد كلها (${n})`} ممتلئة`;
 /* يعيد { code? , rows: { entry: {code, free, seats} } } لما بقي بلا تأكيد */
-export async function confirmMembers(store, req, rows, after) {
+export async function confirmMembers(store, card, req, rows, after) {
   const cid = S(req.row.council_id);
   try {
     const r = await call(store, 'members', { p_req: req.id, p_rows: rows });
@@ -106,7 +113,7 @@ export async function confirmMembers(store, req, rows, after) {
     if (n) {
       const council = (store.full.councils || []).find(c => S(c.id) === cid), name = fixCouncilName(council?.name_ar) || 'المجلس';
       const note = council ? await completionNote(store, council).catch(() => '') : '';
-      offerUndo(`${n === 1 ? 'أُكد عضو وظهر' : n === 2 ? 'أُكد عضوان وظهرا' : `أُكد ${count(n, '', '', 'أعضاء', 'عضواً')} وظهروا`} في «${name}»${note || ''}`, async () => {
+      offerUndo(`${card.name}: ${n === 1 ? 'أُكد عضو وظهر' : n === 2 ? 'أُكد عضوان وظهرا' : `أُكد ${count(n, '', '', 'أعضاء', 'عضواً')} وظهروا`} في «${name}»${note || ''}`, async () => {
         await undoing(store, r.undo, after, fresh)();
         if (council) await syncCompletion(store, council).catch(() => {});
       }, after);
@@ -117,9 +124,10 @@ export async function confirmMembers(store, req, rows, after) {
 }
 
 /* ─── حدّث نيابة عنه ─── */
-/* last: آخر محاولة { key, body } تُحفظ عند المستدعي: المفتاح نفسه للنص نفسه وحده، فلا يتكرر التحديث */
+/* last: آخر محاولة { key, body } تُحفظ عند المستدعي: المفتاح نفسه للنص نفسه وحده، فلا يتكرر التحديث.
+   draft = null: المسودة لم تتغير منذ last، فيُعاد جسمها كما هو ولو وصلت أسطرها في هذه الأثناء */
 export async function officeSend(store, card, draft, last, after, say = `حُفظ تحديث ${card.name}`) {
-  const s = sendBody([{ id: card.id, draft }], last);
+  const s = draft ? sendBody([{ id: card.id, draft }], last) : last;
   try {
     const r = await call(store, 'office_send', { p_item: card.id, p_person: card.main ? S(card.main.id) : null, p_key: s.key, p_card: s.body.cards[0] });
     await freshCards(store);
@@ -305,7 +313,7 @@ export async function sendLink(store, spec, { after, undone = after, onEmpty } =
   return { ok: true, person, copied: ok };
 }
 export async function chooseCouncil(store, card, req, councilId, after) {
-  const was = req.row.council_id ?? null, c = (store.full.councils || []).find(x => S(x.id) === S(councilId)), label = `مجلس «${req.title}»: ${fixCouncilName(c?.name_ar) || ''}`;
+  const was = req.row.council_id ?? null, c = (store.full.councils || []).find(x => S(x.id) === S(councilId)), label = `${card.name}: مجلس «${req.title}» هو ${fixCouncilName(c?.name_ar) || ''}`;
   try {
     if (!c) throw new Error('اختر المجلس');
     enter(store, card.item);

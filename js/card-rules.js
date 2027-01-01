@@ -294,10 +294,10 @@ export function wireRow(req, row, stored = null) {
   const head = { ...(row.id ? { id: row.id } : {}), req: req.id };
   if (row.remove) return { ...head, remove: true };
   if ('closed' in row) return { req: req.id, closed: !!row.closed };
-  const x = overlay(req, stored, row), out = { ...head }, fields = fieldsOf(req, row, stored);
+  const x = overlay(req, stored, row), out = { ...head }, fields = fieldsOf(req, row, stored), unread = (f) => !!stored && !Object.hasOwn(stored, f);   /* حقل لم يصل في المحفوظ أصلاً: لا نعرف ما فيه، فلا نمسحه */
   if (req.kind === 'dates' && asked(req) && !Object.hasOwn(row, 'offer')) x.offer = stored && plain('on', x.on) === plain('on', stored.on) ? stored.offer : req.offer;
-  if (stored && req.kind === 'members' && ['proposed', 'confirmed'].includes(stored.state) && ['name', 'title'].every(f => plain(f, x[f]) === plain(f, stored[f]))) { for (const f of STAGE_ONLY) out[f] = plain(f, x[f]); return out; }
-  for (const f of fields) { const v = f === 'stage' && !x.stage ? '' : plain(f, x[f]); if (stored || row.copy) out[f] = f === 'stage' ? v || 'named' : v; else if (v) out[f] = v; }
+  if (stored && req.kind === 'members' && ['proposed', 'confirmed'].includes(stored.state) && ['name', 'title'].every(f => plain(f, x[f]) === plain(f, stored[f]))) { for (const f of STAGE_ONLY) { const v = plain(f, x[f]); if (v || !unread(f)) out[f] = v; } return out; }
+  for (const f of fields) { const v = f === 'stage' && !x.stage ? '' : plain(f, x[f]); if (!v && unread(f)) continue; if (stored || row.copy) out[f] = f === 'stage' ? v || 'named' : v; else if (v) out[f] = v; }
   return out;
 }
 /* هل يعرض المحفوظ هذا الجواب نفسه؟ وoffer يُقارن حين كتبه الفعل الذي يجيب عن اليوم، فالإصرار على اليوم السابق جواب جديد */

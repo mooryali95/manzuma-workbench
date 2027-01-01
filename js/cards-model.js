@@ -8,7 +8,7 @@ import { addDays, clockTime, riyadhDay, riyadhToday, stampTime } from './dates.j
 import { resolveHome } from './hierarchy-model.js';
 import { SEAT_STATES, personSeatIn, seatsOf } from './seats-model.js';
 import { candidates, labelOf, whyOf, withoutTitle, nameText } from './person-names-model.js';
-import { cardNow, dayText, latestLine, openBlocker, nextMeeting, updatedThisWeek, weekStart, membersInfo, count, wireRow } from './card-rules.js';
+import { ANSWERS, CHOICES, cardNow, cleanText, dayText, kindOf, latestLine, openBlocker, nextMeeting, reqRows, sameAnswer, updatedThisWeek, weekStart, membersInfo, count, wireRow } from './card-rules.js';
 import { brandCouncils } from './brand-journey-model.js';
 import { fixCouncilName } from './terms.js';
 import { normName } from './resources-model.js';
@@ -90,7 +90,7 @@ export function cardView(full, item, { canWrite = true, owner = true, today = ri
             seat: seat?.status || null, seatRow: seat, on: e.value_on || null, text: e.value_text || null, reason: e.reason || null, updated_at: e.updated_at,
             ...(v119 ? { org: e.org || null, time: e.time_text || null, choice: e.choice || null, offer: e.offer_seen || null, ok: e.state === 'recorded' && !!e.ok_at } : {}) };
         }).filter(Boolean);
-      return { id: S(r.id), title: S(r.title), kind: r.kind, gate: r.phase_id == null ? null : S(r.phase_id), row: r, entries, known: canWrite, ...(v119 ? { offer: r.kind === 'dates' && r.offer_on >= today ? r.offer_on : null } : {}),   /* من لا يكتب لا تصله السطور، فلا يُقال له «لم يُسجَّل» */
+      return { id: S(r.id), title: S(r.title), kind: r.kind, gate: r.phase_id == null ? null : S(r.phase_id), row: r, entries, known: canWrite, ...(v119 ? { offer: canWrite && r.kind === 'dates' && r.offer_on >= today ? r.offer_on : null } : {}),   /* من لا يكتب لا تصله السطور، فلا يُقال له «لم يُسجَّل» */
         ...(members ? reqCount(full, r, { canRead: canWrite, owner }) : r.kind === 'list' ? { needed: r.needed ?? null, closed: !!r.closed_at, filled: entries.filter(e => e.state === 'recorded').length } : {}) };
     });
   const updates = updatesOf(full, item.id), boss = v119 ? cardOwner(full, item) : null;
@@ -121,7 +121,7 @@ export function membersPanel(full, req) {
     declined: req.entries.filter(e => e.state === 'proposed' && e.stage === 'declined'), returned: req.entries.filter(e => e.state === 'returned'), ready: waiting.filter(e => e.ask === 'ready'), choose: waiting.filter(e => e.ask !== 'ready').length, info: membersInfo(req) };
 }
 /* ─── الأيام المقترحة: المكتب يختار يوماً ───
-   where مرآة why في wb_card_dates: fixed (داخل أشهر البوابة، فيُثبَّت عليها) · outside · no_gate · no_dates · done. past: مضى فلا يُختار */
+   where مرآة why في wb_card_dates: fixed (داخل أشهر البوابة، فيُثبَّت عليها) · outside · no_gate · no_dates · done. وunknown: قد يكون خارج أشهرها. past: مضى فلا يُختار */
 export function dayWhere(gate, on) {
   if (!gate) return 'no_gate';
   if (gate.status === 'completed') return 'done';
@@ -133,10 +133,11 @@ export function daysPanel(card, req, today) {
   const gate = card.gates.find(g => g.id === req.gate) || null, has = (st) => req.entries.filter(e => e.state === st);
   const chosen = has('confirmed')[0] || null;
   const planDay = chosen && gate?.end && gate.end !== chosen.on ? gate.end : null;
-  return { gate, chosen, chosenWhere: chosen ? dayWhere(gate, S(chosen.on)) : null, planDay, offer: req.offer || null, offerPast: !chosen && !!req.row?.offer_on && req.row.offer_on < today ? req.row.offer_on : null,
-    /* موعد البوابة يوم أُكد في مطلوب آخر لها */
-    lastDay: !!planDay && card.reqs.some(r => r !== req && r.kind === 'dates' && r.gate === req.gate && r.entries.some(e => e.state === 'confirmed' && e.on === planDay)),
-    options: has('proposed').map(e => ({ ...e, where: dayWhere(gate, S(e.on)), past: S(e.on) < today })), others: has('unchosen'), returned: has('returned') };
+  /* موعد البوابة يوم أُكد في مطلوب آخر لها: أشهرها الأصلية عند الخادم وحده، فلا يُقال عن يوم إنه خارجها */
+  const lastDay = !!gate?.end && gate.end !== chosen?.on && card.reqs.some(r => r !== req && r.id !== req.id && r.kind === 'dates' && r.gate === req.gate && r.entries.some(e => e.state === 'confirmed' && e.on === gate.end));
+  const where = (on, sure = false) => { const w = dayWhere(gate, S(on)); return w === 'outside' && lastDay && !sure ? 'unknown' : w; };
+  return { gate, lastDay, chosen, chosenWhere: chosen ? where(chosen.on, chosen.on > gate?.end) : null, planDay, offer: req.offer || null, offerPast: req.known !== false && !chosen && !!req.row?.offer_on && req.row.offer_on < today ? req.row.offer_on : null,
+    options: has('proposed').map(e => ({ ...e, where: where(e.on), past: S(e.on) < today })), others: has('unchosen'), returned: has('returned') };
 }
 export const daysSeen = (panel) => panel.options.map(e => ({ id: e.id, on: e.on, text: e.text || null }));
 /* جواب اليوم مع اليوم المقترح: وافق عليه · وافق على مقترح تغيّر بعده · أو اختار بدلاً منه */
@@ -157,7 +158,48 @@ export const canOk = (e) => e.state === 'recorded' && !e.ok && e.choice !== 'wai
 /* ما ظهر على الشاشة من السطر، بلا الفارغ. يقبل سطر cardView وصف القاعدة */
 export const entrySeen = (e) => Object.fromEntries([['name', e.name], ['on', e.on ?? e.value_on], ['text', e.text ?? e.value_text], ['time', e.time ?? e.time_text], ['choice', e.choice], ['org', e.org]].filter(([, v]) => v != null && v !== ''));
 export const decideRows = (entries) => entries.map(e => ({ entry: e.id, seen: entrySeen(e) }));
-/* مسودة «حدّث نيابة عنه» كما تُرسل: كل سطر يبنيه wireRow فوق المحفوظ منه. draft.entries: { [المعرّف]: سطر بحقول نوعه كلها } */
+/* ─── مسودة «حدّث نيابة عنه» ───
+   draft.entries: { [المعرّف]: { req, was, ...ما لمسه المكتب وحده } }. was: السطر المحفوظ كما كان عند أول لمسة، أو null.
+   ما لم يُلمس لا يدخل المسودة، فيتبع آخر ما وصل. والمطلوب ذو الجواب الواحد: المسودة فوق جوابه القائم، أياً كان معرّفه */
+const isOne = (r) => !!kindOf(r.kind).one, pick = (r, e) => Object.fromEntries(kindOf(r.kind).fields.filter(f => f in e).map(f => [f, e[f]]));
+const flat = (f, v) => (f === 'stage' ? S(v) || 'named' : ['on', 'offer'].includes(f) ? S(v).slice(0, 10) : cleanText(v));
+const answerNow = (r, id) => (isOne(r) ? r.entries.filter(e => ['recorded', 'returned'].includes(e.state)).at(-1) : r.entries.find(e => e.id === id)) || null;
+const asItWas = (r, e) => e && pick(r, e);
+export function touchRow(card, draft, reqId, id, patch) {
+  const r = card.reqs.find(q => q.id === reqId), key = (isOne(r) && Object.entries(draft.entries).find(([, e]) => e.req === r.id)?.[0]) || id, old = draft.entries[key];
+  draft.entries[key] = { ...(old && !old.remove ? old : { req: r.id, was: old ? old.was : asItWas(r, answerNow(r, id)) }), ...patch };
+}
+/* المسودة كما تُعرض الآن: على معرّف الجواب القائم. وما حُذف بعد أول لمسة يبقى بما كان فيه */
+export const liveDraft = (card, draft) => ({ ...draft, entries: Object.fromEntries(Object.entries(draft.entries).map(([id, e]) => {
+  const r = card.reqs.find(q => q.id === e.req); if (!r || 'closed' in e) return [id, e];
+  const now = answerNow(r, id);
+  return now ? [now.id, e] : [id, e.was && !e.remove ? { ...e.was, ...e } : e];
+})) });
+export const answerText = (r, e) => (r.kind === 'tick' ? 'تم' : [e.name, e.org, e.title, r.kind === 'members' && ANSWERS[e.stage], CHOICES[e.choice], e.on && dayText(e.on), e.time, e.text].filter(Boolean).join(' · '));
+/* قبل الحفظ: draft ما يُرسل (بلا ما ساوى المحفوظ)، وcheck السطور كاملة للفحص،
+   وnewer ما وصل بعد أول لمسة: { req, id, now, gone, hard }. hard: يمس ما لمسه المكتب، أو مطلوباً له جواب واحد، فيُسأل عنه مرة قبل الحفظ */
+export function settleDraft(card, draft, uuid = () => crypto.randomUUID()) {
+  const entries = {}, full = {}, newer = [];
+  for (const [id, e] of Object.entries(liveDraft(card, draft).entries)) {
+    const r = card.reqs.find(q => q.id === e.req);
+    if (!r) { const { was: _w, ...rest } = e; entries[id] = full[id] = rest; continue; }
+    if ('closed' in e) { if (!!e.closed !== !!r.closed) entries[id] = full[id] = { req: r.id, closed: !!e.closed }; continue; }
+    const now = answerNow(r, id), was = e.was || null, gone = !!was && !now, own = pick(r, e), filled = (x) => kindOf(r.kind).fields.some(f => !['stage', 'offer'].includes(f) && cleanText(x?.[f]));
+    const row = reqRows(r, { entries: { [id]: e } }).find(x => x.id === id) || e, there = now?.state === 'recorded';
+    let remove = !!e.remove;
+    if (remove ? !now : r.kind === 'tick' ? !!e.ok === there
+      : (now && sameAnswer(r, own, now)) || (!filled(own) && (!now || ('offer' in r && r.kind === 'decision' && !now.choice)))) continue;   /* لا شيء، أو كالمحفوظ. والجواب القديم للقرار لا يُمسح باختيار تُرك */
+    if (r.kind === 'tick' ? !e.ok : !filled(row)) remove = true;
+    const at = gone ? uuid() : id;   /* المعرّف المسحوب لا يقبله الخادم من جديد */
+    entries[at] = { req: r.id, ...(remove ? { remove } : { ...own, ...(r.kind === 'members' && !now ? { stage: own.stage || 'named' } : {}) }) };
+    full[at] = remove ? entries[at] : { ...row, ...(r.kind === 'decision' && 'offer' in r ? { choice: row.choice || '' } : {}) };
+    const moved = kindOf(r.kind).fields.filter(f => f !== 'offer' && !(now?.state === 'confirmed' && ['name', 'title'].includes(f)) && flat(f, was?.[f]) !== flat(f, now?.[f]));
+    if (r.kind === 'dates' && r.entries.some(x => x.state === 'confirmed')) continue;
+    if (gone || (now && (was ? moved.length : isOne(r)))) newer.push({ req: r, id, now: now || was, gone, remove, hard: gone || isOne(r) || remove || moved.some(f => f in e) });
+  }
+  return { draft: { ...draft, entries }, check: { ...draft, entries: full }, newer };
+}
+/* كل سطر يبنيه wireRow فوق آخر محفوظ منه */
 export const wireDraft = (card, draft) => ({ ...draft, entries: Object.fromEntries(Object.entries(draft.entries).map(([id, e]) => {
   const r = card.reqs.find(q => q.id === e.req);
   return [id, r ? wireRow(r, { id, ...e }, r.entries.find(x => x.id === id) || null) : e];
@@ -186,7 +228,10 @@ function officeCard(full, t, row, today, write, owner = true) {
   const waits = write ? c.reqs.filter(r => !r.hidden && waitingOf(r)).map(r => ({ req: r, n: waitingOf(r) })) : [];
   return { ...c, now: cardNow(c, today), last: latestLine(c.updates), lastRow: c.updates[0] || null, blocker: openBlocker(c.updates), blockerRow: c.updates.find(u => u.blocker || u.no_blocker) || null, fresh: fresh.length > 0, pending: pendingGate(c), waits };
 }
-const waitText = (w) => (!['members', 'dates'].includes(w.req.kind) ? `جواب «${w.req.title}»` : w.req.kind === 'dates' ? count(w.n, 'يوم مقترح', 'يومان مقترحان', 'أيام مقترحة', 'يوماً مقترحاً') : count(w.n, 'اسم واحد', 'اسمان', 'أسماء', 'اسماً'));
+/* في البطاقة أكثر من مطلوب من النوع نفسه (مجلسان): يُذكر المطلوب باسمه */
+const waitText = (c, w) => { const named = !['members', 'dates'].includes(w.req.kind), n = w.req.kind === 'dates' ? count(w.n, 'يوم مقترح', 'يومان مقترحان', 'أيام مقترحة', 'يوماً مقترحاً') : count(w.n, 'اسم واحد', 'اسمان', 'أسماء', 'اسماً');
+  return named ? `جواب «${w.req.title}»` : c.reqs.filter(r => r.kind === w.req.kind).length > 1 ? `${n} في «${w.req.title}»` : n; };
+const waitLine = (c, w) => { const t = waitText(c, w); return `${t}${t.includes(' في «') ? ' · ' : ' في '}${c.name}`; };
 /* f: نطاق الكيان والمجلس والمحفظة وحده. links: من links_state أو null. canWrite(item) لكل بطاقة */
 export function officeModel(full, { f = null, links = null, today, canWrite = () => true, owner = true } = {}) {
   const all = cardItems(full), shown = all.filter(({ row }) => inScope(full, row, f));
@@ -198,7 +243,7 @@ export function officeModel(full, { f = null, links = null, today, canWrite = ()
     return { ...b, link: linkOf.get(S(b.person.id)) || null, done, updated: done === b.cards.length, at: b.cards.flatMap(c => c.updates).filter(u => same(u.person_id, b.person.id)).map(u => S(u.at)).sort().at(-1) || null }; });
   return { today, meeting: nextMeeting(today), since: weekStart(today), total: all.length, outside: all.length - shown.length, cards, blocks, orphans: cards.filter(c => !c.main), helpers: helpersOf(full, all, cards, by, links),
     side: { updated: blocks.filter(b => b.updated), missing: blocks.filter(b => !b.updated),
-      pending: cards.flatMap(c => [...(c.pending && c.write ? [{ card: c, text: `إغلاق «${c.pending.gate_name || 'البوابة'}» في ${c.name}` }] : []), ...c.waits.map(w => ({ card: c, text: `${waitText(w)} في ${c.name}` }))]),
+      pending: cards.flatMap(c => [...(c.pending && c.write ? [{ card: c, text: `إغلاق «${c.pending.gate_name || 'البوابة'}» في ${c.name}` }] : []), ...c.waits.map(w => ({ card: c, req: w.req, text: waitLine(c, w) }))]),
       blockers: cards.filter(c => c.blocker).map(c => ({ card: c, text: `${c.blocker.text} · ${c.name}` })),
       decisions: cards.filter(c => S(c.item.orbit_decision).trim()).map(c => ({ card: c, text: S(c.item.orbit_decision).trim() })) } };
 }
@@ -251,7 +296,7 @@ export function personCards(full, personId, { today, ids = [], canWrite = () => 
   return { outside: mine.length - shown.length, cards: shown.map(({ t, row, role }) => {
     const write = !!canWrite(row), c = officeCard(full, t, row, today, write, owner), his = c.updates.filter(u => same(u.person_id, personId));
     return { ...c, role: role === 'main' ? 'main' : 'contributor', asked: write ? c.now.due.map(r => r.title) : [], his: latestLine(his),
-      waiting: [...(c.pending ? [`إغلاق «${c.pending.gate_name || 'البوابة'}»`] : []), ...c.waits.map(waitText)] };
+      waiting: [...(c.pending ? [`إغلاق «${c.pending.gate_name || 'البوابة'}»`] : []), ...c.waits.map(w => waitText(c, w))] };
   }) };
 }
 

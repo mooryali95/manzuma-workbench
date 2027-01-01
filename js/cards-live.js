@@ -7,7 +7,7 @@
  *    والتحميل الكامل مثلها لكل الجداول: countWrites تعدّ كل كتابة، وloadFull يترك قراءة حُفظ شيء أثناءها.
  */
 import { migrate } from './schema.js';
-import { cardItems, cardsOn } from './cards-model.js';
+import { answersOn, cardItems, cardsOn } from './cards-model.js';
 import { own } from './own-action.js';
 import { dropToast, toastSticky } from './components/toast.js';
 
@@ -84,6 +84,9 @@ function retryLater(store, o) {
   o.later.unref?.();
 }
 
+const looked = new WeakSet();   /* متاجر أُعيد تحميلها لهذا السبب، فلا تتكرر إن بقي الجواب «لا» */
+/* طُبّق v6_119 والصفحة مفتوحة: الأسطر تصل بأعمدة لا تعرفها هذه الصفحة، فيلزم تحميل كامل يعرف الميزة قبل أي تعديل */
+const upgraded = (store, got) => !answersOn(store.full) && !looked.has(store) && !!store.reload && (got.card_reqs || []).some(r => 'offer_on' in r);
 const newest = new WeakMap();   /* المتجر ← { p }: آخر قراءة بدأت بعد فعل */
 /* يعيد true إن تغيّر شيء، و false إن لم يتغيّر أو تُركت القراءة. يرمي إن فشلت */
 export async function readCards(store) {
@@ -94,6 +97,7 @@ export async function readCards(store) {
     if (who() !== me) return false;                            /* خرج المستخدم أو تغيّر */
     if (newest.get(store) !== before) return newest.get(store).p;   /* بدأت بعدها قراءة فعلٍ أحدث */
     if (store.full !== full || cardsSig(full) !== was) continue;
+    if (upgraded(store, got)) { await store.reload(); if (!store.full.features?.cardAnswersUnread) looked.add(store); return true; }
     merge(full, got, ids); o.done = from;
     store._reapply();
     if (cardsSig(full) === was) return false;

@@ -216,7 +216,7 @@ test('سطر الإرسال: الجديد بما مُلئ، والمحفوظ ب�
   assert.deepEqual(R.wireRow(P, { id: 'a', time: '' }, e('a', 'recorded', { time: '7', text: 'القاعة' })), { id: 'a', req: 'p', time: '', text: 'القاعة' });
   assert.deepEqual(R.wireRow(O, { id: 'a', on: '' }, e('a', 'recorded', { text: 'المكتب', on: '2027-02-01' })), { id: 'a', req: 'o', text: 'المكتب', on: '' });
   assert.deepEqual(R.wireRow(M, { id: 'a', name: 'عضو مثال', org: 'جهة', stage: '' }), { id: 'a', req: 'm', name: 'عضو مثال', org: 'جهة' });
-  assert.deepEqual(R.wireRow(M, { id: 'a', stage: 'declined' }, e('a', 'confirmed', { name: 'عضو', title: 'رئيس' })), { id: 'a', req: 'm', stage: 'declined', org: '' });
+  assert.deepEqual(R.wireRow(M, { id: 'a', stage: 'declined' }, e('a', 'confirmed', { name: 'عضو', title: 'رئيس' })), { id: 'a', req: 'm', stage: 'declined' });
   assert.deepEqual(R.wireRow(M, { id: 'a', stage: 'agreed' }, e('a', 'returned', { name: 'عضو', title: 'رئيس', org: 'جهة' })), { id: 'a', req: 'm', name: 'عضو', title: 'رئيس', org: 'جهة', stage: 'agreed' }, 'المُعاد كاملاً، والصفة التي لا تُعرض تبقى');
   assert.equal(R.wireRow(D, { id: 'a', on: '2027-02-04' }).offer, '2027-02-11'); const was = e('a', 'proposed', { on: '2027-02-04', offer: '2027-02-04' });
   assert.deepEqual(R.wireRow(D, { id: 'a', text: 'عصراً' }, was), { id: 'a', req: 'd', on: '2027-02-04', text: 'عصراً', offer: '2027-02-04' }, 'الوقت وحده يُبقي ما وافق عليه'); assert.equal(R.wireRow(D, { id: 'a', on: '2027-02-04', offer: '2027-02-11' }, was).offer, '2027-02-11'); assert.equal(R.wireRow(D, { id: 'a', on: '2027-02-09' }, was).offer, '2027-02-11');
@@ -330,4 +330,11 @@ test('v6.119 (A6): يوم الوثائق الماضي يُرفض إن تغيّر
   const C = { ...O, entries: [{ ...O.entries[0], mine: false }] }; assert.equal(R.rowError(C, { id: 'b', copy: true, text: 'غيره', on: past }, T), ''); assert.match(R.rowError(C, { id: 'b', copy: true, text: 'غيره', on: '2027-01-03' }, T), /مضى/);
   assert.equal(R.rowError({ ...C, entries: [{ ...C.entries[0], state: 'returned' }] }, { id: 'b', copy: true, text: 'غيره', on: past }, T), '', 'وجواب غيره المُعاد حيّ');
   assert.equal(R.draftError({ ...R.newDraft(), entries: { a: { req: 'o', text: 'مكتب المشروع', on: past } } }, T, [O]), null); assert.equal(R.cardError({ reqs: [O] }, { a: { req: 'o', text: 'مكتب المشروع' } }, null, T), null);
+});
+test('سطر الإرسال: حقل لم يصل في المحفوظ لا يُرسل فارغاً (نافذة مفتوحة قبل v6_119)، وما وصل فارغاً يُرسل', () => {
+  const P = { id: 'p', kind: 'place' }, M = { id: 'm', kind: 'members', offer: null };
+  assert.deepEqual(R.wireRow(P, { id: 'a', text: 'قاعة أخرى' }, { id: 'a', state: 'recorded', text: 'القاعة' }), { id: 'a', req: 'p', text: 'قاعة أخرى' });
+  assert.deepEqual(R.wireRow(M, { id: 'a', stage: 'agreed' }, { id: 'a', state: 'proposed', name: 'عضو', title: '', stage: 'named' }), { id: 'a', req: 'm', stage: 'agreed' });
+  assert.deepEqual(R.wireRow(P, { id: 'a', time: '', text: 'القاعة' }, { id: 'a', state: 'recorded', text: 'القاعة', time: '7' }), { id: 'a', req: 'p', time: '', text: 'القاعة' }, 'ما مسحه يُمسح');
+  assert.deepEqual(R.wireRow(P, { id: 'a', text: 'أخرى' }, { id: 'a', state: 'recorded', text: 'القاعة', time: null }), { id: 'a', req: 'p', time: '', text: 'أخرى' });
 });

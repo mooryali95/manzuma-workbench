@@ -10,28 +10,28 @@ import { riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nameText as nm } from '../terms.js';
 import { ANSWERS, BLOCKER_WITH, CHOICES, LIMITS, LOST_WHY, OFFICE_OK, STAGES, count, dayText, draftError, gateWhen, headOf, isEmptyCard, kindOf, newDraft, planNext, reqComplete, reqRows, reqStatus, staleDay, textError } from '../card-rules.js';
-import { MIGRATION_NOTE, answersOn, blockerWhere, canOk, cardsOn, councilChoices, daysPanel, daysSeen, decidable, meetingText, memberRow, membersPanel, offerNote, officeModel, waitingOf, whenText, wireDraft } from '../cards-model.js';
-import { CODE_TEXT, canWriteCard, chooseCouncil, chooseDay, confirmAnswers, confirmGate, confirmMembers, endBlocker, fullText, isCardOwner, officeSend, replyTo, returnDays, returnEntry, returnGate } from '../cards-actions.js';
+import { MIGRATION_NOTE, answerText, answersOn, blockerWhere, canOk, cardItem, cardView, cardsOn, councilChoices, daysPanel, daysSeen, decidable, liveDraft, meetingText, memberRow, membersPanel, offerNote, officeModel, settleDraft, touchRow, waitingOf, whenText, wireDraft } from '../cards-model.js';
+import { CODE_TEXT, canWriteCard, chooseCouncil, chooseDay, confirmAnswers, confirmGate, confirmMembers, endBlocker, fullText, isCardOwner, lastUndos, officeSend, replyTo, returnDays, returnEntry, returnGate } from '../cards-actions.js';
 import { canWriteCouncil } from '../council-gate.js';
 import { canEditSeats, setSeatStatus } from '../seats-actions.js';
 import { editInOpsHtml, isLeadView } from '../components/hub-tabs.js';
 import { reasonDialog, confirm as confirmDialog } from '../components/modal.js';
-import { toastError } from '../components/toast.js';
+import { toastError, toastSuccess, toastWarn } from '../components/toast.js';
 import { parseScoped } from '../filters.js';
 import { inField } from '../auto-refresh.js';
-import { page } from '../cards-live.js';
+import { page, readCards } from '../cards-live.js';
 import { btn, chip, LINKS_OFF, linkActs, linkBarHtml, linkFlow, links, loadLinks as readLinks, retryLinks } from '../components/card-links.js';
 import { cardsDialog, peopleDialog, personDialog } from '../components/card-people.js';
 
 const S = (v) => (v == null ? '' : String(v));
-/* الحقول المفتوحة وما فيها. forms: البطاقة ← { draft, last, err, note, sending, left: ما لم يُحفظ وسببه } · seat: السطر ← المقعد المختار · codes: السطر ← ما ردّ به الخادم ومقاعد المجلس حينها
+/* الحقول المفتوحة وما فيها. forms: البطاقة ← { draft: ما لمسه وحده، last: آخر محاولة فشلت وtried: مسودتها، told: أجوبة أحدث قيلت عند الحفظ، err, note, sending, left: ما لم يُحفظ وسببه } · seat: السطر ← المقعد المختار · codes: السطر ← ما ردّ به الخادم ومقاعد المجلس حينها
    busy: فعل يُحفظ الآن، فالأزرار كلها تنتظر ولو أعيد الرسم · at: آخر زر ضُغط، يعود إليه المؤشر */
 const ui = { forms: new Map(), seat: new Map(), codes: new Map(), busy: false, at: null };
 const GATE_TONE = { done: 'good', pending: 'gold', late: 'bad', active: 'info', todo: 'mute' };
 const quote = (t, to = null) => `<p class="plc-back">أعاده المكتب${to ? ` إلى ${esc(nm(to.name_ar))}` : ''}: ${esc(t)}</p>`;
 
 /* ═══ رسّام لكل نوع مطلوب: (card, req, ctx) ← الجسم ═══ */
-const by = (e, ctx) => `${e.by ? `أضافه ${esc(nm(e.by.name_ar))}` : 'أضافه المكتب'} · ${esc(whenText(e.at, ctx.today))}`;
+const by = (e, ctx) => `${e.by ? `أضافه ${e.channel === 'office' ? 'المكتب نيابة عن ' : ''}${esc(nm(e.by.name_ar))}` : 'أضافه المكتب'} · ${esc(whenText(e.at, ctx.today))}`;
 const BACK = 'أعده بسبب', backBtn = (c, r, e) => btn('back', BACK, { cls: 'plc-link', data: { c: c.id, r: r.id, e: e.id } });
 /* سطر وأزراره بجانبه: «تأكيد» لما لم يؤكد (v6_119)، و«أعده بسبب» */
 const simpleRow = (e, text, ctx, c, r, { okChip = false } = {}) => { const act = c.write && e.state === 'recorded', ok = act && ctx.v119 && canOk(e) && r.kind !== 'list';
@@ -72,7 +72,7 @@ function datesHtml(c, r, ctx) {
   if (p.chosen) return `<p class="plc-line"><b>الموعد ${esc(dayText(p.chosen.on, { weekday: true }))}</b>${p.chosen.text ? ` · ${esc(p.chosen.text)}` : ''} ${out(p.chosenWhere)}</p>
     ${p.planDay && p.chosenWhere !== 'done' ? `<p class="plc-soft">${p.lastDay ? `البوابة على ${esc(dayText(p.planDay))}، آخر يوم مؤكد.` : `موعد البوابة في الخطة: ${esc(gateWhen(p.gate, c.reqs))}. لم يتغيّر.`}</p>` : ''}`;
   if (!p.options.length) return p.returned.length ? `${offer}<ul class="plc-ents">${p.returned.map(e => day(e)).join('')}</ul>${quote(p.returned[0].reason)}` : offer;
-  return `${offer}<p class="plc-soft">${c.write ? 'اختر يوماً واحداً.' : ''} ${p.gate?.end ? `البوابة في الخطة: ${esc(gateWhen(p.gate, c.reqs))}.` : ''}</p>
+  return `${offer}<p class="plc-soft">${c.write ? 'اختر يوماً واحداً.' : ''} ${!p.gate?.end ? '' : p.lastDay ? `البوابة الآن على ${esc(dayText(p.gate.end))}، آخر يوم مؤكد.` : `البوابة في الخطة: ${esc(gateWhen(p.gate, c.reqs))}.`}</p>
     <ul class="plc-days">${p.options.map(e => day(e, `${out(e.where)}${e.past ? chip('mute', 'مضى') : c.write ? btn('day', 'اختر هذا اليوم', { cls: 'primary', data: { c: c.id, r: r.id, e: e.id } }) : ''}`)).join('')}</ul>
     ${c.write ? `<div class="plc-acts">${btn('days-back', 'أعد الأيام بسبب', { cls: 'plc-link', data: { c: c.id, r: r.id } })}</div>` : ''}`;
 }
@@ -119,7 +119,6 @@ function waitingRow(c, r, e, p, ok, ctx) {
 }
 
 /* ═══ حدّث نيابة عنه ═══ */
-const blank = (F, e) => F.f.every(([k]) => k === 'stage' || !S(e[k]).trim());
 function fieldHtml([k, label, type, max, hint], v, at, today) {
   const id = `pcf-${at.e || 'x'}-${k}`, d = `id="${attr(id)}" data-f="${k}" data-r="${attr(at.r)}" data-e="${attr(at.e)}" data-c="${attr(at.c)}"`;
   if (type === 'check') return `<label class="plc-check"><input type="checkbox" ${d}${v ? ' checked' : ''}> ${esc(label)}</label>`;
@@ -132,17 +131,20 @@ function fieldHtml([k, label, type, max, hint], v, at, today) {
 const { declined: _no, ...STAGES_118 } = STAGES;
 /* السطور التي تُعدّل هنا: ما لم يُؤكد بعد، وما كُتب الآن */
 const editable = (r, draft) => reqRows(r, draft).filter(e => ['draft', 'proposed', 'recorded', 'returned'].includes(e.state));
+/* وصل جواب بعد أن بدأ المكتب يكتب: يُقال ما هو، ويختار. ما لم يلمسه يتبعه وحده */
+const newerHtml = (c, r, form) => settleDraft(c, form.draft).newer.filter(x => x.req.id === r.id).map(x => `<div class="plc-newer" data-newer="${attr(x.id)}" role="${form.told ? 'alert' : 'status'}"><p>${x.gone ? 'حُذف بعد أن بدأت:' : 'وصل جواب أحدث:'} <b>${esc(answerText(r, x.now))}</b></p>
+  <small>${x.gone ? 'إن حفظت كُتب من جديد كما تراه هنا.' : x.remove ? 'إن حفظت حُذف.' : 'إن حفظت بقي ما كتبته أنت، وما لم تغيّره يبقى كما وصل.'}</small>${btn('f-take', x.gone ? 'اتركه محذوفاً' : 'خذ الجواب الأحدث', { data: { c: c.id, r: r.id, e: x.id } })}</div>`).join('');
 function reqForm(c, r, form, ctx) {
-  const F = formOf(r.kind, ctx.v119), rows = editable(r, form.draft), err = form.err?.field === 'req:' + r.id ? form.err.text : '';
+  const F = formOf(r.kind, ctx.v119), draft = liveDraft(c, form.draft), rows = editable(r, draft), err = form.err?.field === 'req:' + r.id ? form.err.text : '';
   const locked = r.kind === 'dates' && r.entries.some(e => e.state === 'confirmed'), left = (form.left || []).filter(x => x.req === r.id).map(x => `<p class="plc-err" data-left>${x.text ? `<b>${esc(x.text)}</b> · ` : ''}لم يُحفظ: ${esc(x.why)}</p>`).join('');
   if (locked) return left ? `<fieldset class="plc-fs"><legend>${esc(r.title)}</legend>${left}</fieldset>` : '';
   const list = F.many ? rows : rows.slice(-1);
   if (!list.length && !F.many) list.push({ id: form.ids[r.id] ||= crypto.randomUUID() });
   const day = (e) => r.kind !== 'decision' || ['accepted', 'declined'].includes(e.choice);   /* «لم يُقرَّر بعد» بلا يوم */
   const was = (e) => { const s = ctx.v119 && r.kind === 'decision' && r.entries.find(x => x.id === e.id); return s && !s.choice && s.text ? `<p class="plc-soft">الجواب السابق: ${esc(s.text)}</p>` : ''; };
-  const row = (e) => `<div class="plc-fr">${e.state === 'returned' ? quote(e.reason, e.mine === false ? e.by : null) : ''}${was(e)}${F.f.filter(f => f[0] !== 'on' || day(e)).map(f => fieldHtml(f, f[0] === 'ok' ? (e.local ? !!e.ok : e.state === 'recorded') : was(e) && !e.local ? '' : e[f[0]], { c: c.id, r: r.id, e: e.id, v119: ctx.v119, min: ['dates', 'docs'].includes(r.kind), max: ['date', 'decision'].includes(r.kind) }, ctx.today)).join('')}${F.many ? btn('f-del', 'احذف السطر', { cls: 'plc-link', data: { c: c.id, r: r.id, e: e.id } }) : ''}</div>`;
+  const row = (e) => `<div class="plc-fr">${e.state === 'returned' ? quote(e.reason, e.mine === false ? e.by : null) : ''}${was(e)}${F.f.filter(f => f[0] !== 'on' || day(e)).map(f => fieldHtml(f, f[0] === 'ok' ? (e.local ? !!e.ok : e.state === 'recorded') : was(e) ? draft.entries[e.id]?.[f[0]] : e[f[0]], { c: c.id, r: r.id, e: e.id, v119: ctx.v119, min: ['dates', 'docs'].includes(r.kind), max: ['date', 'decision'].includes(r.kind) }, ctx.today)).join('')}${F.many ? btn('f-del', 'احذف السطر', { cls: 'plc-link', data: { c: c.id, r: r.id, e: e.id } }) : ''}</div>`;
   const close = Object.values(form.draft.entries).find(e => e.req === r.id && 'closed' in e);
-  return `<fieldset class="plc-fs"><legend>${esc(r.title)}</legend><small>${esc(kindOf(r.kind).fills)}</small>${left}
+  return `<fieldset class="plc-fs"><legend>${esc(r.title)}</legend><small>${esc(kindOf(r.kind).fills)}</small>${left}${newerHtml(c, r, form)}
     ${r.offer && !list.some(e => e.on === r.offer && e.offer === r.offer) ? `<p class="plc-offer">اليوم المقترح: <b>${esc(dayText(r.offer, { weekday: true }))}</b> ${btn('f-offer', 'المقترح مناسب', { data: { c: c.id, r: r.id } })}</p>` : ''}${list.map(row).join('')}
     ${F.many && rows.filter(e => !staleDay(r, e) && !(ctx.v119 && r.kind === 'dates' && e.mine === false)).length < F.max ? btn('f-add', `＋ ${F.many}`, { data: { c: c.id, r: r.id } }) : ''}
     ${F.close && !r.needed ? `<label class="plc-check"><input type="checkbox" data-close="${attr(r.id)}" data-c="${attr(c.id)}"${(close ? close.closed : r.closed) ? ' checked' : ''}> اكتملت القائمة</label>` : ''}
@@ -171,16 +173,18 @@ function formHtml(c, ctx) {
 }
 
 /* ═══ البطاقة والكتلة ═══ */
-const headChip = (r, gate) => (decidable(r.kind) && r.kind !== 'list' && r.entries.some(e => e.ok) ? chip('good', OFFICE_OK) : !r.known && r.kind !== 'members' ? '' : waitingOf(r) ? chip('gold', 'بانتظارك') : r.kind === 'members' && (!r.known || !reqComplete(r)) ? '' : chip(reqComplete(r) ? 'good' : 'mute', reqStatus(r, gate)));
+/* القرار المؤكد بجوابه: «لم يُعتمد · أكّده المكتب» بلون محايد. والمحجوب لا يُطلب فيه شيء */
+const okChip = (e) => (e.choice ? chip(e.choice === 'declined' ? 'mute' : 'good', `${CHOICES[e.choice]} · ${OFFICE_OK}`) : chip('good', OFFICE_OK));
+const headChip = (r, gate) => (r.hidden ? '' : decidable(r.kind) && r.kind !== 'list' && r.entries.some(e => e.ok) ? okChip(r.entries.find(e => e.ok)) : !r.known && r.kind !== 'members' ? '' : waitingOf(r) ? chip('gold', 'بانتظارك') : r.kind === 'members' && (!r.known || !reqComplete(r)) ? '' : chip(reqComplete(r) ? 'good' : 'mute', reqStatus(r, gate)));
 /* رأس ورقته كما يراه صاحبها، للقراءة. المسؤول اسم الكتلة فوقه، وما لا قيمة له لا يُذكر */
 function headHtml(c, ctx) {
-  const h = headOf(c, ctx.today), cell = (k, v, bad = false) => (v ? `<span${bad ? ' data-late' : ''}>${esc(k)}: <b>${esc(v)}</b></span>` : '');
-  return `<p class="plc-sheet" data-head>${cell(h.dateLabel, h.date)}${cell('الشريك أو الجهة', h.partner)}${cell(h.dayLabel, dayText(h.day, { weekday: true }), h.late)}</p>`;
+  const known = c.sees, h = headOf(known ? c : { ...c, reqs: c.reqs.map(r => ({ ...r, offer: null, entries: [] })) }, ctx.today), cell = (k, v, bad = false) => (v ? `<span${bad ? ' data-late' : ''}>${esc(k)}: <b>${esc(v)}</b></span>` : '');
+  return `<p class="plc-sheet" data-head>${cell(h.dateLabel, h.date)}${cell('الشريك أو الجهة', h.partner)}${known ? cell(h.dayLabel, dayText(h.day, { weekday: true }), h.late) : ''}</p>`;
 }
 function cardHtml(c, ctx) {
   const g = c.now.gate, u = c.pending, open = ui.forms.has(c.id) && c.write, act = c.write;
   const shown = c.reqs.map(r => { const body = panelOf(r.kind)(c, r, ctx), gate = c.gates.find(x => x.id === r.gate) || null, near = c.now.due.includes(r) || !g || !gate || c.gates.indexOf(gate) <= c.gates.indexOf(g);
-    return { r, body, near, html: `<section class="plc-req" data-req="${attr(r.id)}" data-kind="${attr(r.kind)}"><h4>${esc(r.title)} ${headChip(r, gate)}</h4>${body}</section>` }; });
+    return { r, body, near, html: `<section class="plc-req" data-req="${attr(r.id)}" data-kind="${attr(r.kind)}" tabindex="-1"><h4>${esc(r.title)} ${headChip(r, gate)}</h4>${body}</section>` }; });
   const now = shown.filter(x => x.body || x.near), later = shown.filter(x => !x.body && !x.near);
   const last = c.last ? `<b>${esc(whenText(c.last.at, ctx.today))}</b> · ${c.lastRow.channel === 'office' ? 'المكتب' : 'من الرابط'} · ${esc(c.last.text)}` : 'لم يصل تحديث بعد';
   return `<article class="plc-card" id="plc-${attr(c.id)}" data-card="${attr(c.id)}" tabindex="-1">
@@ -204,11 +208,11 @@ function blockHtml(b, ctx) {
     ${b.cards.map(c => cardHtml(c, ctx)).join('')}</section>`;
 }
 function sideHtml(m) {
-  const go = (id, t) => `<li><button type="button" data-go="${attr(id)}">${esc(t)}</button></li>`, group = (h, rows, none) => (rows.length || none ? `<h3>${h}</h3>${rows.length ? `<ul>${rows.join('')}</ul>` : `<p>${none}</p>`}` : '');
+  const go = (id, t, r = '') => `<li><button type="button" data-go="${attr(id)}"${r ? ` data-go-req="${attr(r)}"` : ''}>${esc(t)}</button></li>`, group = (h, rows, none) => (rows.length || none ? `<h3>${h}</h3>${rows.length ? `<ul>${rows.join('')}</ul>` : `<p>${none}</p>`}` : '');
   const s = m.side, who = (b) => go(b.cards[0].id, nm(b.person.name_ar) + (!b.updated && b.done ? ` · بقي ${b.cards.length - b.done} من ${b.cards.length}` : ''));
   return `<aside class="plc-side" id="plc-side" tabindex="-1" aria-label="ملخص الاجتماع"><p class="plc-meet">اجتماع الأسبوع · ${esc(meetingText(m.meeting))}</p>
     ${group('حدّث', s.updated.map(who), 'لا أحد بعد')}${group('لم يُحدِّث', s.missing.map(who), 'الكل حدّث')}
-    ${group('بانتظار تأكيدك', s.pending.map(x => go(x.card.id, x.text)), 'لا شيء')}${group('عوائق', s.blockers.map(x => go(x.card.id, x.text)), 'لا عوائق')}
+    ${group('بانتظار تأكيدك', s.pending.map(x => go(x.card.id, x.text, x.req?.id)), 'لا شيء')}${group('عوائق', s.blockers.map(x => go(x.card.id, x.text)), 'لا عوائق')}
     ${s.decisions.length ? `<hr><h3>قرارات الاجتماع</h3><ul>${s.decisions.map(x => `<li><a href="#item?id=${attr(encodeURIComponent(x.card.id))}">${esc(x.text)} · ${esc(x.card.name)}</a></li>`).join('')}</ul>` : ''}</aside>`;
 }
 
@@ -220,7 +224,7 @@ function refocus(tries = 8) {
   const a = document.activeElement;
   if (!ui.at || !live?.body.isConnected) return;
   if (document.querySelector('.modal[data-open="true"]')) { if (tries) setTimeout(() => refocus(tries - 1), 120); return; }   /* النافذة تُغلق بعد الحفظ بلحظة */
-  if (a && a !== document.body) return;
+  if (a && a !== document.body && !a.closest('.modal')) return;
   const same = ui.at.data && [...live.body.querySelectorAll('button[data-a]')].find(b => !b.disabled && Object.entries(ui.at.data).every(([k, v]) => b.dataset[k] === v));
   (same || document.getElementById(ui.at.card))?.focus({ preventScroll: true });
 }
@@ -234,7 +238,7 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
   const lead = isLeadView(opts), owner = isCardOwner(store), today = riyadhToday(), act = !lead;
   const can = (item) => canWriteCard(store, item), writes = (id) => owner || canWriteCouncil(store, id);
   const m = officeModel(full, { f: parseScoped(params), links: links.rows, today, canWrite: can, owner });
-  for (const c of m.cards) c.write = act && c.write;   /* «القيادة» ترى ما ترى بلا أزرار */
+  for (const c of m.cards) { c.sees = c.write; c.write = act && c.write; }   /* «القيادة» ترى ما ترى بلا أزرار */
   const ctx = { full, store, today, act, owner, writes, v119: answersOn(full) };
   body.innerHTML = `<datalist id="plc-titles">${['رئيس', 'نائب', 'أمين', 'عضو'].map(t => `<option value="${t}">`).join('')}</datalist><div class="plc" data-plc${lead ? ' data-lead' : ''}><div class="plc-main">
       ${lead && full.projects ? editInOpsHtml(m.cards.some(c => can(c.item))) : ''}
@@ -275,15 +279,15 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     linksWait = setInterval(() => { if (!inField()) { clearInterval(linksWait); linksWait = null; draw(); } }, 300);
   };
   page.links = () => loadLinks(true);
-  const tell = (label, send) => async (t) => { const bad = textError(t, label, LIMITS.text); if (bad) { toastError(bad); return false; } return !!await send(t); };   /* رُفض: تبقى النافذة بما كُتب */
+  /* فعل من داخل نافذة: المؤشر يعود بعد إغلاقها إلى الزر أو بطاقته، ولو بُنيت الصفحة من جديد بعد الحفظ بلحظة */
+  const fromWindow = (fn) => { const at = ui.at; return async (...x) => { const keep = () => { if (at) { ui.at = at; at.until = performance.now() + 3000; } }; keep(); try { return await fn(...x); } finally { keep(); setTimeout(refocus, 0); } }; };
+  const tell = (label, send) => fromWindow(async (t) => { const bad = textError(t, label, LIMITS.text); if (bad) { toastError(bad); return false; } return !!await send(t); });   /* رُفض: تبقى النافذة بما كُتب */
   if (!body._pcLinks) { body._pcLinks = true; if (!ui.busy && !(ui.at?.until > performance.now())) ui.at = null; loadLinks(!page.enter?.()); setTimeout(refocus, 0); }
   const loadAll = async () => { await readLinks(store); draw(); };
   const cardOf = (id) => m.cards.find(c => c.id === id), personOf = (id) => (full.individuals || []).find(p => S(p.id) === id);
   const setForm = (id, patch) => Object.assign(ui.forms.get(id), patch);
-  const cleanForm = (c, form) => { for (const [id, e] of Object.entries(form.draft.entries)) { const r = c.reqs.find(q => q.id === e.req); if (!r || 'closed' in e || e.remove) continue; const old = r.entries.find(x => x.id === id);
-    if (r.kind === 'tick' ? !e.ok : blank(formOf(r.kind, ctx.v119), e)) { if (old) form.draft.entries[id] = { req: r.id, remove: true }; else delete form.draft.entries[id]; } } };
   const members = async (c, r, rows) => {
-    const res = await confirmMembers(store, r, rows, null);
+    const res = await confirmMembers(store, c, r, rows, null);
     for (const x of rows) { ui.codes.delete(x.entry); ui.seat.delete(x.entry); }
     const key = membersPanel(store.full, r).seatsKey;
     for (const [id, x] of Object.entries(res.rows)) ui.codes.set(id, { ...x, key });
@@ -294,31 +298,32 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
   const ACTS = {
     gate: (c) => confirmGate(store, c, c.pending, draw),
     'gate-back': (c) => reasonDialog({ title: `إعادة «${c.pending.gate_name}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِدها', danger: false, onConfirm: tell('السبب', (t) => returnGate(store, c, c.pending, t, draw)) }),
-    reply: (c) => reasonDialog({ title: 'رد على العائق', message: 'يظهر لصاحب البطاقة.', label: 'الرد', confirmLabel: 'أرسل الرد', minLength: 2, danger: false, onConfirm: tell('الرد', (t) => replyTo(store, c.blockerRow, t, draw)) }),
-    unblock: (c) => confirmDialog({ title: 'انتهى العائق', message: `«${c.blocker.text}»\nيُسجَّل «لا عائق» باسم المكتب ويظهر لصاحب البطاقة. لا تراجع عنه.`, confirmLabel: 'سجّل «لا عائق»', onConfirm: () => endBlocker(store, c, draw) }),
-    back: (c, d) => { const e = c.reqs.flatMap(r => r.entries).find(x => x.id === d.e); reasonDialog({ title: `إعادة «${e.name || CHOICES[e.choice] || dots(e.time, e.text) || (e.on ? dayText(e.on) : 'تم')}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: BACK, danger: false, onConfirm: tell('السبب', (t) => returnEntry(store, c.reqs.find(q => q.id === d.r), e, t, draw)) }); },
-    ok: (c, d) => { const r = c.reqs.find(q => q.id === d.r); return confirmAnswers(store, r, r.entries.filter(x => x.id === d.e), draw); },
-    'ok-all': (c, d) => { const r = c.reqs.find(q => q.id === d.r); return confirmAnswers(store, r, r.entries.filter(canOk), draw); },
-    day: (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); return chooseDay(store, r, daysSeen(p), p.options.find(e => e.id === d.e), draw); },
-    'days-back': (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); reasonDialog({ title: `إعادة أيام «${r.title}»`, message: 'تُعاد الأيام كلها، والسبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِد الأيام', danger: false, onConfirm: tell('السبب', (t) => returnDays(store, r, daysSeen(p), t, draw)) }); },
+    reply: (c) => reasonDialog({ title: 'رد على العائق', message: 'يظهر لصاحب البطاقة.', label: 'الرد', confirmLabel: 'أرسل الرد', minLength: 2, danger: false, onConfirm: tell('الرد', (t) => replyTo(store, c, c.blockerRow, t, draw)) }),
+    unblock: (c) => confirmDialog({ title: 'انتهى العائق', message: `«${c.blocker.text}»\nيُسجَّل «لا عائق» باسم المكتب ويظهر لصاحب البطاقة. لا تراجع عنه.`, confirmLabel: 'سجّل «لا عائق»', onConfirm: fromWindow(() => endBlocker(store, c, draw)) }),
+    back: (c, d) => { const e = c.reqs.flatMap(r => r.entries).find(x => x.id === d.e); reasonDialog({ title: `إعادة «${e.name || CHOICES[e.choice] || dots(e.time, e.text) || (e.on ? dayText(e.on) : 'تم')}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: BACK, danger: false, onConfirm: tell('السبب', (t) => returnEntry(store, c, c.reqs.find(q => q.id === d.r), e, t, draw)) }); },
+    ok: (c, d) => { const r = c.reqs.find(q => q.id === d.r); return confirmAnswers(store, c, r, r.entries.filter(x => x.id === d.e), draw); },
+    'ok-all': (c, d) => { const r = c.reqs.find(q => q.id === d.r); return confirmAnswers(store, c, r, r.entries.filter(canOk), draw); },
+    day: (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); return chooseDay(store, c, r, daysSeen(p), p.options.find(e => e.id === d.e), draw); },
+    'days-back': (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); reasonDialog({ title: `إعادة أيام «${r.title}»`, message: 'تُعاد الأيام كلها، والسبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِد الأيام', danger: false, onConfirm: tell('السبب', (t) => returnDays(store, c, r, daysSeen(p), t, draw)) }); },
     mem: (c, d) => { const r = c.reqs.find(q => q.id === d.r), e = r.entries.find(x => x.id === d.e); return members(c, r, [memberRow(e, { ...(d.person ? { person: d.person } : {}), ...(d.fresh ? { new: true } : {}), ...seatOf(e.id) })]); },
     'mem-all': (c, d) => { const r = c.reqs.find(q => q.id === d.r); return members(c, r, membersPanel(full, r).ready.map(e => memberRow(e, seatOf(e.id)))); },
     'mem-find': (c, d) => { const r = c.reqs.find(q => q.id === d.r), e = r.entries.find(x => x.id === d.e);
-      personDialog(store, { title: `من هو «${e.name}»؟`, q: e.name, confirmLabel: 'أكّد', confirm: (person) => members(c, r, [memberRow(e, { person, ...seatOf(e.id) })]) }); },
-    ahead: (c, d) => { const p = membersPanel(full, c.reqs.find(q => q.id === d.r)), e = p.inside.find(x => x.id === d.e); return setSeatStatus(store, p.council, p.seats.find(s => s.no === e.no), d.to, { after: draw }); },
+      personDialog(store, { title: `من هو «${e.name}»؟`, q: e.name, confirmLabel: 'أكّد', confirm: fromWindow((person) => members(c, r, [memberRow(e, { person, ...seatOf(e.id) })])) }); },
+    ahead: async (c, d) => { const p = membersPanel(full, c.reqs.find(q => q.id === d.r)), e = p.inside.find(x => x.id === d.e), r = await setSeatStatus(store, p.council, p.seats.find(s => s.no === e.no), d.to, { after: draw }); lastUndos(); return r; },
     'council-new': async (c, d) => { const { councilForm } = await import('./councils.js'); councilForm(store, router, null, undefined, (made) => { if (made?.id) chooseCouncil(store, c, c.reqs.find(q => q.id === d.r), made.id, draw); }); },
     form: (c) => { if (!ui.forms.has(c.id)) ui.forms.set(c.id, { draft: newDraft(planNext(c, today)), last: null, err: null, ids: {} }); draw(); body.querySelector(`[data-form="${CSS.escape(c.id)}"] textarea`)?.focus(); },
-    'form-close': (c) => { const go = () => { ui.forms.delete(c.id); draw(); }; if (isEmptyCard(ui.forms.get(c.id).draft)) go(); else confirmDialog({ title: 'ترك التحديث', message: 'ما كتبته لم يُحفظ بعد. تركه؟', confirmLabel: 'اتركه', onConfirm: go }); },
-    'f-add': (c, d) => { const f = ui.forms.get(c.id), id = crypto.randomUUID(); f.draft.entries[id] = fullRow(c.reqs.find(q => q.id === d.r)); draw(); body.querySelector(`[data-e="${id}"][data-f]`)?.focus(); },
-    'f-offer': (c, d) => { const f = ui.forms.get(c.id), r = c.reqs.find(q => q.id === d.r), own = editable(r, f.draft).filter(e => e.mine !== false && !staleDay(r, e)), id = own.length && (own.length === 1 || own.length >= LIMITS.days) ? own[0].id : crypto.randomUUID();
-      f.draft.entries[id] = { ...fullRow(r, r.entries.find(x => x.id === id)), ...f.draft.entries[id], on: r.offer, offer: r.offer }; draw(); },
-    'f-del': (c, d) => { const f = ui.forms.get(c.id), old = c.reqs.flatMap(r => r.entries).some(x => x.id === d.e); if (old) f.draft.entries[d.e] = { req: d.r, remove: true }; else delete f.draft.entries[d.e]; draw(); },
+    'form-close': (c) => { const go = () => { ui.forms.delete(c.id); draw(); }; if (isEmptyCard(settleDraft(c, ui.forms.get(c.id).draft).draft)) go(); else confirmDialog({ title: 'ترك التحديث', message: 'ما كتبته لم يُحفظ بعد. تركه؟', confirmLabel: 'اتركه', onConfirm: go }); },
+    'f-add': (c, d) => { const f = ui.forms.get(c.id), id = crypto.randomUUID(); f.draft.entries[id] = { req: d.r, was: null }; draw(); body.querySelector(`[data-e="${id}"][data-f]`)?.focus(); },
+    'f-offer': (c, d) => { const f = ui.forms.get(c.id), r = c.reqs.find(q => q.id === d.r), own = editable(r, liveDraft(c, f.draft)).filter(e => e.mine !== false && !staleDay(r, e)), id = own.length && (own.length === 1 || own.length >= LIMITS.days) ? own[0].id : crypto.randomUUID();
+      touchRow(c, f.draft, r.id, id, { on: r.offer, offer: r.offer }); draw(); },
+    'f-take': (c, d) => { const f = ui.forms.get(c.id), one = kindOf(c.reqs.find(q => q.id === d.r).kind).one; for (const [id, e] of Object.entries(f.draft.entries)) if (e.req === d.r && (one || id === d.e)) delete f.draft.entries[id]; draw(); body.querySelector(`[data-form="${CSS.escape(c.id)}"] [data-r="${CSS.escape(d.r)}"][data-f]`)?.focus(); },
+    'f-del': (c, d) => { const f = ui.forms.get(c.id), old = c.reqs.flatMap(r => r.entries).some(x => x.id === d.e); if (old) touchRow(c, f.draft, d.r, d.e, { remove: true }); else delete f.draft.entries[d.e]; draw(); },
     people: (c) => peopleDialog(store, c, draw), his: (_c, d) => cardsDialog(store, personOf(d.p), draw), 'link-any': () => linkFlow(store, loadAll), 'links-retry': () => retryLinks(() => loadLinks()),
     ...Object.fromEntries(['copy', 'copy-link', 'link-new', 'link-stop'].map(k => [k, (_c, d) => linkActs(store, personOf(d.p), () => loadLinks())[k]()]))
   };
   body.onclick = async (ev) => {
     const go = ev.target.closest('[data-go]');
-    if (go) { const el = document.getElementById('plc-' + go.dataset.go); el?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); el?.focus({ preventScroll: true }); return; }
+    if (go) { const box = document.getElementById('plc-' + go.dataset.go), el = (go.dataset.goReq && box?.querySelector(`.plc-req[data-req="${CSS.escape(go.dataset.goReq)}"]`)) || box; el?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); el?.focus({ preventScroll: true }); return; }
     const b = ev.target.closest('button[data-a]');
     if (!b || ui.busy || !body.contains(b)) return;
     const c = b.dataset.c ? cardOf(b.dataset.c) : null, fn = ACTS[b.dataset.a];
@@ -326,8 +331,6 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     ui.at = { data: { ...b.dataset }, card: b.closest('[data-card]')?.id || null };
     await during(() => fn(c, b.dataset), b);
   };
-  /* سطر المسودة بحقول نوعه كلها، مما حُفظ. ونص القرار القديم جواب سابق لا ملاحظة */
-  const fullRow = (r, old = {}) => ({ req: r.id, ...Object.fromEntries(formOf(r.kind, ctx.v119).f.filter(([k]) => k !== 'ok').map(([k]) => [k, ctx.v119 && r.kind === 'decision' && !old.choice ? '' : old[k] ?? (k === 'stage' ? 'named' : '')])) });
   const put = (t) => {   /* الحقل ← المسودة */
     const d = t.dataset, form = ui.forms.get(d.c); if (!form) return false;
     const draft = form.draft;
@@ -342,10 +345,10 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     if (d.close) { const at = Object.entries(draft.entries).find(([, e]) => e.req === d.close && 'closed' in e)?.[0] || crypto.randomUUID(); draft.entries[at] = { req: d.close, closed: t.checked }; return false; }
     if (!d.f) return false;
     if (form.err?.field === 'req:' + d.r) { form.err = null; t.closest('fieldset')?.querySelector('[data-err]')?.remove(); }   /* يصححه الآن، فلا يبقى الخطأ فوقه */
-    const r = c.reqs.find(q => q.id === d.r), old = r.entries.find(e => e.id === d.e), cleared = draft.entries[d.e]?.remove, base = cleared ? fullRow(r) : draft.entries[d.e];   /* مُسح ثم كُتب فيه: لا يعود ما مُسح */
-    draft.entries[d.e] = { ...(base || fullRow(r, old)), [d.f]: t.type === 'checkbox' ? t.checked : t.value, ...(old?.mine === false && ['place', 'docs'].includes(r.kind) ? { copy: true } : {}) };   /* جواب غيره: تُرسل حقوله كلها */
-    if (d.f === 'on' && r.offer) draft.entries[d.e].offer = r.offer;   /* لمس اليوم جواب عن المقترح الحالي، ولو بقي اليوم نفسه. وتعديل الوقت وحده ليس كذلك */
-    if (d.f === 'choice') { draft.entries[d.e].on = ''; return true; }   /* يوم القرار السابق ليس يوم هذا */
+    const r = c.reqs.find(q => q.id === d.r), v = t.type === 'checkbox' ? t.checked : t.value;
+    /* لمس اليوم جواب عن المقترح الحالي، ولو بقي اليوم نفسه (وتعديل الوقت وحده ليس كذلك). ويوم القرار السابق ليس يوم هذا */
+    touchRow(c, draft, r.id, d.e, { [d.f]: v, ...(d.f === 'on' && r.offer ? { offer: r.offer } : {}), ...(d.f === 'choice' ? { on: '' } : {}) });
+    if (d.f === 'choice') return true;
     return false;
   };
   body.oninput = (ev) => { put(ev.target); };
@@ -355,22 +358,32 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     if (t.dataset.council) { const c = cardOf(t.dataset.c); if (t.value && c?.write) { ui.at = { data: null, card: 'plc-' + c.id }; await during(() => chooseCouncil(store, c, c.reqs.find(r => r.id === t.dataset.council), t.value, draw)); } return; }
     if (put(t)) draw();
   };
+  /* البطاقة كما هي الآن في المخزن: قد يصل جواب بعد رسم النموذج */
+  const cardNowOf = (c) => { const x = cardItem(store.full, c.id); return x ? { ...c, ...cardView(store.full, x.row, { canWrite: true, owner, today }) } : c; };
+  const formEl = (c) => live.body.querySelector(`[data-form="${CSS.escape(c.id)}"]`);
   body.onsubmit = async (ev) => {
     ev.preventDefault();
-    const c = cardOf(ev.target.dataset.form), form = ui.forms.get(c?.id); if (!form || ui.busy) return;
-    cleanForm(c, form);
-    const err = draftError(form.draft, today, c.reqs), draft = wireDraft(c, form.draft);
+    const shown = cardOf(ev.target.dataset.form), form = ui.forms.get(shown?.id); if (!form || ui.busy) return;
+    ui.at = { data: null, card: 'plc-' + shown.id };
+    /* آخر ما وصل قبل الحفظ. وإن تعذّرت القراءة أو طالت حُفظ فوق ما نعرفه */
+    if (form.last || Object.keys(form.draft.entries).length) await during(() => Promise.race([readCards(store).catch(e => console.warn('cards read:', e?.message || e)), new Promise(r => setTimeout(r, 4000))]), ev.submitter);
+    const c = cardNowOf(shown), same = !!form.last && form.tried === JSON.stringify(form.draft), ready = settleDraft(c, form.draft), { newer } = ready;
+    if (same && c.updates.some(u => u.send_key === form.last.key)) { ui.forms.delete(c.id); toastSuccess(`حُفظ تحديث ${c.name}`); ui.at = { data: { a: 'form', c: c.id }, card: 'plc-' + c.id }; draw(); return; }   /* حُفظ وضاع رده */
+    const err = draftError(ready.check, today, c.reqs), draft = wireDraft(c, ready.draft);
     setForm(c.id, { err });
-    if (err) { draw(); body.querySelector(`[data-form="${CSS.escape(c.id)}"] .plc-err`)?.scrollIntoView({ block: 'center' }); return; }
+    if (err) { draw(); formEl(c)?.querySelector('.plc-err')?.scrollIntoView({ block: 'center' }); return; }
+    /* وصل جواب يمس ما كتبه المكتب: يقف الحفظ مرة واحدة لكل جواب */
+    const hard = newer.filter(x => x.hard), told = JSON.stringify(hard.map(x => [x.id, x.gone, answerText(x.req, x.now)]));
+    if (hard.length && form.told !== told) { form.told = told; toastWarn(`لم يُحفظ بعد: وصل جواب أحدث في ${c.name}. راجعه ثم احفظ`); draw(); const at = formEl(c)?.querySelector(`[data-newer="${CSS.escape(hard[0].id)}"]`); at?.scrollIntoView({ block: 'center' }); at?.querySelector('button')?.focus({ preventScroll: true }); return; }
     /* لم يُكتب شيء، و«القادم» الظاهر من الخطة وحده: لا يُسجَّل «لا جديد» إلا بقصد */
     const send = () => during(async () => {
-      form.sending = true; const f = live.body.querySelector(`[data-form="${CSS.escape(c.id)}"]`);
+      form.sending = true; const f = formEl(c); form.tried = JSON.stringify(form.draft);
       if (f) { f.inert = true; f.setAttribute('aria-busy', 'true'); f.querySelector('[type=submit]').textContent = 'جارٍ الحفظ…'; }
       ui.at = { data: { a: 'form', c: c.id }, card: 'plc-' + c.id };
       let r = null;
-      try { r = await officeSend(store, c, draft, form.last, null); form.last = r.last; } finally { form.sending = false; }
+      try { r = await officeSend(store, c, same && !newer.length ? null : draft, form.last, null); form.last = r.last; } finally { form.sending = false; }
       if (r.ok) {   /* ما تركه الخادم يبقى أمام المكتب باسمه وسببه */
-        const left = (r.skipped || []).map(x => { const e = form.draft.entries[x.entry]; return { req: x.req || 'gate', why: LOST_WHY[x.why] || LOST_WHY[''], text: e ? dots(e.name, CHOICES[e.choice], e.on && dayText(e.on), e.time, e.text) : '' }; });
+        const left = (r.skipped || []).map(x => { const e = ready.check.entries[x.entry], q = c.reqs.find(y => y.id === x.req); return { req: x.req || 'gate', why: LOST_WHY[x.why] || LOST_WHY[''], text: e && q ? answerText(q, e) : '' }; });
         if (left.length) ui.forms.set(c.id, { draft: newDraft(planNext(c, today)), last: null, err: null, ids: {}, left }); else ui.forms.delete(c.id);
       }
       draw();

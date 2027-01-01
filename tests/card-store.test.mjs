@@ -89,7 +89,7 @@ test('تراجع بعد رد ضائع: يُطلب حذفه إن وصل، ويُ�
 test('أكّد المكتب أثناء كتابته: التصحيح لا يختفي، وحالة العضو وجهته تبقيان للإرسال', () => {
   const srv = world(), D = device(srv), s = D.fresh(); for (const n of [1, 2]) s.put('k1', R(s, 'm'), 'm' + n, { name: 'عضو ' + n }); ok(srv, s, ['k1']);
   s.put('k1', R(s, 'm'), 'm1', { name: 'عضو مصحّح' }); s.put('k1', R(s, 'm'), 'm2', { stage: 'declined' }); for (const e of srv.entries('m')) e.state = 'confirmed';
-  s.adopt(srv.page()); assert.deepEqual(s.lost().map(x => [x.text, x.why]), [['عضو مصحّح', 'confirmed']]); const b = ok(srv, s, ['k1']); assert.deepEqual(b.body.cards[0].entries, [{ id: 'm2', req: 'm', stage: 'declined', org: '' }], 'الاعتذار بعد التأكيد يصل'); assert.equal(srv.entries('m')[1].stage, 'declined');
+  s.adopt(srv.page()); assert.deepEqual(s.lost().map(x => [x.text, x.why]), [['عضو مصحّح', 'confirmed']]); const b = ok(srv, s, ['k1']); assert.deepEqual(b.body.cards[0].entries, [{ id: 'm2', req: 'm', stage: 'declined' }], 'الاعتذار بعد التأكيد يصل'); assert.equal(srv.entries('m')[1].stage, 'declined');
   const [x] = s.lost(); s.forget(x.id); assert.deepEqual(D.fresh().lost(), []);
 });
 

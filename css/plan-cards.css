@@ -47,6 +47,8 @@
 .plc-sheet span{ min-width:0; overflow-wrap:anywhere; }
 .plc-sheet b{ color:var(--ink-1); font-weight:600; }
 .plc-sheet [data-late], .plc-sheet [data-late] b{ color:var(--danger); }
+.plc-newer{ display:flex; flex-wrap:wrap; align-items:center; gap:4px var(--s-3); padding:var(--s-2) var(--s-3); border:1px solid var(--gold-mid); border-radius:var(--r-md); }
+.plc-newer p{ flex:1 1 220px; margin:0; } .plc-newer small{ flex-basis:100%; order:3; }
 .plc-offer{ margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:4px var(--s-3); }
 .plc-line a, .plc-ent a, .plc-ok a, .plc-err a{ color:var(--gold-ink); text-decoration:underline; }
 .plc-blk{ margin:0; border-inline-start:3px solid var(--danger); padding-inline-start:var(--s-3); overflow-wrap:anywhere; }

@@ -92,8 +92,8 @@ test('قاعدة v6_118 وحدها: لا «معتذر» ولا decide ولا edi
   const calls = [], store = (answers) => ({ full: { features: { cards: true, cardAnswers: answers } }, adapter: { cardCall: async (fn, a) => { calls.push([fn, a]); throw new Error('يكفي'); } }, markLocalWrite() {}, assertOnline() {}, reload: async () => {} }), e = { id: 'a1', text: 'القاعة', time: '7' };
   globalThis.document ??= { createElement: () => ({ style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, appendChild() {}, querySelector: () => null, addEventListener() {}, remove() {} }), body: { appendChild() {} }, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} };
   const safe = (p) => p.catch(() => {});
-  await safe(returnEntry(store(true), { kind: 'place' }, e, 'س')); await safe(returnEntry(store(false), { kind: 'text' }, e, 'س')); await safe(returnEntry(store(true), { kind: 'members' }, { id: 'm1', name: 'أ' }, 'س'));
-  await safe(confirmAnswers(store(true), { title: 'المكان' }, [e])); await safe(editHead(store(true), { id: 'w', name: 'أ' }, { partner: 'ب' }, { partner: null }));
+  await safe(returnEntry(store(true), { name: 'أ' }, { kind: 'place' }, e, 'س')); await safe(returnEntry(store(false), { name: 'أ' }, { kind: 'text' }, e, 'س')); await safe(returnEntry(store(true), { name: 'أ' }, { kind: 'members' }, { id: 'm1', name: 'أ' }, 'س'));
+  await safe(confirmAnswers(store(true), { name: 'أ' }, { title: 'المكان' }, [e])); await safe(editHead(store(true), { id: 'w', name: 'أ' }, { partner: 'ب' }, { partner: null }));
   assert.deepEqual(calls.map(c => c[0]), ['decide', 'return', 'return', 'decide', 'edit']); assert.deepEqual(calls[0][1].p_rows, [{ entry: 'a1', seen: { text: 'القاعة', time: '7' } }]); assert.deepEqual(entrySeen({ value_on: '2027-01-01', value_text: '' }), { on: '2027-01-01' });
 });
 test('النسخ: لا أعمدة جديدة في المكتبة، وإلى قاعدة v6_118 تُحذف الأعمدة ويُذكر ما لا تعرفه', () => {
