@@ -20,8 +20,8 @@ export const MIGRATION_NOTE = 'شغّل ملف v6_118 لتفعيل البطاق�
 export const cardsOn = (store) => !!store?.full?.features?.cards;
 export const answersOn = (full) => !!full?.features?.cardAnswers;   /* v6_119 */
 export const headOn = (full) => answersOn(full) && !!full?.features?.unify;   /* v6_120: إضافة المطلوب وإزالته و«غيّر الموعد» وطلب التعديل. الملف كله يُطبَّق معاً */
-/* سطر فيه طلب تعديل وحده: ليس تحديث الأسبوع */
-export const onlyAsk = (u) => !!u.nothing && !!u.ask;
+/* طلبات تعديل الرأس (v6_120) في جدولها، لا في التحديثات: الرد على العائق لا يغلق طلباً، ولا العكس */
+const asksOf = (full, itemId) => (full?.card_asks || []).filter(a => same(a.item_id, itemId)).sort((a, b) => S(b.at).localeCompare(S(a.at)) || S(a.id).localeCompare(S(b.id)));
 const ITEMS = [['projects', 'project'], ['initiatives', 'initiative'], ['products', 'product']];
 
 /* الأعمال التي هي بطاقات حية، بترتيبها */
@@ -97,8 +97,8 @@ export function cardView(full, item, { canWrite = true, owner = true, today = ri
         ...(members ? reqCount(full, r, { canRead: canWrite, owner }) : r.kind === 'list' ? { needed: r.needed ?? null, closed: !!r.closed_at, filled: entries.filter(e => e.state === 'recorded').length } : {}) };
     });
   const updates = updatesOf(full, item.id), boss = v119 ? cardOwner(full, item) : null;
-  return { id: S(item.id), name: cardName(full, item), type: item.card_type, item, main, ...(v119 ? { owner: boss, head: { who: main?.name_ar ?? boss, partner: item.card_partner || null, return_on: item.card_return_on || null } } : {}), contributors: contributorsOf(full, item.id), gates, reqs, updates, mine_at: main ? updates.find(u => same(u.person_id, main.id) && !onlyAsk(u))?.at || null : null,
-    ...(headOn(full) ? { asks: updates.filter(u => u.ask).map(u => ({ id: S(u.id), at: u.at, by: livePerson(full, u.person_id), text: S(u.ask), reply: u.reply || null })) } : {}) };
+  return { id: S(item.id), name: cardName(full, item), type: item.card_type, item, main, ...(v119 ? { owner: boss, head: { who: main?.name_ar ?? boss, partner: item.card_partner || null, return_on: item.card_return_on || null } } : {}), contributors: contributorsOf(full, item.id), gates, reqs, updates, mine_at: main ? updates.find(u => same(u.person_id, main.id))?.at || null : null,
+    ...(headOn(full) ? { asks: asksOf(full, item.id).map(a => ({ id: S(a.id), kind: 'ask', at: a.at, by: livePerson(full, a.person_id), text: S(a.text), reply: a.reply || null })) } : {}) };
 }
 
 /* المجلس لقائمة الأعضاء: مجالس البراند المباشرة أولاً، ثم ما يكتب فيه. لا يُملأ شيء مسبقاً */
@@ -257,9 +257,9 @@ const inScope = (full, item, f) => {
 export const pendingGate = (card) => { const u = card.updates.find(x => x.gate_state === 'pending' && x.gate_id != null); return u && card.gates.some(g => g.id === S(u.gate_id) && g.status !== 'completed') ? u : null; };
 function officeCard(full, t, row, today, write, owner = true) {
   const c = { ...cardView(full, row, { canWrite: write, owner, today }), table: t, write };
-  const said = c.updates.filter(u => !onlyAsk(u)), fresh = said.filter(u => updatedThisWeek(u.at, today) && (c.main ? same(u.person_id, c.main.id) : u.channel === 'office'));
+  const fresh = c.updates.filter(u => updatedThisWeek(u.at, today) && (c.main ? same(u.person_id, c.main.id) : u.channel === 'office'));
   const waits = write ? c.reqs.filter(r => !r.hidden && waitingOf(r)).map(r => ({ req: r, n: waitingOf(r) })) : [];
-  return { ...c, now: cardNow(c, today), last: latestLine(said), lastRow: said[0] || null, blocker: openBlocker(c.updates), blockerRow: c.updates.find(u => u.blocker || u.no_blocker) || null, fresh: fresh.length > 0, pending: pendingGate(c), waits };
+  return { ...c, now: cardNow(c, today), last: latestLine(c.updates), lastRow: c.updates[0] || null, blocker: openBlocker(c.updates), blockerRow: c.updates.find(u => u.blocker || u.no_blocker) || null, fresh: fresh.length > 0, pending: pendingGate(c), waits };
 }
 /* في البطاقة أكثر من مطلوب من النوع نفسه (مجلسان): يُذكر المطلوب باسمه */
 const waitText = (c, w) => { const named = !['members', 'dates'].includes(w.req.kind), n = w.req.kind === 'dates' ? count(w.n, 'يوم مقترح', 'يومان مقترحان', 'أيام مقترحة', 'يوماً مقترحاً') : count(w.n, 'اسم واحد', 'اسمان', 'أسماء', 'اسماً');

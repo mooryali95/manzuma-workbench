@@ -237,7 +237,7 @@ export class LocalAdapter extends DataAdapter {
     s.resource_orgs ??= []; s.council_terms ??= []; s.council_orgs ??= [];
     s.annual_plans ??= []; s.annual_targets ??= []; s.annual_links ??= [];
     s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true, graduation: true, tags: true, sharing: LS.localSharingOn(), cards: localCardsOn(), cardAnswers: localAnswersOn(), unify: localUnifyOn() };
-    s.card_people ??= []; s.card_reqs ??= []; s.card_updates ??= []; s.card_entries ??= [];   /* v6_118 */
+    s.card_people ??= []; s.card_reqs ??= []; s.card_updates ??= []; s.card_entries ??= []; s.card_asks ??= [];   /* v6_118 */
     s.person_accounts ??= [];
     s.workshops ??= [];
     s.item_links ??= [];   /* S-2 */
@@ -271,9 +271,9 @@ export class LocalAdapter extends DataAdapter {
     const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, card_links: _cl, _unify: _un, _cardGateMemo: _gm, person_names: _pn, ...live } = s;   /* بيانات التواصل وقرارات الأسماء وروابط البطاقات وذاكرة مواعيد البوابات لا تدخل store.full */
     if (s.features.sharing) { const c = LS.localCtx(s, localAccess()); live.tasks = s.tasks.filter(t => LS.seesTask(t, c)); } else live.person_accounts = [];
     for (const t of ['card_people', 'card_reqs', 'card_updates', 'card_entries']) live[t] = s.features.cards ? s[t].filter(r => !r.deleted_at) : [];
+    live.card_asks = s.features.cards && s.features.unify ? s.card_asks : [];
     if (!s.features.unify) {   /* قاعدة بلا v6_120: العمودان غائبان */
       for (const t of ['products', 'initiatives', 'projects', 'brands']) live[t] = (live[t] || []).map(({ unified_into: _u, ...r }) => r);
-      live.card_updates = live.card_updates.map(({ ask: _a, ...r }) => r);
     }
     if (!s.features.cardAnswers) live.card_reqs = live.card_reqs.map(({ offer_on: _o, ...r }) => r);   /* قاعدة v6_118: العمود غائب لا فارغ */
     return applyLocalAccess({ ...live, risks: (s.risks || []).filter(r => !r.deleted_at),
@@ -288,7 +288,7 @@ export class LocalAdapter extends DataAdapter {
   /* مرآة supabase-adapter.loadCards: البطاقات والمقاعد ومراحل أعمالها، بالصلاحية نفسها */
   async loadCards(itemIds = []) {
     const s = await this.loadAll(), ids = new Set(itemIds.map(String));
-    return { card_people: s.card_people, card_reqs: s.card_reqs, card_updates: s.card_updates, card_entries: s.card_entries,
+    return { card_people: s.card_people, card_reqs: s.card_reqs, card_updates: s.card_updates, card_entries: s.card_entries, card_asks: s.card_asks,
       council_seats: s.council_seats, project_phases: (s.project_phases || []).filter(p => ids.has(String(p.item_id))) };
   }
 

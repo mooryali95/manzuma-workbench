@@ -65,7 +65,8 @@ export async function linksState(store) {
 /* ─── البوابة والرد والإعادة ─── */
 export const confirmGate = (store, card, u, after) => act(store, 'review', { p_update: u.id, p_action: 'confirm' }, `أُكدت «${u.gate_name}» في ${card.name}`, after, 'لم تُؤكَّد البوابة');
 export const returnGate = (store, card, u, reason, after) => act(store, 'review', { p_update: u.id, p_action: 'return', p_text: reason }, `أُعيدت «${u.gate_name}» في ${card.name}. السبب يظهر لصاحب البطاقة`, after, 'لم تُعَد البوابة');
-export const replyTo = (store, card, u, text, after) => act(store, 'review', { p_update: u.id, p_action: 'reply', p_text: text }, `أُرسل الرد في ${card.name}. يظهر لصاحب البطاقة`, after, 'لم يُحفظ الرد');
+/* u: تحديث، أو طلب تعديل (kind: 'ask') وله رده وحده */
+export const replyTo = (store, card, u, text, after) => act(store, ...(u.kind === 'ask' ? ['ask_reply', { p_ask: u.id, p_text: text }] : ['review', { p_update: u.id, p_action: 'reply', p_text: text }]), `أُرسل الرد في ${card.name}. يظهر لصاحب البطاقة`, after, 'لم يُحفظ الرد');
 /* الأعضاء بـwb_card_return كما كانوا. وكل جواب غيرهم في v6_119 بـwb_card_decide: يقارن السطر كله، فلا يُعاد جواب تغيّر وقته أو يومه أو قراره وحده */
 export const returnEntry = (store, card, req, e, reason, after) => act(store, ...(answersOn(store.full) && decidable(req.kind) ? ['decide', { p_rows: decideRows([e]), p_reason: reason }]
   : ['return', { p_entry: e.id, p_reason: reason, p_seen: e.name || e.text || e.on || '', ...(req.kind === 'members' && memberSeen(e) ? { p_seen_more: memberSeen(e) } : {}) }]), `أُعيد «${e.name || req.title}» في ${card.name}. السبب يظهر لصاحب البطاقة`, after, 'لم يُعَد');
@@ -86,7 +87,21 @@ export const editHead = (store, card, patch, seen, after) => act(store, 'edit', 
 
 /* ─── ما في البطاقة (v6_120): يُحفظ في الحال، ولكلٍّ «تراجع». والإزالة لا تمحو ما كُتب ─── */
 /* rows: [{ id, kind, title, gate, council, needed, offer }]. المعرّف من المتصفح، فالإعادة لا تضيف مرتين */
-export const addReqs = (store, card, rows, after) => act(store, 'req_add', { p_item: S(card.id), p_rows: rows }, rows.length === 1 ? `أُضيف «${rows[0].title}» إلى ${card.name}` : `أُضيف ${rows.map(r => `«${r.title}»`).join(' و')} إلى ${card.name}`, after, 'لم يُضف');
+const added = (card, rows) => `أُضيف ${rows.map(r => `«${r.title}»`).join(' و')} إلى ${card.name}`;
+export async function addReqs(store, card, rows, after) {
+  let undo, text = added(card, rows), bad = null;
+  try { undo = await call(store, 'req_add', { p_item: S(card.id), p_rows: rows }); } catch (e) { bad = e; }
+  await freshCards(store, !bad);
+  if (bad) {   /* ضاع الرد بعد الحفظ: المطلوب في البطاقة بما أُرسل أول مرة. يُقال ما فيها، وله «تراجع»، ولا يُحفظ ما عُدّل بعده صامتاً */
+    const have = rows.map(r => (store.full.card_reqs || []).find(q => S(q.id) === S(r.id) && !q.deleted_at));
+    if (!have.every(Boolean)) { toastError(`لم يُضف: ${why(bad)}`); after?.(); return null; }
+    undo = { kind: 'req_add', item: S(card.id), ids: rows.map(r => S(r.id)) };
+    text = `${added(card, have)} من محاولتك السابقة. راجع ما فيه`;
+  }
+  offerUndo(text, undoing(store, undo, after), after);
+  after?.();
+  return undo;
+}
 /* من v6_120 تُرسل أسطر المطلوب كلها كما قُرئت، لا ما ظهر منها وحده: سطر عضو فرغ مقعده لا يظهر */
 const reqSeen = (store, req) => ({ title: req.row.title, offer_on: req.row.offer_on ?? null, needed: req.row.needed ?? null, council_id: req.row.council_id ?? null, phase_id: req.row.phase_id ?? null,
   entries: (store.full.card_entries || []).filter(e => S(e.req_id) === S(req.id) && e.state !== 'withdrawn').map(e => S(e.id)) });

@@ -17,7 +17,7 @@ const said = () => toasts.map(t => t.textContent || t.querySelector('.tu-msg').t
 const undoBtn = () => toasts.filter(t => /toast-undo/.test(t.className)).at(-1).querySelector('.tu-btn');
 const press = async (b = undoBtn()) => { const n = said().length; await b.click(); return said().slice(n).join(' | '); };
 
-const { peopleDiff, personJobs, sendLink, setPeople, chooseCouncil, endBlocker, newFlow, flowKept, undoFlow, stopLink } = await import('../js/cards-actions.js');
+const { peopleDiff, personJobs, sendLink, setPeople, chooseCouncil, endBlocker, newFlow, flowKept, undoFlow, stopLink, addReqs, replyTo } = await import('../js/cards-actions.js');
 const { membersPanel, cardView, officeModel, reqCouncil, reportedOpen, updaterOf } = await import('../js/cards-model.js');
 const { runCard, reqLock } = await import('../js/cards-local.js');
 const { cardTies, TIES_UNKNOWN } = await import('../js/resources-actions.js');
@@ -194,4 +194,15 @@ test('«انتهى العائق» يقرأ من الخادم أولاً: عائ�
   for (const why of [new TypeError('Failed to fetch'), new Error('قراءة البطاقات ناقصة')]) { st.adapter.loadCards = async () => { throw why; }; const [ok, t] = await tell(); assert.equal(ok, false); assert.match(t, /تعذّر التحقق من آخر عائق/); assert.equal(closed(), 0); }
   st.adapter.loadCards = async () => { const got = await good(); got.card_updates.push({ ...s.card_updates[0], id: 'uB', at: '2026-01-10T09:00:00.000Z', blocker: 'عائق من الرابط' }); return got; };
   const [, t] = await tell(); assert.match(t, /تغيّر العائق/); assert.equal(closed(), 0); assert.equal(view().blocker.text, 'عائق من الرابط');
+});
+test('U8 «رد» يذهب إلى مكانه، وإضافة ضاع ردها لا تُكرر ولا تبتلع تعديلاً', async () => {
+  const AT = new Date().toISOString(), s = { features: { cards: true, cardAnswers: true, unify: true, councilSeats: true }, councils: [], portfolios: [], brands: [], concepts: [], products: [], initiatives: [], orgs: [], council_seats: [], card_links: [], individuals: [], projects: [{ id: 'w', name: 'عمل', card_type: 'project', is_active: true }], project_phases: [], card_people: [], card_reqs: [], card_entries: [], card_updates: [] }, calls = [];
+  const view = () => cardView(s, s.projects[0]), run = (_s, fn, a) => runCard(s, fn, a, { me: 'u1', owner: true, write: () => true, see: () => true }, { answers: true, head: true }).result; let lose = true;
+  const store = { full: s, auth: { isOwner: true }, markLocalWrite() {}, assertOnline() {}, emit() {}, _reapply() {}, async reload() {}, adapter: { async cardCall(fn, a) { calls.push(fn); const r = run(s, fn, a); if (fn === 'req_add' && lose) { lose = false; throw new Error('انقطع الاتصال'); } return r; } } };
+  const card = { ...view(), item: s.projects[0] }, row = { id: 'new-req-1', kind: 'docs', title: 'الوثائق' };
+  s.card_asks = [{ id: 'a1', item_id: 'w', text: 'ط', at: AT, reply: null }]; s.card_updates.push({ id: 'u1', item_id: 'w', blocker: 'ع', at: AT });
+  await replyTo(store, card, view().asks[0], 'تم'); await replyTo(store, card, view().updates[0], 'نتابع'); assert.deepEqual(calls.splice(0), ['ask_reply', 'review']);
+  const u = await addReqs(store, card, [row]); assert.deepEqual(u, { kind: 'req_add', item: 'w', ids: ['new-req-1'] }, 'وصل الحفظ وضاع الرد'); assert.equal(s.card_reqs.filter(r => r.title === 'الوثائق').length, 1);
+  const again = await addReqs(store, card, [{ ...row, title: 'الملفات' }]); assert.ok(again, 'تُغلق خانة الإضافة'); assert.deepEqual(s.card_reqs.filter(r => r.id === row.id).map(r => r.title), ['الوثائق']); assert.match(said().at(-1), /أُضيف «الوثائق» إلى .* من محاولتك السابقة/); await press(); assert.ok(s.card_reqs.find(r => r.id === row.id).deleted_at);
+  s.card_reqs = []; assert.equal(await addReqs(store, card, [{ id: 'bad', kind: 'docs', title: 'وثائق' }]), null, 'المرفوض يبقى في خانته');
 });

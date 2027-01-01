@@ -19,7 +19,7 @@ const now = () => { tick = Math.max(Date.now(), tick + 1); return new Date(tick)
 const rid = () => globalThis.crypto.randomUUID();
 const MANY = new Set(['members', 'dates', 'list']), LAST_DAY = '2035-12-31', HOUR = 36e5;
 const STALE = 'تغيّر المطلوب. حدّث الصفحة';
-const TABLES = ['card_people', 'card_reqs', 'card_updates', 'card_entries'];
+const TABLES = ['card_people', 'card_reqs', 'card_updates', 'card_entries', 'card_asks'];
 /* مفتاح الفحص: '0' = كأن v6_118 لم يُطبَّق · '118' = طُبّق v6_118 وحده، بلا أعمدة v6_119 ولا أفعالها */
 const mode = () => { try { return globalThis.localStorage?.getItem('mw-local-cards') ?? null; } catch { return null; } };
 export const localCardsOn = () => mode() !== '0';
@@ -32,9 +32,9 @@ const councilOfItem = (s, id) => { const w = works(s).find(x => same(x.id, id));
 /* مرآة wb_card_can */
 const can = (s, itemId, write, c) => c.owner || (() => { const cid = councilOfItem(s, itemId); return cid != null && (write ? c.write(cid) : c.see(cid)); })();
 const gate = (s, itemId, c) => { if (!can(s, itemId, true, c)) deny('لا تملك صلاحية الكتابة في هذه البطاقة', '42501'); };
-/* مرآة سياسات القراءة: الأسماء قبل تأكيدها لمن يكتب وحده */
+/* مرآة سياسات القراءة: الأسماء قبل تأكيدها وطلبات التعديل لمن يكتب وحده */
 export function visibleCards(s, c) {
-  return Object.fromEntries(TABLES.map(t => [t, (s[t] || []).filter(r => !r.deleted_at && can(s, r.item_id, t === 'card_entries', c))]));
+  return Object.fromEntries(TABLES.map(t => [t, (s[t] || []).filter(r => !r.deleted_at && can(s, r.item_id, ['card_entries', 'card_asks'].includes(t), c))]));
 }
 const text = (v, max, label) => { const e = textError(v, label, max); if (e) deny(e); return cleanText(v) || null; };
 
@@ -50,7 +50,7 @@ const ties = (s, id) => ({ cards: (s.card_people || []).some(p => same(p.individ
 /* مرآة wb_card_person_used لما يعرفه الوضع المحلي */
 const personUsed = (s, id, org) => (s.council_seats || []).some(x => same(x.individual_id, id) && !x.deleted_at) || works(s).some(w => same(w.responsible_id, id) || (w.team_ids || []).some(t => same(t, id)))
   || (s.formation_members || []).some(m => same(m.individual_id, id)) || (s.resource_orgs || []).some(r => same(r.individual_id, id) && !r.deleted_at && !same(r.org_id, org))
-  || s.card_people.some(p => same(p.individual_id, id) && !p.deleted_at) || s.card_links.some(l => same(l.person_id, id) && !l.stopped_at) || s.card_updates.some(u => same(u.person_id, id))
+  || s.card_people.some(p => same(p.individual_id, id) && !p.deleted_at) || s.card_links.some(l => same(l.person_id, id) && !l.stopped_at) || [...s.card_updates, ...s.card_asks].some(u => same(u.person_id, id))
   || s.card_entries.some(e => same(e.person_id, id) || same(e.individual_id, id)) || (s.brands || []).some(b => same(b.owner_individual_id, id)) || (s.tasks || []).some(t => same(t.assignee_individual_id, id));
 
 /* مرآة wb_phase_done_on: يوم الإغلاق من أي شاشة أُغلقت البوابة */
@@ -343,7 +343,10 @@ function reqAdd(s, a, c) {
   if (!rows.length || rows.length > 4 || ids.some(x => x.length < 8 || x.length > 64) || new Set(ids).size !== ids.length) deny(STALE);
   liveCard(s, a.p_item);
   const back = { kind: 'req_add', item: S(a.p_item), ids }, have = s.card_reqs.filter(r => ids.includes(S(r.id)));
-  if (have.length) { if (have.length === ids.length && have.every(r => same(r.item_id, a.p_item))) return back; deny(STALE); }
+  /* أُرسل من قبل: هو نفسه إن لم يتغيّر شيء مما أُرسل. وتعديل بعد رد ضائع لا يُبتلع صامتاً */
+  const sent = (q, r) => q.kind === r.kind && q.title === text(r.title, 80, 'العنوان') && nn(q.phase_id) === (S(r.gate) || null) && nn(q.council_id) === (S(r.council) || null) && nn(q.offer_on) === (S(r.offer) || null)
+    && (nn(q.needed) === (S(r.needed) ? Number(r.needed) : null) || (q.needed == null && Number(r.needed) === (q.council_id != null ? seatCount((s.councils || []).find(x => same(x.id, q.council_id)) || {}) : 6)));
+  if (have.length) { if (have.length === ids.length && have.every(q => same(q.item_id, a.p_item) && !q.deleted_at && sent(q, rows[ids.indexOf(S(q.id))]))) return back; deny(STALE); }
   let n = Math.max(0, ...s.card_reqs.filter(r => same(r.item_id, a.p_item)).map(r => Number(r.sort_order) || 0));
   const made = [];
   for (const r of rows) {
@@ -403,7 +406,22 @@ function reopen(s, a, c) {
   Object.assign(e, { state: 'returned', reason: REOPENED, decided_by: c.me, decided_at: now() }); q.offer_on = on;
   return { result: { gate: !g ? null : phase ? 'moved' : 'kept', gate_on: nn(phase ? phase.patch.end_date : g?.end_date), undo }, phase: phase || undefined };
 }
+/* ─── طلبات تعديل الرأس: كل طلب برده وحده، ولا يلمس التحديثات ولا عوائقها. والطلب نفسه يكتبه الرابط وحده ─── */
+const askOf = (s, id, c) => { const q = s.card_asks.find(x => same(x.id, id)) || deny('الطلب غير موجود'); gate(s, q.item_id, c); return q; };
+function askReply(s, a, c) {
+  const q = askOf(s, a.p_ask, c), said = text(a.p_text, 300, 'الرد') || deny('اكتب الرد');
+  if (q.reply != null && q.reply_by !== c.me) deny('رد زميلك على هذا الطلب. حدّث الصفحة');
+  const was = nn(q.reply), at = nn(q.reply_at);
+  Object.assign(q, { reply: said, reply_by: c.me, reply_at: now() });
+  return { kind: 'ask_reply', ask: S(q.id), said, reply: was, reply_at: at };
+}
 function undoHead(s, p, c) {
+  if (p.kind === 'ask_reply') {
+    const q = askOf(s, p.ask, c), reply = text(p.reply, 300, 'الرد');
+    if (q.reply_by !== c.me || q.reply !== p.said) deny('تغيّر الرد بعدك');
+    Object.assign(q, { reply, reply_by: reply == null ? null : c.me, reply_at: reply == null ? null : p.reply_at ?? now() });
+    return { result: null };
+  }
   if (p.kind === 'req_add') {
     gate(s, p.item, c);
     const rows = s.card_reqs.filter(r => (p.ids || []).map(S).includes(S(r.id)) && same(r.item_id, p.item) && !r.deleted_at);
@@ -527,8 +545,9 @@ export function runCard(s, fn, a, c, { answers: v119 = localAnswersOn(), head: v
   if (v120 && fn === 'req_add') return { result: reqAdd(s, a, c) };
   if (v120 && fn === 'req_remove') return { result: reqRemove(s, a, c) };
   if (v120 && fn === 'removed') return { result: removed(s, a.p_item, c) };
+  if (v120 && fn === 'ask_reply') return { result: askReply(s, a, c) };
   if (v120 && fn === 'reopen') return reopen(s, a, c);
-  if (fn === 'undo') return v120 && ['req_add', 'req_remove', 'reopen'].includes(a.p?.kind) ? undoHead(s, a.p, c) : undo(s, a.p, c, v119);
+  if (fn === 'undo') return v120 && ['req_add', 'req_remove', 'reopen', 'ask_reply'].includes(a.p?.kind) ? undoHead(s, a.p, c) : undo(s, a.p, c, v119);
   if (fn === 'heal') {
     if (!c.owner) deny('للمالك وحده', '42501');
     for (const g of s.project_phases || []) { const u = s.card_updates.find(x => same(x.gate_id, g.id) && x.gate_state === 'pending'); if (u && g.status === 'completed') u.gate_state = 'confirmed'; else if (u || g.reported_on) g.reported_on = u?.gate_since ?? null; }
