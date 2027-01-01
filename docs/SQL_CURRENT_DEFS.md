@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 89 (غير المطبّق: 2). الكائنات: 407.
+الترحيلات: 89 (غير المطبّق: 2). الكائنات: 410.
 
 ## الدوال (FUNCTION)
 
@@ -242,9 +242,11 @@
 | `public.wb_tasks_org_guard()` | `v6_115_people_sharing.sql` | `v6_110_org_tasks.sql` |
 | `public.wb_tasks_share_guard()` | `v6_115_people_sharing.sql` | — |
 | `public.wb_touch_updated_at()` | `v6_10_brands_tasks.sql` | — |
+| `public.wb_unify_dead(jsonb,jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_unify_do(text,text,jsonb,jsonb,text)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_unify_guard()` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_unify_has(jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_later(wb_unify)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_unify_live(jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_unify_lock(text,text,boolean,boolean,wb_unify)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_unify_mark(jsonb)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
@@ -261,6 +263,7 @@
 | `public.wb_unify_ref()` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_unify_rules()` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_unify_said(text,text)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
+| `public.wb_unify_shown(wb_items)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_unify_state()` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_unify_third(text,text,text,text)` | `v6_120_unify_head.sql` «غير مطبّق» | — |
 | `public.wb_unify_undo(text,uuid)` | `v6_120_unify_head.sql` «غير مطبّق» | — |

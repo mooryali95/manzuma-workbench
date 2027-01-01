@@ -17,7 +17,7 @@ SELECT
      'public.wb_card_undo(jsonb)', 'public.wb_card_req_add(text,jsonb)', 'public.wb_card_req_remove(text,jsonb)', 'public.wb_card_removed(text)', 'public.wb_card_reopen(text,text,date)', 'public.wb_card_ask_reply(text,text)']) f)
     AND (SELECT NOT bool_or(has_function_privilege(r, f, 'EXECUTE')) FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) r, unnest(ARRAY[
      'public.wb_unify_plan(text,text,jsonb)', 'public.wb_unify_put(jsonb,text,jsonb,jsonb,text,text[])', 'public.wb_unify_lock(text,text,boolean,boolean,public.wb_unify)', 'public.wb_unify_name(text,text)', 'public.wb_unify_money(text)',
-     'public.wb_unify_who(jsonb)', 'public.wb_unify_third(text,text,text,text)', 'public.wb_unify_place(public.wb_items)', 'public.wb_unify_ref()', 'public.wb_unify_guard()',
+     'public.wb_unify_who(jsonb)', 'public.wb_unify_third(text,text,text,text)', 'public.wb_unify_place(public.wb_items)', 'public.wb_unify_ref()', 'public.wb_unify_guard()', 'public.wb_unify_shown(public.wb_items)', 'public.wb_unify_later(public.wb_unify)', 'public.wb_unify_dead(jsonb,jsonb)',
      'public.wb_card_write(text,text,text,jsonb,uuid)', 'public.wb_card_view(text)', 'public.wb_card_write_119(text,text,text,jsonb,uuid)', 'public.wb_card_view_119(text)', 'public.wb_card_undo_119(jsonb)', 'public.wb_card_gate_again(text,text)']) f) AS functions_ok,
   (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled <> 'D' AND tgname = 'aa_wb_unify_guard') = 3
     AND (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled <> 'D' AND tgname = 'aa_wb_unify_ref') = 15 AS guards_ok,

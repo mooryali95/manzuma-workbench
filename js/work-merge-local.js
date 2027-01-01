@@ -41,6 +41,7 @@ function planOf(s, from, into, opts, c) {
   const was = works(s).find(r => same(r.unified_into, from));
   if (was) stop.push(`وُحّد فيه ${q(was.name)} من قبل. تراجع عن ذلك أولاً`);
   if (A.graduated_to_org_id != null || (s.orgs || []).some(x => same(x.born_from_item_id, from))) stop.push(`تخرّج ${q(A.name)} إلى كيان، فلا يُوحَّد`);
+  for (const x of new Set([A, B].map(r => (s.concepts || []).find(k => same(k.id, r.parent_id) && k.deleted_at)))) if (x) stop.push(`مفهوم ${q(x.name)} في المحذوفات. استعده أو انقل العمل أولاً`);
   const fin = (id) => finance(s, id), fA = fin(from), fB = fin(into);
   if (fA.has && fB.has) stop.push('للعملين بيانات مالية. أبقها في واحد منهما، ثم وحّدهما');
   for (const r of [A, B]) if ((s.proposals || []).some(p => p.status === 'pending' && same(p.record_id, r.id))) stop.push(`على ${q(r.name)} مقترح تعديل ينتظر اعتمادك. احسمه أولاً`);
@@ -213,8 +214,7 @@ function run(s, a, c) {
   if (plan.up) item(into, plan.up, 'place');
   const shut = (r) => ({ status: 'archived', archived_at: at, archived_by: c.me, archived_batch: 'unify-' + id, archived_prev_status: ownStatus(r) === 'archived' ? nn(r.archived_prev_status) : ownStatus(r) });
   item(from, shut(A), 'state');
-  const give = { ...(A.brand_id != null ? { brand_id: null } : {}), ...(use('ref_code') ? { ref_code: null, ref_code_batch: null } : {}), ...(use('planner') ? { planner_project_id: null } : {}) };
-  if (Object.keys(give).length) item(from, give, 'state');
+  item(from, { brand_id: null }, 'brand'); if (use('ref_code')) item(from, { ref_code: null, ref_code_batch: null }, 'ref_code'); if (use('planner')) item(from, { planner_project_id: null }, 'planner');
   const set = plan.set, resp = use('responsible'), final = resp ? set.responsible.responsible_id : nn(B.responsible_id);
   for (const k of ['name', 'description']) if (use(k)) item(into, set[k], k);
   const union = [...new Set([...(B.team_ids || []), ...(A.team_ids || [])].map(S))].filter(x => !same(x, final)), teamed = !eq(union, (B.team_ids || []).map(S));
@@ -258,37 +258,56 @@ function run(s, a, c) {
   return { ok: true, run: id, into, moved };
 }
 
+/* توحيد أحدث يمنع التراجع عن هذا: مرآة wb_unify_later */
+function laterRun(s, r) {
+  const touched = new Set(r.cells.filter(e => e.t === 'items' && e.k).map(e => S(e.k.id))), to = (k) => new Set(r.cells.filter(e => e.was?.[k] != null && (k === 'brand_id' || e.t === 'items')).map(e => S(e.was[k])));
+  const brands = to('brand_id'), ups = new Set([...to('parent_item_id'), ...to('parent_id')]);
+  return runs(s).filter(x => x.state === 'done' && x.seq > r.seq).sort((x, y) => y.seq - x.seq).find(x => same(x.b, r.b) || same(x.brand_b, r.brand_b) || touched.has(S(x.a)) || ups.has(S(x.a)) || (x.brand_a != null && brands.has(S(x.brand_a)))) || null;
+}
+/* مرآة wb_unify_dead: قيمة قديمة تشير إلى ما حُذف أو دُمج أو وُحّد بعدها لا تُعاد */
+const POINTS = { entity_id: 'entities', responsible_id: 'individuals', owner_individual_id: 'individuals', follow_council_id: 'councils', workshop_id: 'workshops', brand_id: 'brands', parent_item_id: 'items', parent_id: 'concepts', portfolio_override_id: 'portfolios' };
+const dead = (s, was, now = {}) => Object.entries(POINTS).some(([k, t]) => { if (was[k] == null || eq(was[k], now[k])) return false; const r = rowsOf(s, t).find(x => same(x.id, was[k])); return !r || !!r.deleted_at || r.unified_into != null; });
+
 function undo(s, a, c) {
   const r = runs(s).find(x => x.id === a.p_run && same(x.a, a.p_from));
   if (r?.state !== 'done') deny('تراجعت عنه من قبل. حدّث الصفحة', 'stale');
-  const touched = new Set(r.cells.filter(e => e.t === 'items' && e.k).map(e => S(e.k.id)));
-  const later = runs(s).filter(x => x.state === 'done' && x.seq > r.seq).sort((x, y) => y.seq - x.seq).find(x => same(x.b, r.b) || same(x.brand_b, r.brand_b) || touched.has(S(x.a)));
+  const later = laterRun(s, r);
   if (later) deny(`وُحّد ${q(work(s, later.a)?.name)} بعد ذلك. تراجع عن الأحدث أولاً`);
   if (!active(work(s, r.b))) deny('لم يعد السجل الموحد موجوداً');
   const at = new Date().toISOString(), kept = new Map(), keep = (w) => w && kept.set(w, (kept.get(w) || 0) + 1);
   /* قرار لاحق يصحّح قراراً منقولاً: سلسلته كلها تبقى */
   const moved = new Set(r.cells.filter(e => e.t === 'decisions').map(e => S(e.k.id))), D = s.decisions || [], held = new Set(D.filter(d => !moved.has(S(d.id)) && moved.has(S(d.supersedes_id))).map(d => S(d.supersedes_id)));
   for (let n = -1; n !== held.size;) { n = held.size; for (const d of D) if (moved.has(S(d.id)) && moved.has(S(d.supersedes_id)) && (held.has(S(d.id)) || held.has(S(d.supersedes_id)))) { held.add(S(d.id)); held.add(S(d.supersedes_id)); } }
-  const stuck = new Set();
   for (const e of [...r.cells].reverse()) {
     if (e.gone) { if (!find(s, e.t, { item_id: e.gone.item_id })) (s[e.t] ??= []).push({ ...e.gone }); else keep('finance'); continue; }
     const row = find(s, e.t, e.k), now = row && Object.fromEntries(Object.keys(e.now).map(k => [k, k === 'entity_type' ? typeOf(s, row) : nn(row[k])]));
     const used = e.t === 'project_phases' && ((s.card_reqs || []).some(x => same(x.phase_id, e.k.id)) || (s.card_updates || []).some(x => same(x.gate_id, e.k.id)));
-    if (!row || Object.keys(e.now).some(k => !eq(now[k], e.now[k])) || used || (e.t === 'decisions' && held.has(S(e.k.id)))) { keep(e.w); if (e.t === 'project_phases') stuck.add(S(e.k.id)); continue; }
-    if (e.t === 'items' && (e.was.entity_id != null || e.was.brand_id != null) && taken(s, row, e.was)) deny(`استُعمل ${q(name(s.entities, 'entity_id' in e.was ? e.was.entity_id : row.entity_id))} في عمل آخر بعد التوحيد. غيّره ثم أعد`);
-    write(s, e.t, row, e.was, at);
+    if (!row || Object.keys(e.now).some(k => !eq(now[k], e.now[k])) || used || (e.t === 'decisions' && held.has(S(e.k.id))) || dead(s, e.was, e.now)) { keep(e.w); continue; }
+    const was = e.was.phase_id != null && !find(s, 'project_phases', { id: e.was.phase_id }) ? { ...e.was, phase_id: null } : e.was;   /* حُذفت مرحلتها: تعود المهمة بلا مرحلة */
+    if (e.t === 'items') { const t = (was.entity_id != null || was.brand_id != null) && taken(s, row, was); if (t) deny(`للبراند ${q(name(s.brands, t.brand_id, 'name'))} عمل آخر لهذه الجهة: ${q(t.name)}. غيّر أحدهما ثم أعد`);
+      if (was.ref_code != null && works(s).some(x => x !== row && !x.deleted_at && x.is_active !== false && S(x.ref_code).toUpperCase() === S(was.ref_code).toUpperCase())) deny(`استُعمل ${q(was.ref_code)} في عمل آخر بعد التوحيد. غيّره ثم أعد`); }
+    write(s, e.t, row, was, at);
   }
-  for (const e of r.cells) if (e.t === 'tasks') { const t = find(s, 'tasks', e.k); if (t && same(t.link_id, r.a) && stuck.has(S(t.phase_id))) t.phase_id = null; }
+  /* مهمة ومرحلتها افترقتا بالتراجع: المهمة على عملها بلا مرحلة ليست له */
+  const mine = (t, id) => r.cells.some(e => e.t === t && same(e.k?.id, id));
+  for (const t of s.tasks || []) if (t.link_level === 'item' && (same(t.link_id, r.a) || same(t.link_id, r.b)) && t.phase_id != null && !(s.project_phases || []).some(p => same(p.id, t.phase_id) && same(p.item_id, t.link_id)) && (mine('tasks', t.id) || mine('project_phases', t.phase_id))) { t.phase_id = null; keep('task_phases'); }
+  /* مكان القديم كما هو الآن. فإن حُذف ما فوقه وهو مخفي أخذ مكان السجل الباقي، ولا يعود إلى محذوف */
+  const w = work(s, r.a), up = (x, no = () => false) => Object.fromEntries(['parent_item_id', 'parent_id', 'portfolio_override_id'].map(k => [k, x[k] == null || no(k) || dead(s, { [k]: x[k] }) ? null : x[k]])), to = up(w);
+  if (Object.keys(to).some(k => !eq(to[k], w[k]))) {
+    const b = work(s, r.b), lost = (x) => home(s, { ...w, ...x }).portfolioId == null; let at_ = to;
+    if (lost(at_)) { at_ = up(b, (k) => same(b[k], r.a) || (k === 'parent_item_id' && typeOf(s, w) === 'منتج')); if (lost(at_)) at_.portfolio_override_id = nn(home(s, b).portfolioId); }
+    write(s, 'items', w, at_, at); keep('place');
+  }
   Object.assign(r, { state: 'undone', undone_by: c.me, undone_at: at });
   invalidateHome(s);
   return { ok: true, kept: [...kept].map(([what, n]) => ({ what, n })).sort(by('what')), ...(r.note?.restored ? { note: `جاء التوحيد من نسخة احتياطية، فلا نعرف ما نُقل. يبقى ${q(work(s, r.a)?.name)} مؤرشفاً وتستطيع استعادته` } : {}) };
 }
-const taken = (s, row, was) => { const key = (k) => (k in was ? was[k] : row[k]), e = key('entity_id'), b = key('brand_id'); return e != null && b != null && works(s).some(r => r !== row && r.is_active !== false && same(r.entity_id, e) && same(r.brand_id, b)); };
+const taken = (s, row, was) => { const key = (k) => (k in was ? was[k] : row[k]), e = key('entity_id'), b = key('brand_id'); return e != null && b != null && works(s).find(r => r !== row && r.is_active !== false && same(r.entity_id, e) && same(r.brand_id, b)); };
 
 /* يعيد جواب الدالة الخادمية نفسها، أو يرمي برسالتها ورمزها. c من localCtx */
 export function runUnify(s, fn, a = {}, c) {
   if (!c.owner) deny('التوحيد للمالك وحده', null, '42501');
-  if (fn === 'state') return { not: runs(s).filter(r => r.state === 'not').map(r => [r.a, r.b]), done: runs(s).filter(r => r.state === 'done').map(r => ({ from: r.a, into: r.b, at: r.at, run: r.id, brand_from: r.brand_a, brand_into: r.brand_b })) };
+  if (fn === 'state') return { not: runs(s).filter(r => r.state === 'not').map(r => [r.a, r.b]), done: runs(s).filter(r => r.state === 'done').map(r => ({ from: r.a, into: r.b, at: r.at, run: r.id, brand_from: r.brand_a, brand_into: r.brand_b, later: !!laterRun(s, r) })) };
   if (fn === 'preview') { const plan = planOf(s, a.p_from, a.p_into, a.p_opts, c); return structuredClone({ ...plan.view, seal: sealOf(plan) }); }
   if (fn === 'do') return run(s, a, c);
   if (fn === 'undo') return undo(s, a, c);
@@ -324,7 +343,7 @@ export function guardUnified(s, table, row, prev = null) {
   const out = { ...row };
   if (list) {
     if (!prev) { if (out.unified_into != null) out.unified_into = null; }
-    else if (prev.unified_into != null) { const ks = Object.keys(out).filter(k => k !== 'updated_at' && !eq(out[k], prev[k])); if (ks.length && ks.join() !== 'entity_id') deny(`وُحّد ${q(prev.name)} في ${nameOf(prev.unified_into, table === 'brands')}. تراجع عن التوحيد أولاً`, 'unified'); } else if (!eq(out.unified_into, prev.unified_into)) deny('التوحيد من زره وحده', 'unified');
+    else if (prev.unified_into != null) { const ks = Object.keys(out).filter(k => k !== 'updated_at' && !eq(out[k], prev[k])); if (ks.some(k => !isWork || !['entity_id', 'parent_id', 'parent_item_id', 'portfolio_override_id'].includes(k))) deny(`وُحّد ${q(prev.name)} في ${nameOf(prev.unified_into, table === 'brands')}. تراجع عن التوحيد أولاً`, 'unified'); } else if (!eq(out.unified_into, prev.unified_into)) deny('التوحيد من زره وحده', 'unified');
     if (prev && out.deleted_at && !prev.deleted_at) guardDelete(s, table, prev.id);
   }
   if (table === 'concepts' && prev && out.deleted_at && !prev.deleted_at) guardDelete(s, table, prev.id);
