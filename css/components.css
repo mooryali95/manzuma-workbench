@@ -1512,7 +1512,7 @@ body.mt-open #entity-bar, body.cb-printing #entity-bar, body.mt-open #page-crumb
 .wm-stop p{ margin:0; } .wm-stop p + p{ margin-top:6px; }
 .wm-modal{ width:640px; max-height:calc(100dvh - 48px); }
 .wm-modal .modal-head h3{ font-size:20px; outline:none; }
-.wm-modal .modal-foot .btn{ min-height:44px; min-width:104px; justify-content:center; }
+.wm-modal .modal-foot .btn{ min-height:44px; min-width:104px; justify-content:center; font-size:15px; } .wm-modal .btn.sm{ font-size:14px; }
 .wm-modal .field input{ min-height:46px; font-size:16px; } .wm-modal .field label{ font-size:14px; font-weight:600; }
 .wm-step{ display:block; margin-top:2px; font-size:13px; color:var(--ink-3); }
 .wm-state{ margin:0; padding:10px 22px; border-top:1px solid var(--line); font-size:14px; color:var(--ink-2); }
@@ -1548,7 +1548,7 @@ body.mt-open #entity-bar, body.cb-printing #entity-bar, body.mt-open #page-crumb
 .wm-pairs li{ display:grid; gap:6px; padding:12px 0; border-bottom:1px solid var(--line); font-size:15px; } .wm-pairs li:last-child{ border-bottom:0; }
 .wm-pairs small{ display:block; } .wm-pairs .btn{ justify-self:start; min-height:44px; } .wm-to{ padding-inline-start:12px; border-inline-start:2px solid var(--gold-mid); font-size:14px; }
 .wm-old{ padding:20px 22px; max-width:760px; line-height:1.8; font-size:15px; } .wm-old h1{ margin:0 0 8px; font-size:24px; } .wm-old h2{ margin:20px 0 8px; font-size:16px; } .wm-ph li{ display:flex; flex-wrap:wrap; gap:4px 12px; justify-content:space-between; }
-.wm-acts{ display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; } .wm-acts .btn{ min-height:44px; }
+.wm-acts{ display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; } .wm-acts .btn{ min-height:44px; font-size:15px; } .wm-old p > a{ display:inline-flex; align-items:center; min-height:44px; }
 .ar-uni{ margin:6px 0 0; font-size:14px; font-weight:600; color:var(--gold-ink); }
 @media (max-width:640px){
   .modal.wm-modal{ inset:auto 0 0 0; top:auto; left:0; width:100%; max-width:none; max-height:94dvh; border-radius:var(--r-lg) var(--r-lg) 0 0; transform:translateY(24px); }

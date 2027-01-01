@@ -255,7 +255,7 @@ export function openMergeDialog(store, router, { from, into, plans = [], redraw 
     const a = document.activeElement, at = m.contains(a) ? (a.name ? `[name="${CSS.escape(a.name)}"][value="${a.value}"]` : a.dataset.wmOpt ? `[data-wm-opt="${a.dataset.wmOpt}"]` : '') : '', top = m.querySelector('.modal-body')?.scrollTop || 0, step = m.dataset.wmStep;
     m.dataset.wmStep = String(st.step); m.toggleAttribute('aria-busy', st.state === 'loading' || st.state === 'saving'); if (m.hasAttribute('aria-busy')) m.setAttribute('aria-busy', 'true');
     m.innerHTML = `<div class="modal-head"><div><h3 id="wm-h" tabindex="-1">${TITLE[st.step]}</h3>${stepNo() ? `<small class="wm-step">${stepNo()}</small>` : ''}</div><button class="btn sm ghost" type="button" data-wm-x aria-label="إغلاق"${st.state === 'saving' ? ' disabled' : ''}>✕</button></div>
-      <div class="modal-body">${st.note ? `<p class="wm-note" role="status" tabindex="-1" data-wm-note>${esc(st.note)}</p>` : ''}${body()}</div>
+      <div class="modal-body"${st.step === 3 ? ' tabindex="0" role="region" aria-labelledby="wm-h"' : ''}>${st.note ? `<p class="wm-note" role="status" tabindex="-1" data-wm-note>${esc(st.note)}</p>` : ''}${body()}</div>
       ${st.state === 'loading' && st.step ? '<p class="wm-state" role="status">نقرأ العملين…</p>' : st.state === 'error' ? `<div class="wm-state is-err" role="alert" tabindex="-1" data-wm-err><span>${esc(st.err)}</span><button type="button" class="btn sm" data-wm-again>أعد المحاولة</button></div>` : ''}
       <div class="modal-foot wm-foot">${foot()}</div>`;
     const same = step === m.dataset.wmStep, box = m.querySelector('.modal-body'); if (same) box.scrollTop = top;
@@ -321,7 +321,7 @@ export function unifiedKey(full, key) {
 }
 /* ما يمنع التوحيد استرجاعه أو حذفه يخرج من الدفعة قبل أول كتابة. { keep, left: النص أو '' } */
 export function splitUnified(full, kind, ids, action) {
-  const why = new Map(ids.map(id => [id, unifiedBlock(full, kind, id, action)])), keep = ids.filter(id => !why.get(id)), n = ids.length - keep.length;
+  const why = new Map(ids.map(id => [id, unifiedBlock(full, kind === 'line' ? 'concept' : kind, id, action)])), keep = ids.filter(id => !why.get(id)), n = ids.length - keep.length;
   return { keep, left: !n ? '' : ids.length === 1 ? why.get(ids[0]) : n === 1 ? 'تُرك واحد لأنه موحّد' : n === 2 ? 'تُرك 2 لأنهما موحّدان' : `تُرك ${n} لأنها موحّدة` };
 }
 /* السجل القديم كما حُفظ (من الأرشيف)، للقراءة */
