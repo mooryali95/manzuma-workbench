@@ -174,9 +174,10 @@ async function send(ids, { nothing = false } = {}) {
 /* الإيصال من الصفحة التي عادت: ما سُجّل فعلاً، وما لم يصل باسمه وسببه */
 function arrived(ids, keys, before) {
   const lost = store.lost().filter(x => !before.has(x.id));
-  const cards = ids.map(id => { const c = cardOf(id), ups = c.updates.filter(u => u.mine), mine = ups.filter(u => keys.includes(u.key)), u = mine.length || 'head' in c ? mine : ups.slice(0, 1); return { id, name: c.name, lines: u.flatMap(updateLines), lost: lost.filter(x => x.card === id) }; });
+  const cards = ids.map(id => { const c = cardOf(id), ups = c.updates.filter(u => u.mine), mine = ups.filter(u => keys.includes(u.key)), u = mine.length || 'head' in c ? mine : ups.slice(0, 1); return { id, name: c.name, lines: [...u.flatMap(updateLines), ...(c.asks || []).filter(x => keys.includes(x.key)).map(x => `وصل طلبك إلى المكتب: «${x.text}». المكتب هو من يغيّره`)], lost: lost.filter(x => x.card === id) }; });
   for (const x of lost.filter(y => !ids.includes(y.card))) { const at = cards.find(y => y.id === x.card); if (at) at.lost.push(x); else cards.push({ id: x.card, name: x.name, lines: [], lost: [x], gone: true }); }
   if (!ids.length) { X.note = lost.length ? '' : 'لا جديد يُرسل.'; render(); return; }
+  X.ui.more.ask = false;
   const r = { at: X.page.sent_at || new Date().toISOString(), cards }; for (const id of ids) X.receipts[id] = r;
   if (typing()) { X.landed = ids[0]; paint(); say('وصل'); return; }   /* يكتب: لا ننقله من حقله */
   go({ v: 'receipt', card: ids[0] }); say(lost.length ? 'وصل، إلا ما هو مذكور' : 'وصلت');
@@ -229,6 +230,8 @@ const ACT = {
   send: (b) => send([b.card]),
   sendall: () => send(store.unsent()),
   retry() { const ids = X.fail?.ids || []; send(ids, { nothing: ids.some(id => !store.unsent().includes(id)) }); },
+  askhead() { X.ui.more.ask = !X.ui.more.ask || !!store.upd(X.view.card)?.ask; render(X.ui.more.ask ? { focus: fid('', '', 'ask') } : {}); },
+  sendask() { const c = here(); if (!cleanText(store.upd(c.id)?.ask)) { X.err = { req: '', text: 'اكتب ما يحتاج تعديلاً', at: fid('', '', 'ask') }; render({ focus: X.err.at }); say(X.err.text); return; } send([c.id]); },
   nothing: (b) => send([b.card], { nothing: true }),
   askrest() { X.ask = 'rest'; render(); reveal($('ask')?.querySelector('h2')); }, noask() { X.ask = ''; render(); },
   restall() { X.ask = ''; send(weekOnly(plan(X)).map(g => g.id), { nothing: true }); },

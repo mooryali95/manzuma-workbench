@@ -72,7 +72,7 @@ const bodyOf = (X, card, req, rows) => (Object.hasOwn(DRAW, req.kind) ? DRAW[req
 export const liveDays = (req, rows) => reqRows(req, { entries: rows }).filter(e => e.mine !== false && e.state !== 'unchosen');
 /* ما يُضغط من اليوم: ok المقترح، أو alt ومعه value. قبول في الجهاز وحده يغلب «البديل» المفتوح: كتبه من نافذة أخرى */
 export function dayView(X, req, rows) {
-  const all = liveDays(req, rows), live = all.filter(e => !staleDay(req, e)), back = all.filter(e => staleDay(req, e)), moved = movedDay(req) && !live.some(e => e.local), v = live[0], ok = !!v && !moved && v.on === req.offer;
+  const all = liveDays(req, rows), live = all.filter(e => !staleDay(req, e)), back = all.filter(e => staleDay(req, e)), moved = movedDay(req, null, X.today) && !live.some(e => e.local), v = live[0], ok = !!v && !moved && v.on === req.offer;
   const there = req.entries.some(e => e.id === v?.id && e.state !== 'returned' && e.on === req.offer), alt = !(ok && v.local && !v.sent && !there) && !!(X.ui.alt[req.id] || (v && !moved && !ok));
   return { live, back, moved, v, ok: ok && !alt, alt, slot: v?.id || back[0]?.id || (req.offer && live.length < 2 ? seat(X, req, rows, 1)[0] : ''), value: v && v.on !== req.offer ? v.on || '' : '' };
 }
@@ -91,8 +91,9 @@ function drawDates(X, card, req, rows) {
       ${alt ? field(X, req, slot, 'on', 'اليوم البديل', value, { type: 'date', min: X.today, max: '2035-12-31' }) : ''}${theirs}${loose(X, req)}`;
   }
   const month = g ? gateWhen(g, card.reqs) : '', shown = seat(X, req, rows, Math.max(live.length ? 0 : 1, X.ui.extra[req.id] || 0), live.map(e => e.id)).slice(0, LIMITS.days);
-  return `${reason}<p class="hint">${req.offer ? `المقترح ${t(full(req.offer))}. ` : ''}اقترح يوماً إلى ثلاثة${month ? ` في ${t(month)}` : ''}، والمكتب يختار.</p>
-    ${shown.map((id, i) => { const e = live.find(x => x.id === id) || {}, n = `اليوم ${['الأول', 'الثاني', 'الثالث'][i]}`; return `<fieldset class="day"><legend>${n}</legend>${field(X, req, id, 'on', 'التاريخ', e.on || '', { type: 'date', min: X.today, max: '2035-12-31' })}${field(X, req, id, 'text', 'الوقت <small>(اختياري)</small>', e.text || '', { placeholder: 'مثل بعد العصر', maxlength: LIMITS.dayNote })}${e.id ? `<div class="end">${link('drop', 'احذف', { req: req.id, slot: id }, 'احذف ' + n)}</div>` : ''}</fieldset>`; }).join('')}
+  const before = moved && !req.offer ? v : null;   /* وافق على مقترح سُحب: يُسأل من جديد، ويومه السابق يُذكر ولا يُملأ عنه */
+  return `${reason}${before ? `<p class="why"><b>سُحب اليوم المقترح. اقترح يوماً</b><br>جوابك السابق: ${t(full(before.on))}</p>` : ''}<p class="hint">${req.offer ? `المقترح ${t(full(req.offer))}. ` : ''}اقترح يوماً إلى ثلاثة${month ? ` في ${t(month)}` : ''}، والمكتب يختار.</p>
+    ${shown.map((id, i) => { const e0 = live.find(x => x.id === id) || {}, e = e0 === before ? { text: e0.text } : e0, n = `اليوم ${['الأول', 'الثاني', 'الثالث'][i]}`; return `<fieldset class="day"><legend>${n}</legend>${field(X, req, id, 'on', 'التاريخ', e.on || '', { type: 'date', min: X.today, max: '2035-12-31' })}${field(X, req, id, 'text', 'الوقت <small>(اختياري)</small>', e.text || '', { placeholder: 'مثل بعد العصر', maxlength: LIMITS.dayNote })}${e.id ? `<div class="end">${link('drop', 'احذف', { req: req.id, slot: id }, 'احذف ' + n)}</div>` : ''}</fieldset>`; }).join('')}
     ${theirs}${loose(X, req)}${shown.length < LIMITS.days ? btn('another', '＋ أضف يوماً آخر', { cls: 'line', data: { req: req.id }, id: 'o-another-' + req.id }) : ''}`;
 }
 /* سطور فارغة بمعرّف ثابت: يكتب فيها فتصير سطراً في مكانها، بلا إعادة رسم ولا قفز. keep: ما فيه كتابة */
@@ -157,6 +158,15 @@ function section(X, i, s) {
   const one = (r) => `${s.reqs.length > 1 && !tabs ? `<h3>${t(r.title)}</h3>` : ''}<div class="rq" data-rq="${a(r.id)}">${bodyOf(X, card, r, rows)}</div>`;
   const body = s.key === 'block' ? drawBlock(X, card, upd) : tabs ? `<div class="tabs" role="group" aria-label="المجلس">${s.reqs.map(r => { const m = membersInfo(r, reqRows(r, { entries: rows })), name = cleanText(r.title).replace(/^(أعضاء|أسماء)\s+/, ''); return `<button type="button" class="tab" id="t-${a(r.id)}" data-do="tab" data-req="${a(r.id)}" aria-pressed="${r === tab}"><b>${t(name)}</b><small data-count="${a(r.id)}"><bdi>${Math.min(m.have, m.needed)}</bdi> من <bdi>${m.needed}</bdi></small></button>`; }).join('')}</div>${one(tab)}` : s.reqs.map(one).join('');
   return `<section class="box sec" id="s-${a(s.key)}" aria-labelledby="h-${a(s.key)}">${head}${body}</section>`;
+}
+
+/* ─── «اطلب تعديلاً» (v6_120): تحت الرأس، ولا يظهر إن لم تعرف القاعدة الطلبات ─── */
+function askBox(X, c) {
+  if (!Array.isArray(c.asks)) return '';
+  const text = X.store.upd(c.id)?.ask || '', open = !!text || !!X.ui.more.ask, wait = c.asks.filter(x => !x.reply), done = c.asks.find(x => x.reply), shown = [...wait, ...(done && !wait.length ? [done] : [])];
+  return `<section class="box rqs" id="s-ask" aria-label="طلب تعديل رأس البطاقة">${shown.map(x => `<div class="rqa"><p><b>طلبك${x.reply ? '' : ' · بانتظار المكتب'}</b></p><p dir="auto" class="tx">${t(x.text)}</p>${x.reply ? `<p class="soft"><b>ردّ المكتب:</b> ${t(x.reply)}</p>` : ''}</div>`).join('')}
+    <button type="button" class="lk" id="o-askhead" data-do="askhead" aria-expanded="${open}"${open ? ' aria-controls="ask-form"' : ''}>${shown.length ? 'اطلب تعديلاً آخر' : 'في رأس البطاقة خطأ؟ اطلب تعديله'}</button>
+    ${open ? `<div id="ask-form">${field(X, '', '', 'ask', 'ما الذي يحتاج تعديلاً؟', text, { type: 'area', hint: 'مثل: غيّر الموعد، أو أضف مجلساً. المكتب هو من يغيّره', maxlength: LIMITS.text })}${btn('sendask', 'أرسل الطلب', { cls: 'line', 'aria-disabled': X.busy ? 'true' : null })}</div>` : ''}</section>`;
 }
 
 /* ─── الدليل والشريط ─── */
@@ -232,7 +242,7 @@ export const VIEWS = {
 
   card(X, c) {
     const g = planOf(X, c), num = g.secs.filter(s => s.n), later = g.secs.filter(s => !s.n), lost = X.store.lost().filter(x => X.single || x.card === c.id);
-    return head(X, c) + `<main>${noteBox(X)}<section class="box guide" id="guide" aria-label="المطلوب منك">${guideBox(X, g)}</section>${lostBox(X, lost)}${X.single ? leftBox(X) : ''}
+    return head(X, c) + `<main>${noteBox(X)}${askBox(X, c)}<section class="box guide" id="guide" aria-label="المطلوب منك">${guideBox(X, g)}</section>${lostBox(X, lost)}${X.single ? leftBox(X) : ''}
       <nav class="box stp" id="steps" aria-label="أقسام البطاقة">${stepsBox(X, g)}</nav>
       ${num.map(s => section(X, g, s)).join('')}${weekly(X, g)}
       ${later.length ? `<details class="box more" data-more="later"${X.ui.more.later ? ' open' : ''}><summary>لاحقاً <span class="quiet">(<bdi>${later.length}</bdi>)</span></summary><p class="hint">ليس مطلوباً منك الآن. تستطيع أن تسبق إليه.</p>${later.map(s => { const x = c.gates.find(y => y.id === s.reqs[0].gate), w = x ? gateWhen(x, c.reqs) : ''; return (w ? `<p class="quiet wh">${t(x.name)} · ${t(w)}</p>` : '') + section(X, g, s).replace('class="box sec"', 'class="sec sub2"'); }).join('')}</details>` : ''}

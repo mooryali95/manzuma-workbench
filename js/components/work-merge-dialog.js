@@ -131,7 +131,7 @@ function ready(store) {
 }
 
 /* ═══ غلاف النافذة: حبس التركيز وEsc وعودة التركيز، كمعالج التخرّج ═══ */
-function shell(cls, label, { busy = () => false } = {}) {
+export function shell(cls, label, { busy = () => false } = {}) {
   const prev = document.activeElement, back = document.createElement('div'), m = document.createElement('div');
   back.className = 'backdrop'; back.dataset.open = 'true';
   m.className = `modal ${cls}`; m.dataset.open = 'true'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', label);

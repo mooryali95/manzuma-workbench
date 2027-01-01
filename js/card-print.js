@@ -13,10 +13,11 @@ const sq = (on, label) => `<span class="sq${on ? ' on' : ''}"><i></i>${label}</s
 const PAGE = 12;   /* سطور الأعضاء في الصفحة الأولى */
 const lastOf = (req, rows) => reqRows(req, { entries: rows }).filter(e => ['recorded', 'confirmed', 'draft'].includes(e.state) || e.local).at(-1) || {};
 
+let DAY = '';   /* يوم الطباعة، يضبطه sheetOf */
 const BODY = {
   dates(req, rows, tight = false) {   /* tight: موعدان فأكثر في القسم */
-    const info = datesInfo(req); if (info.on) return `<div class="pr2">${sq(true, `<b>${t(full(info.on))}</b>`)}</div>`;
-    const days = liveDays(req, rows).filter(e => e.on && (e.local || e.state === 'proposed')), v = movedDay(req) && !days.some(e => e.local) ? null : days[0], ok = v?.on === req.offer;
+    const info = datesInfo(req), moved = movedDay(req, null, DAY); if (info.on) return `<div class="pr2">${sq(true, `<b>${t(full(info.on))}</b>`)}</div>`;
+    const days = liveDays(req, rows).filter(e => e.on && (e.local || e.state === 'proposed') && (req.offer || e.local || !moved)), v = moved && !days.some(e => e.local) ? null : days[0], ok = v?.on === req.offer;
     if (req.offer && days.length < 2) return `<div class="pr2">${sq(!!v && ok, `المقترح مناسب <small>(${t(tight ? dayText(req.offer, { weekday: true }) : full(req.offer))})</small>`)}${line('البديل', v && !ok ? full(v.on) : '')}</div>`;
     return [0, 1, 2].slice(0, tight ? Math.max(2, days.length) : 3).map(i => line(`اليوم ${i + 1}`, days[i] ? [full(days[i].on), days[i].text].filter(Boolean).join(' · ') : '')).join('');
   },
@@ -35,6 +36,7 @@ function table(rows, seats) {
 const range = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
 
 export function sheetOf({ card, rows, upd }, today) {
+  DAY = today;
   const secs = sections(card, rows, upd, today).filter(s => s.n), by = (k) => secs.find(s => s.key === k), h = headOf(card, today), council = by('members');
   const cells = [['المسؤول', h.who], [h.dateLabel, h.date], ['الشريك أو الجهة', h.partner]].filter(x => x[1]);
   const head = `<header><div><p>${t(cardKind(card))}</p><h1>${t(card.name)}</h1></div><div class="mk">${LOGO}<span class="bar"></span>${MANZOMA}</div></header>
