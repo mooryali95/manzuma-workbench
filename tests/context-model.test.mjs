@@ -153,6 +153,53 @@ test('الحمل إلى الفترة: المتأخر المفتوح وحده، �
   assert.equal(C.workInPeriod(full, { id: 'b', status: 'completed' }, q4, '2026-12-20'), false);
   assert.equal(C.workInPeriod(full, { id: 'b', status: 'done' }, q4, '2026-12-20'), false);
 });
+/* المغلق رسمياً ينتمي أيضاً إلى فترة يوم إغلاقه (الرياض)، ولو انتهت مراحله في ربع سابق */
+const Q3 = { from: '2026-07-01', to: '2026-09-30' }, Q4 = { from: '2026-10-01', to: '2026-12-31' };
+const OLD_PHASES = { project_phases: [{ item_id: 'b', start_date: '2026-06-01', end_date: '2026-08-01' }] };
+const closedAt = (closed_at, more = {}) => ({ id: 'b', status: 'active', closed_at, ...more });
+const inQ = (raw, q, full = OLD_PHASES) => C.workInPeriod(full, raw, q, '2026-12-20');
+test('يوم الإغلاق: حدّا الربع شاملان، ومراحله تبقيه في ربعها أيضاً', () => {
+  for (const d of ['2026-10-01', '2026-10-01T09:00:00+03:00', '2026-12-31T20:00:00+03:00']) assert.equal(inQ(closedAt(d), Q4), true, d);
+  assert.equal(inQ(closedAt('2027-01-01T09:00:00+03:00'), Q4), false, 'أول يوم بعد الربع');
+  assert.equal(inQ(closedAt('2026-11-05T09:00:00+03:00'), Q3), true, 'الربع الذي فيه مراحله');
+  assert.equal(inQ(closedAt('2026-11-05T09:00:00+03:00'), { from: '2026-01-01', to: '2026-03-31' }), false, 'ربع لا مراحل فيه ولا إغلاق');
+});
+test('يوم الإغلاق بتوقيت الرياض: منتصف الليل لا منتصف ليل UTC', () => {
+  assert.equal(inQ(closedAt('2026-09-30T20:59:59Z'), Q4), false, '30 سبتمبر 23:59 بالرياض');
+  assert.equal(inQ(closedAt('2026-09-30T21:00:00Z'), Q4), true, '1 أكتوبر 00:00 بالرياض');
+  assert.equal(inQ(closedAt('2026-12-31T20:59:59Z'), Q4), true, '31 ديسمبر 23:59 بالرياض');
+  assert.equal(inQ(closedAt('2026-12-31T21:00:00Z'), Q4), false, '1 يناير 00:00 بالرياض');
+});
+test('أُغلق في ربع سابق: في ربعه لا في الحالي', () => {
+  const r = { id: 'e', status: 'active', closed_at: '2026-08-10T09:00:00+03:00' };
+  const full = { project_phases: [{ item_id: 'e', start_date: '2026-04-01', end_date: '2026-05-01' }] };
+  assert.equal(inQ(r, Q3, full), true);
+  assert.equal(inQ(r, Q4, full), false);
+});
+test('بلا مراحل يبقى كما كان، والمكتمل بالحالة بلا closed_at لا يُحمل، وتاريخ تالف لا يكسر', () => {
+  for (const q of [Q3, Q4]) assert.equal(inQ(closedAt('2026-11-05T09:00:00+03:00'), q, { project_phases: [] }), true);
+  assert.equal(inQ({ id: 'b', status: 'completed' }, Q4), false);
+  assert.equal(inQ(closedAt('ليس تاريخاً'), Q4), false);
+});
+test('«المكتملة (n)» تعرض المغلق في الربع ومراحله قبله، ولا رقم للأعمال الحية يتغير به', async () => {
+  const s = await boot(), { closedWorksAt } = await import('../js/components/works-table.js');
+  const { portfolioHome } = await import('../js/portfolio-home-model.js'), { buildNetwork } = await import('../js/network-model.js');
+  const { buildOrbit } = await import('../js/orbit-model.js'), { visibleWorks } = await import('../js/visible-works.js');
+  const raw = [...s.full.projects, ...s.full.products].find(r => r.id === 'w_m_founding_late');
+  for (const p of s.full.project_phases) if (p.item_id === raw.id) Object.assign(p, { start_date: '2026-07-01', end_date: '2026-08-01' });
+  raw.closed_at = '2026-08-02T09:00:00+03:00';
+  try {
+    C.setActiveFilter(contextFilter(s, { per: '', tags: {} }, TODAY));
+    const nums = () => ({ tally: levelTally(s, { today: TODAY }), visible: visibleWorks(s.full).length, net: buildNetwork(s.full, undefined, null, { today: TODAY }).summary,
+      orbit: buildOrbit(s, { type: 'all' }, at(TODAY + 'T09:00:00Z'), C.activeFilter()).items.length, home: portfolioHome(s, 'pf_m_founding', { today: TODAY }).kpis });
+    const ids = (xs) => xs.map(r => r.id), before = nums();
+    assert.deepEqual([ids(closedWorksAt(s, {})), ids(portfolioHome(s, 'pf_m_founding', { today: TODAY }).closed)], [[], []], 'أُغلق في الربع السابق');
+    raw.closed_at = '2026-10-01T00:30:00+03:00';
+    assert.deepEqual(ids(closedWorksAt(s, {})), [raw.id], 'كل المحافظ');
+    assert.deepEqual(ids(portfolioHome(s, 'pf_m_founding', { today: TODAY }).closed), [raw.id], 'صفحة المحفظة');
+    assert.deepEqual(nums(), before, 'أرقام الأعمال الحية والمدار والشبكة كما هي');
+  } finally { C.setActiveFilter(null); }
+});
 test('الروابط القديمة f_k/f_s تُنقل إلى xt/xs', () => {
   assert.equal(C.migrateLegacyTags({ f_o: '' }), null);
   assert.deepEqual(C.migrateLegacyTags({ f_o: '', f_k: 'project', f_s: 'late,plan,noplan', xs: 'late' }), { f_o: '', xt: 'project', xs: 'late,on_track,at_risk' });

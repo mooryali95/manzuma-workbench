@@ -12,7 +12,7 @@
  * فتعدّ كل الصفحات والأرقام الكبرى من المصدر نفسه. دوال نقية بلا DOM.
  */
 import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
-import { periodRange, currentPer, riyadhToday, MONTHS } from './dates.js';
+import { periodRange, currentPer, riyadhToday, riyadhDay, MONTHS } from './dates.js';
 import { resolveHome } from './hierarchy-model.js';
 import { resolveKind, PORTFOLIO_KINDS } from './kind-model.js';
 import { isDone } from './metrics.js';
@@ -104,12 +104,19 @@ function spanIndex(full) {
 export const workSpan = (full, raw, ix = spanIndex(full || {})) => ix.get(S(raw?.id)) || null;
 /* العمل داخل الفترة: بلا تواريخ يبقى (لا يُسقط ما لا نعرف موعده)، ومداه يتقاطع معها،
    أو انتهى موعده قبلها وما زال مفتوحاً (المتأخر يُحمل إلى الفترة اللاحقة ولا يختفي) */
-export function workInPeriod(full, raw, range, today = riyadhToday(), ix) {
+export function spanInPeriod(full, raw, range, today = riyadhToday(), ix) {
   const sp = workSpan(full, raw, ix);
   if (!sp) return true;
   if (sp.from <= range.to && sp.to >= range.from) return true;
   /* يُحمل المتأخر المفتوح وحده؛ المنجز الذي انتهى قبل الفترة خارجها */
   return sp.to < range.from && sp.to < today && !isDone(raw?.status) && !isClosed(raw);
+}
+/* والمغلق رسمياً ينتمي أيضاً إلى الفترة التي فيها يوم إغلاقه بتوقيت الرياض، ولو انتهت مراحله قبلها.
+   «المكتمل» بالحالة بلا closed_at لا يُعرف يوم إغلاقه، فيبقى بمداه وحده */
+export function workInPeriod(full, raw, range, today = riyadhToday(), ix) {
+  if (spanInPeriod(full, raw, range, today, ix)) return true;
+  const day = isClosed(raw) ? riyadhDay(raw.closed_at) : '';
+  return !!day && day >= range.from && day <= range.to;
 }
 
 const ITEM_KIND = { products: 'product', initiatives: 'initiative', projects: 'project' };
@@ -129,21 +136,25 @@ export function workPortfolioKind(full, raw, kinds = full?.portfolio_kinds || []
   return resolveKind('portfolio', pf, { kinds: (kinds || []).filter(k => !k.deleted_at), council }) || '';
 }
 
-/* المرشّح الواحد: (raw) → bool. verdict(raw) للحالة (verdictOf من health-model يمرّره المستدعي) */
+/* المرشّح الواحد: (raw) → bool. verdict(raw) للحالة (verdictOf من health-model يمرّره المستدعي)
+   fn للعدّ بمدى المراحل وحده: المدار وخريطة الشبكة ومؤشرات المجالس تمرّر به المنجز أيضاً، فلا يتحرك رقم فيها بيوم إغلاق.
+   fn.finished لقوائم المنجز («المكتملة (n)» والمؤرشفة): يزيد عليه يوم الإغلاق. وللعمل الحي هما سواء */
 export function ctxPredicate(full = {}, ctx = {}, { verdict = null, now = Date.now(), today = riyadhToday(now) } = {}) {
   const range = ctxRange(ctx, full, now);
   const T = ctx.tags || {};
   const sets = Object.fromEntries(TAG_KEYS.map(k => [k, new Set((T[k] || []).map(S))]));
   const ix = spanIndex(full);
-  const fn = (raw) => {
+  const test = (inPer) => (raw) => {
     if (!raw) return false;
-    if (!workInPeriod(full, raw, range, today, ix)) return false;
+    if (!inPer(full, raw, range, today, ix)) return false;
     if (sets.t.size && !sets.t.has(workType(full, raw))) return false;
     if (sets.c.size && !sets.c.has(S(resolveHome(raw, full).councilId))) return false;
     if (sets.k.size && !sets.k.has(workPortfolioKind(full, raw))) return false;
     if (sets.s.size) { const v = verdict ? verdict(raw) : ''; if (!sets.s.has(S(v))) return false; }
     return true;
   };
+  const fn = test(spanInPeriod);
+  fn.finished = test(workInPeriod);
   fn.range = range;
   fn.ctx = ctx;
   return fn;
@@ -163,6 +174,8 @@ export function ctxSummary(ctx = {}, full = {}, now = Date.now()) {
 let ACTIVE = null;
 export function setActiveFilter(fn) { ACTIVE = typeof fn === 'function' ? fn : null; }
 export const activeFilter = () => ACTIVE;
+/* المرشّح لقوائم المنجز والمؤرشف (يزيد يوم الإغلاق)؛ مرشّح بلا finished أو بلا مرشّح كما هو */
+export const finishedFilter = (fn = ACTIVE) => fn?.finished || fn;
 /* P1a: الطريق الواحد لروابط الأرقام: كل رابط رقم صحة أو حكم يمر من هنا فيحمل سياق الصفحة (الفترة والوسوم)،
    فعدد صفوف القائمة التي يفتحها = الرقم. بلا سياق نشط يبقى الرابط كما هو */
 export const ctxHref = (href) => (ACTIVE?.ctx && href ? withCtx(href, ACTIVE.ctx) : href);
