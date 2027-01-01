@@ -443,9 +443,10 @@ function undo(s, p, c, v119) {
     gate(s, u.item_id, c);
     if (p.kind === 'reply') { if (u.reply_by !== c.me) deny('كتب غيرك رداً بعدك'); Object.assign(u, { reply: text(p.reply, 300, 'الرد'), reply_at: p.reply == null ? null : now() }); return { result: null }; }
     const g = (s.project_phases || []).find(x => same(x.id, u.gate_id));
-    if (!g || u.gate_state !== (p.kind === 'gate' ? 'confirmed' : 'returned') || (p.kind === 'gate') !== (g.status === 'completed')) deny('تغيّرت البوابة بعد فعلك، فلا يمكن التراجع من هنا');
+    if (!g || u.review_by !== c.me || !recent(u.review_at) || u.gate_state !== (p.kind === 'gate' ? 'confirmed' : 'returned') || (p.kind === 'gate') !== (g.status === 'completed') || s.card_updates.some(x => same(x.gate_id, g.id) && x.gate_state === 'pending')) deny('تغيّرت البوابة بعد فعلك، فلا يمكن التراجع من هنا');
+    if (p.kind === 'gate' && !['not_started', 'in_progress', 'blocked'].includes(p.status)) deny('حالة غير صالحة');
     if (p.kind === 'gate') return { result: null, phase: { id: g.id, patch: { status: p.status, progress: p.progress } } };
-    Object.assign(u, { gate_state: 'pending', gate_reason: null }); g.reported_on = u.gate_since;
+    Object.assign(u, { gate_state: 'pending', gate_reason: null, review_by: null, review_at: null }); g.reported_on = u.gate_since;
     return { result: null };
   }
   if (p.kind === 'entry_return') {
