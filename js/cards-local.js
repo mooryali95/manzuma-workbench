@@ -105,7 +105,7 @@ function write(s, item, person, card, key, c, v119) {
       Object.assign(cur, { stage: e.stage, updated_at: at, ...(v119 ? { ok_at: null, ...('org' in e ? { org: text(e.org, 80, 'الجهة') } : {}) } : {}) }); staged.set(q, (staged.get(q) || 0) + 1); continue;
     }
     if (cur && (['confirmed', 'unchosen', 'withdrawn'].includes(cur.state) || !same(cur.req_id, q.id))) {
-      if (!(cur.state === 'withdrawn' && e.remove)) skip(e, q, !same(cur.req_id, q.id) ? 'taken' : cur.state === 'confirmed' ? (q.kind === 'dates' ? 'chosen' : 'confirmed') : cur.state === 'unchosen' ? 'chosen' : 'closed');
+      if (!(cur.state === 'withdrawn' && e.remove)) skip(e, q, !same(cur.req_id, q.id) ? 'taken' : cur.state === 'confirmed' ? 'confirmed' : 'closed');
       continue;
     }
     if (q.kind === 'dates' && s.card_entries.some(x => same(x.req_id, q.id) && x.state === 'confirmed')) { skip(e, q, 'chosen'); continue; }
@@ -142,7 +142,8 @@ function valueOf(q, e, cur, today, v119, stages, day) {
   if (q.kind === 'members') {
     const name = names('اكتب اسم العضو'), stage = (v119 ? S(e.stage) : e.stage) || 'named';
     if (!stages.includes(stage)) deny('حالة العضو غير معروفة');
-    return { state: 'proposed', name, title: text(e.title, 60, 'الصفة'), stage, ...(v119 ? { org: keep('org', 'org', (v) => text(v, 80, 'الجهة')) } : {}) };
+    const org = v119 ? { org: keep('org', 'org', (v) => text(v, 80, 'الجهة')) } : {};
+    return { state: 'proposed', name, title: text(e.title, 60, 'الصفة'), stage, ...org };
   }
   if (q.kind === 'dates') {
     const on = day(e.on);
@@ -157,19 +158,19 @@ function valueOf(q, e, cur, today, v119, stages, day) {
     return { state: 'recorded', time_text, value_text, value_on: null };
   }
   if (v119 && q.kind === 'docs') {
-    const value_text = text(e.text, 500, 'من يجهّزها'), on = keep('on', 'value_on', day);
+    const on = keep('on', 'value_on', day);
+    if (on && 'on' in e) docsDay(on, today);
+    const value_text = text(e.text, 500, 'من يجهّزها');
     if (!value_text && !on) deny('اكتب من يجهّز الوثائق أو متى تكون جاهزة');
-    if (on && on !== cur?.value_on) docsDay(on, today);
     return { state: 'recorded', value_text, value_on: on };
   }
   if (v119 && q.kind === 'decision') {
     const given = 'choice' in e ? S(e.choice) || null : undefined, choice = given === undefined ? cur?.choice ?? null : given;
     if (choice && !CHOICE_KEYS.includes(choice)) deny('اختر القرار');
+    const same = given === undefined || (choice === cur?.choice && !('on' in e)), on = !choice || choice === 'waiting' ? null : same ? cur?.value_on ?? null : day(e.on);
+    if (choice && choice !== 'waiting' && !same) { if (!on) deny('اختر يوم القرار'); if (on > today) deny('يوم القرار لم يأتِ بعد'); if (on < '2026-01-01') deny('راجع سنة القرار'); }
     const value_text = text(e.text, 500, choice ? 'الملاحظة' : q.title);
-    if (!choice) return { state: 'recorded', choice: null, value_on: null, value_text: value_text || deny(`اكتب «${q.title}»`) };
-    if (choice === 'waiting') return { state: 'recorded', choice, value_on: null, value_text };
-    const on = given === undefined ? cur.value_on ?? null : given === (cur?.choice ?? null) ? keep('on', 'value_on', day) : day(e.on);
-    if (given !== undefined) { if (!on) deny('اختر يوم القرار'); if (on > today) deny('يوم القرار لم يأتِ بعد'); if (on < '2026-01-01') deny('راجع سنة القرار'); }
+    if (!choice && !value_text) deny(`اكتب «${q.title}»`);
     return { state: 'recorded', choice, value_on: on, value_text };
   }
   if (q.kind === 'date') {
@@ -188,8 +189,9 @@ const memos = (s) => (s._cardGateMemo ??= {});
 const origOf = (g, m) => ({ status: g.status, start: m.orig_start, end: m.orig_end });
 function gateCalc(s, g, m, except = null) {
   const reqs = new Set(s.card_reqs.filter(r => r.kind === 'dates' && !r.deleted_at && same(r.phase_id, g.id)).map(r => S(r.id)));
-  const d = s.card_entries.filter(e => !same(e.id, except) && e.state === 'confirmed' && reqs.has(S(e.req_id)) && S(e.decided_at) >= m.since && dayWhere({ start: m.orig_start, end: m.orig_end }, S(e.value_on)) === 'fixed').map(e => e.value_on).sort().at(-1);
-  return d ? { start: g.is_milestone || (m.orig_start && d < m.orig_start) ? d : m.orig_start, end: d, any: true } : { start: m.orig_start, end: m.orig_end, any: false };
+  const days = s.card_entries.filter(e => e.state === 'confirmed' && reqs.has(S(e.req_id)) && S(e.decided_at) >= m.since && dayWhere({ start: m.orig_start, end: m.orig_end }, S(e.value_on)) === 'fixed');
+  const d = days.filter(e => !same(e.id, except)).map(e => e.value_on).sort().at(-1), its = days.some(e => same(e.id, except));
+  return d ? { start: g.is_milestone || !m.orig_start || d < m.orig_start ? d : m.orig_start, end: d, any: true, its } : { start: m.orig_start, end: m.orig_end, any: false, its };
 }
 const nn = (v) => v ?? null, phaseTo = (g, d) => (nn(g.start_date) === nn(d.start) && nn(g.end_date) === nn(d.end) ? null : { id: g.id, patch: { start_date: d.start, end_date: d.end } });
 
@@ -215,7 +217,7 @@ function dates(s, a, c, v119) {
   if (v119 && g?.end_date && (!m || nn(m.set_start) !== was.start || m.set_end !== was.end)) m = { orig_start: was.start, orig_end: was.end, set_start: was.start, set_end: was.end, since: at };
   const why = dayWhere(m ? origOf(g, m) : g && { status: g.status, ...was }, d);
   for (const x of open) Object.assign(x, { state: x === e ? 'confirmed' : 'unchosen', ...by });
-  const fixed = why === 'fixed', to = !fixed ? null : m ? gateCalc(s, g, m) : { start: g.is_milestone || (g.start_date && d < g.start_date) ? d : nn(g.start_date), end: d };
+  const fixed = why === 'fixed', to = !fixed ? null : m ? gateCalc(s, g, m) : { start: g.is_milestone || !g.start_date || d < g.start_date ? d : g.start_date, end: d };
   if (fixed && m) memos(s)[g.id] = { ...m, set_start: to.start, set_end: to.end };
   return { ok: true, on: d, why, gate: g?.id ?? null, ...(fixed && m ? { gate_on: to.end } : {}), undo: { kind: 'dates', req: q.id, entry: e.id, ...(fixed ? { gate: g.id, ...was } : {}) }, phase: to && phaseTo(g, to) };
 }
@@ -241,14 +243,14 @@ function undoDates(s, p, c, v119) {
     if (p.gate != null && !m) deny(GATE_MOVED);
     if (m) {
       const b = gateCalc(s, g, m, e.id);
-      if (nn(b.start) !== nn(m.set_start) || b.end !== m.set_end) {
+      if (b.its && (nn(b.start) !== nn(m.set_start) || b.end !== m.set_end)) {   /* يوم لم يُحسب على البوابة لا يحرّكها برجوعه */
         if (g.status === 'completed' || nn(g.start_date) !== nn(m.set_start) || g.end_date !== m.set_end) deny(GATE_MOVED);
         phase = phaseTo(g, b); Object.assign(m, { set_start: nn(b.start), set_end: b.end });
       }
       if (!b.any) delete memos(s)[g.id];
     }
   } else if (p.gate != null) {
-    if (!g || g.status === 'completed' || g.end_date !== e.value_on || nn(g.start_date) !== (g.is_milestone || (p.start && e.value_on < p.start) ? e.value_on : nn(p.start))) deny(GATE_MOVED);
+    if (!g || g.status === 'completed' || g.end_date !== e.value_on || nn(g.start_date) !== (g.is_milestone || !p.start || e.value_on < p.start ? e.value_on : p.start)) deny(GATE_MOVED);
     phase = phaseTo(g, p);
   }
   const at = e.decided_at;
@@ -259,21 +261,23 @@ const FREE = { decided_by: null, decided_at: null }, recent = (at) => Date.parse
 
 /* ─── مرآة wb_card_decide: تأكيد أجوبة مطلوب واحد، أو إعادة جواب واحد بسبب ─── */
 function decide(s, a, c) {
-  const list = a.p_rows || [], first = s.card_entries.find(e => same(e.id, list[0]?.entry)) || deny(STALE), why = a.p_reason == null ? null : text(a.p_reason, 300, 'السبب') || deny('اكتب سبب الإعادة');
-  gate(s, first.item_id, c);
-  const q = s.card_reqs.find(r => same(r.id, first.req_id) && !r.deleted_at) || deny(STALE), at = now(), done = [];
-  if (!decidable(q.kind)) deny('فعل غير معروف');
-  if (list.length > 60 || (why && list.length !== 1)) deny('فعل غير معروف');
-  const key = (o) => JSON.stringify(Object.entries(o || {}).filter(([, v]) => v != null && v !== '').sort(([x], [y]) => (x < y ? -1 : 1)));
-  for (const r of list) {
-    const e = s.card_entries.find(x => same(x.id, r.entry));
+  const reason = text(a.p_reason, 300, 'السبب'), list = Array.isArray(a.p_rows) ? a.p_rows : [], ids = new Set(list.map(r => S(r.entry))), rowOf = (id) => s.card_entries.find(e => same(e.id, id));
+  const q = s.card_reqs.find(r => same(r.id, [...ids].map(id => rowOf(id)?.req_id).filter(Boolean).map(S).sort()[0]));
+  if (q) gate(s, q.item_id, c);
+  if (!q || q.deleted_at || !decidable(q.kind) || list.length > 60 || ids.size !== list.length) deny(STALE);
+  if (a.p_reason != null && !reason) deny('اكتب سبب الإعادة');
+  if (reason && list.length !== 1) deny('أعد إجابة واحدة في المرة');
+  const at = now(), key = (o) => JSON.stringify(Object.entries(o || {}).filter(([, v]) => v != null).sort(([x], [y]) => (x < y ? -1 : 1)));
+  const rows = list.map(r => {
+    const e = rowOf(r.entry);
     if (!e || !same(e.req_id, q.id) || e.state !== 'recorded' || key(entrySeen(e)) !== key(r.seen)) deny(STALE);
-    if (why) { Object.assign(e, { state: 'returned', reason: why, decided_by: c.me, decided_at: at }); return { kind: 'entry_return', entry: e.id, state: 'recorded' }; }
-    if (e.choice === 'waiting') deny('لم يُقرَّر بعد، فلا يؤكد');
-    if (e.ok_at) continue;
-    Object.assign(e, { ok_at: at, decided_by: c.me, decided_at: at }); done.push(e.id);
-  }
-  return { kind: 'decide', rows: done };
+    if (!reason && e.choice === 'waiting') deny('لم يُقرَّر بعد، فلا يؤكد');
+    return e;
+  });
+  if (reason) { Object.assign(rows[0], { state: 'returned', reason, decided_by: c.me, decided_at: at }); return { kind: 'entry_return', entry: rows[0].id, state: 'recorded' }; }   /* ok_at يبقى: «تراجع» يعيد «أكّده المكتب» */
+  const fresh = rows.filter(e => !e.ok_at);
+  for (const e of fresh) Object.assign(e, { ok_at: at, decided_by: c.me, decided_at: at });
+  return { kind: 'decide', rows: fresh.map(e => e.id).sort() };
 }
 
 /* ─── مرآة wb_card_edit: رأس البطاقة واليوم المقترح والمقاعد. back: تراجع، فلا يُفحص اليوم الماضي ─── */
@@ -282,48 +286,49 @@ function edit(s, a, c, back = false) {
   const today = riyadhToday(), patch = a.p_patch || {}, seen = a.p_seen || {}, set = {}, was = {};
   gate(s, a.p_item, c);
   const item = works(s).find(x => same(x.id, a.p_item) && x.card_type && x.is_active !== false && !x.deleted_at && !x.archived_at) || deny('البطاقة غير موجودة');
-  const keys = (o) => JSON.stringify([...Object.keys(o).filter(k => k !== 'offers' && k !== 'seats'), ...Object.keys(o.offers || {}).map(k => 'o:' + k), ...Object.keys(o.seats || {}).map(k => 's:' + k)].sort());
-  if (keys(patch) !== keys(seen)) deny(STALE);
+  const off = patch.offers || {}, sts = patch.seats || {}, ids = (o) => JSON.stringify(Object.keys(o || {}).sort());
+  if (Object.keys(patch).some(k => !['partner', 'return_on', 'offers', 'seats'].includes(k)) || ['partner', 'return_on'].some(k => k in patch !== k in seen) || ids(off) !== ids(seen.offers) || ids(sts) !== ids(seen.seats)) deny(STALE);
   const day = (v, past, year) => { const d = S(v) || null; if (d && !back && d < today) deny(past); if (d && d > LAST_DAY) deny(year); return d; };
-  const reqOf = (id, kind) => s.card_reqs.find(r => same(r.id, id) && same(r.item_id, a.p_item) && !r.deleted_at && r.kind === kind) || deny(STALE);
-  const put = (o, k, v, old) => { o[k] = v; return old; };
+  const put = (k, was0, v) => { was[k] = nn(was0); set[k] = v; };
   if ('partner' in patch) {
-    const v = text(patch.partner, 80, 'الشريك أو الجهة');
-    if (nn(item.card_partner) !== (cleanText(seen.partner) || null)) deny(STALE);
-    was.partner = put(set, 'partner', v, nn(item.card_partner));
+    if (nn(item.card_partner) !== (seen.partner || null)) deny(STALE);
+    put('partner', item.card_partner, text(patch.partner, 80, 'الشريك أو الجهة'));
   }
   if ('return_on' in patch) {
-    const v = day(patch.return_on, 'يوم الإعادة مضى. اختر يوماً قادماً', 'راجع سنة يوم الإعادة');
     if (nn(item.card_return_on) !== (S(seen.return_on) || null)) deny(STALE);
-    was.return_on = put(set, 'return_on', v, nn(item.card_return_on));
+    put('return_on', item.card_return_on, day(patch.return_on, 'يوم الإعادة مضى. اختر يوماً قادماً', 'راجع سنة يوم الإعادة'));
   }
-  const offers = Object.entries(patch.offers || {}).map(([id, v]) => {
-    const q = reqOf(id, 'dates'), on = day(v, 'اليوم المقترح مضى. اختر يوماً قادماً', 'راجع سنة اليوم المقترح');
-    if (nn(q.offer_on) !== (S(seen.offers[id]) || null)) deny(STALE);
-    if (s.card_entries.some(e => same(e.req_id, q.id) && e.state === 'confirmed')) deny('اختير يوم من قبل. حدّث الصفحة');
-    was.offers = { ...was.offers, [id]: nn(q.offer_on) }; set.offers = { ...set.offers, [id]: on };
-    return () => { q.offer_on = on; };
-  });
-  const seats = Object.entries(patch.seats || {}).map(([id, v]) => {
-    const q = reqOf(id, 'members'), council = (s.councils || []).find(x => same(x.id, q.council_id) && !x.deleted_at) || null, all = council ? seatCount(council) : 6, eff = (x) => Number(x ?? all);
+  for (const k of ['offers', 'seats']) if (k in patch) { set[k] = {}; was[k] = {}; }
+  const writes = [];
+  for (const id of Object.keys({ ...off, ...sts }).sort()) {
+    const q = s.card_reqs.find(r => same(r.id, id) && same(r.item_id, a.p_item) && !r.deleted_at);
+    if (!q || (id in off && q.kind !== 'dates') || (id in sts && q.kind !== 'members')) deny(STALE);
+    if (id in off) {
+      if (s.card_entries.some(e => same(e.req_id, q.id) && e.state === 'confirmed')) deny('اختير يوم من قبل. حدّث الصفحة');
+      if (nn(q.offer_on) !== (S(seen.offers[id]) || null)) deny(STALE);
+      const on = day(off[id], 'اليوم المقترح مضى. اختر يوماً قادماً', 'راجع سنة اليوم المقترح');
+      was.offers[id] = nn(q.offer_on); set.offers[id] = on; writes.push(() => { q.offer_on = on; }); continue;
+    }
+    const council = (s.councils || []).find(x => same(x.id, q.council_id) && !x.deleted_at) || null, all = council ? seatCount(council) : 6, eff = (x) => Number(x ?? all);
     if (council && !c.owner && !c.see(council.id)) deny('المجلس الحالي لهذه القائمة خارج صلاحيتك، فلا تغيّره', '42501');
     if (eff(q.needed) !== eff(seen.seats[id])) deny(STALE);
-    const n = eff(v);
+    const n = eff(sts[id]);
     if (!Number.isInteger(n) || n < 1 || n > 30) deny('عدد المقاعد بين 1 و30');
     if (council && n > all) deny(`للمجلس ${seatsWord(all)}. غيّر عددها من صفحة المجلس`);
-    const mine = new Set(s.card_entries.filter(e => same(e.req_id, q.id) && e.state === 'confirmed').map(e => S(seatOfEntry(s, e)?.id)));
+    const mine = new Set(s.card_entries.filter(e => same(e.req_id, q.id) && e.state === 'confirmed').map(e => S(e.seat_id)));
     if (council && n < all && (s.council_seats || []).some(x => same(x.council_id, council.id) && !x.deleted_at && x.status !== 'vacant' && Number(x.seat_no) <= all && (s.individuals || []).some(i => same(i.id, x.individual_id) && !i.deleted_at) && !mine.has(S(x.id))))
       deny('في المجلس مقاعد من خارج هذه القائمة. غيّر عددها من صفحة المجلس');
     const to = n === all ? null : n;
-    was.seats = { ...was.seats, [id]: nn(q.needed) }; set.seats = { ...set.seats, [id]: to };
-    return () => { q.needed = to; };
-  });
-  for (const f of [...offers, ...seats]) f();
+    was.seats[id] = nn(q.needed); set.seats[id] = to; writes.push(() => { q.needed = to; });
+  }
+  for (const f of writes) f();
   if ('partner' in set) item.card_partner = set.partner;
   if ('return_on' in set) item.card_return_on = set.return_on;
   return { kind: 'head', item: S(a.p_item), set, was };
 }
 
+/* ترتيب المقاعد الشاغرة كما في القاعدة: صفة السطر نفسها، ثم صفة أخرى، ثم بلا صفة */
+const rank = (f, e) => (!f.title || !e.title ? 2 : f.title === e.title ? 0 : 1);
 /* ─── مرآة wb_card_members: مقعد شاغر، شخص مختار أو جديد ─── */
 function members(s, reqId, rows, c) {
   const q = s.card_reqs.find(r => same(r.id, reqId) && r.kind === 'members' && !r.deleted_at) || deny('قائمة الأعضاء غير موجودة');
@@ -337,12 +342,13 @@ function members(s, reqId, rows, c) {
   for (const r of rows) {
     const e = s.card_entries.find(x => same(x.id, r.entry) && same(x.req_id, q.id)), bad = (code, more = {}) => res.push({ entry: r.entry, ok: false, code, ...more });
     if (e?.state !== 'proposed' || e.name !== r.name || S(e.title) !== S(r.title)) { bad('gone'); continue; }
+    if (r.person && !(s.individuals || []).some(p => same(p.id, r.person) && !p.deleted_at)) { bad('gone'); continue; }
     if (!r.person && !r.new && (s.individuals || []).some(p => !p.deleted_at && sameName(p.name_ar, e.name))) { bad('same_name'); continue; }
     const done = (person, seat) => { if (e.stage === 'declined') deny(`اعتذر ${e.name}، فلا يؤكد. حدّث الصفحة`); return Object.assign(e, { state: 'confirmed', name: null, title: null, individual_id: S(person), seat_id: seat.id, reason: null, decided_by: c.me, decided_at: at }); };
     const has = r.person && seats.find(x => same(x.council_id, council.id) && same(x.individual_id, r.person) && !x.deleted_at && x.status !== 'vacant');
     if (has) { undo.push({ entry: e.id, name: e.name, title: e.title, already: true }); done(r.person, has); res.push({ entry: e.id, ok: true, seat: has.seat_no, already: true }); continue; }
-    const free = Array.from({ length: seatCount(council) }, (_, i) => i + 1).filter(n => !row(n) || row(n).status === 'vacant').map(no => ({ no, title: row(no)?.title || null }))
-      .sort((a, b) => (b.title === e.title && !!e.title) - (a.title === e.title && !!e.title) || !!a.title - !!b.title || a.no - b.no);
+    const free = Array.from({ length: seatCount(council) }, (_, i) => i + 1).filter(n => !row(n) || row(n).status === 'vacant' || !(s.individuals || []).some(p => same(p.id, row(n).individual_id) && !p.deleted_at)).map(no => ({ no, title: row(no)?.title || null }))
+      .sort((a, b) => rank(a, e) - rank(b, e) || !!a.title - !!b.title || a.no - b.no);
     if (!free.length) { bad('full', { seats: seatCount(council) }); continue; }
     if (r.seat ? !free.some(f => f.no === Number(r.seat)) : free[0].title && free[0].title !== e.title) { bad(r.seat ? 'taken' : 'choose_seat', { free }); continue; }
     const no = r.seat ? Number(r.seat) : free[0].no;
@@ -426,7 +432,8 @@ export function runCard(s, fn, a, c, { answers: v119 = localAnswersOn() } = {}) 
 function undo(s, p, c, v119) {
   if (v119 && p.kind === 'head') { edit(s, { p_item: p.item, p_patch: p.was, p_seen: p.set }, c, true); return { result: null }; }
   if (v119 && p.kind === 'decide') {
-    const rows = (p.rows || []).map(id => s.card_entries.find(x => same(x.id, id)));
+    if (!p.rows?.length) deny('لا شيء للتراجع عنه');
+    const rows = p.rows.map(id => s.card_entries.find(x => same(x.id, id)));
     for (const e of rows) { if (!e) deny('تغيّر السطر بعد فعلك'); gate(s, e.item_id, c); if (e.state !== 'recorded' || !e.ok_at || e.decided_by !== c.me || !recent(e.ok_at)) deny('تغيّر السطر بعد فعلك'); }
     for (const e of rows) Object.assign(e, { ok_at: null, ...FREE });
     return { result: null };
@@ -434,7 +441,7 @@ function undo(s, p, c, v119) {
   if (['gate', 'gate_return', 'reply'].includes(p.kind)) {
     const u = s.card_updates.find(x => same(x.id, p.update)) || deny('التحديث غير موجود');
     gate(s, u.item_id, c);
-    if (p.kind === 'reply') { u.reply = p.reply; if (!p.reply) u.reply_at = null; return { result: null }; }
+    if (p.kind === 'reply') { if (u.reply_by !== c.me) deny('كتب غيرك رداً بعدك'); Object.assign(u, { reply: text(p.reply, 300, 'الرد'), reply_at: p.reply == null ? null : now() }); return { result: null }; }
     const g = (s.project_phases || []).find(x => same(x.id, u.gate_id));
     if (!g || u.gate_state !== (p.kind === 'gate' ? 'confirmed' : 'returned') || (p.kind === 'gate') !== (g.status === 'completed')) deny('تغيّرت البوابة بعد فعلك، فلا يمكن التراجع من هنا');
     if (p.kind === 'gate') return { result: null, phase: { id: g.id, patch: { status: p.status, progress: p.progress } } };
@@ -453,12 +460,13 @@ function undo(s, p, c, v119) {
     if (p.made && !personUsed(s, p.person, p.org)) { s.individuals = s.individuals.filter(x => !same(x.id, p.person)); s.resource_orgs = (s.resource_orgs || []).filter(x => !same(x.individual_id, p.person)); }
     return { result: null };
   }
+  if (p.kind !== 'members') deny('لا شيء للتراجع عنه');
   for (const r of [...p.rows].reverse()) {
     const e = s.card_entries.find(x => same(x.id, r.entry)); if (e?.state !== 'confirmed' || e.decided_by !== c.me || !recent(e.decided_at)) deny('تغيّر السطر بعد فعلك');
     gate(s, e.item_id, c);
     if (!r.already) {
       const seat = s.council_seats.find(x => same(x.id, e.seat_id));
-      if (!same(seat?.individual_id, e.individual_id) || seat.status !== r.status) deny('تغيّر المقعد بعد التأكيد. فرّغه من صفحة المجلس');
+      if (!same(seat?.individual_id, e.individual_id) || seat.status !== r.status || S(seat.updated_at) > S(e.decided_at) || s.card_entries.some(x => x !== e && same(x.seat_id, seat.id) && x.state === 'confirmed')) deny('تغيّر المقعد بعد التأكيد. فرّغه من صفحة المجلس');
       Object.assign(seat, { status: 'vacant', individual_id: null, title: r.seat_title ?? null, status_at: now(), updated_at: now() });
       if (r.made) { s.individuals = s.individuals.filter(x => !same(x.id, r.made)); s.resource_orgs = (s.resource_orgs || []).filter(x => !same(x.individual_id, r.made)); }
     }

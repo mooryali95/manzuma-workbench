@@ -89,7 +89,7 @@ test('«حدّث نيابة عنه»: wireDraft يرسل الحقول كلها،
 test('قاعدة v6_118 وحدها: لا «معتذر» ولا decide ولا edit، والإعادة بالدالة السابقة', async () => {
   const s = base(), old = { answers: false }; refuses(() => runCard(s, 'office_send', { p_item: 'w', p_person: 'p1', p_key: 'k', p_card: { entries: [{ id: 'm1', req: 'rm', stage: 'declined' }] } }, ctx, old), 'حالة العضو غير معروفة');
   for (const fn of ['decide', 'edit']) refuses(() => runCard(s, fn, {}, ctx, old), 'فعل غير معروف');
-  const calls = [], store = (answers) => ({ full: { features: { cards: true, cardAnswers: answers } }, adapter: { cardCall: async (fn, a) => { calls.push([fn, a]); throw new Error('يكفي'); } }, reload: async () => {} }), e = { id: 'a1', text: 'القاعة', time: '7' };
+  const calls = [], store = (answers) => ({ full: { features: { cards: true, cardAnswers: answers } }, adapter: { cardCall: async (fn, a) => { calls.push([fn, a]); throw new Error('يكفي'); } }, markLocalWrite() {}, assertOnline() {}, reload: async () => {} }), e = { id: 'a1', text: 'القاعة', time: '7' };
   globalThis.document ??= { createElement: () => ({ style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, appendChild() {}, querySelector: () => null, addEventListener() {}, remove() {} }), body: { appendChild() {} }, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} };
   const safe = (p) => p.catch(() => {});
   await safe(returnEntry(store(true), { kind: 'place' }, e, 'س')); await safe(returnEntry(store(false), { kind: 'text' }, e, 'س')); await safe(returnEntry(store(true), { kind: 'members' }, { id: 'm1', name: 'أ' }, 'س'));
