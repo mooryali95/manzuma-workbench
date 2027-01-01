@@ -10,6 +10,8 @@
  *  (2) اختيار شخص والقائمة ظاهرة، و«من يحدّثها» بالإزالة في خطوتين، و«بطاقات {الاسم}»، و«انتهى العائق».
  *  (i) «بطاقاته» في ملف الفرد، والشخص المضاف يظهر في «الموارد» داخل كيانه، والمطلوبات ليست مهاماً.
  *  (1) البطاقات تتحدث وحدها بلا حدث وبلا تحميل كامل، و(2) بخادم وبث مزيفين: شارة الاتصال، والحدث لا يسرق المؤشر.
+ *  (A) v6_119: الجهة والمعتذر ومقعد من اعتذر بعد التأكيد، واليوم المقترح، والوقت والمكان والوثائق والقرار و«تأكيد» و«أعده بسبب» و«تراجع»، و«حدّث نيابة عنه» بها، على 1280 و390.
+ *  (B) قاعدة v6_118 وحدها: لا شيء من ذلك، والإعادة بالدالة السابقة.
  *   node tests/e2e/cards.e2e.mjs      (يحتاج playwright)
  */
 import { createServer } from 'node:http';
@@ -242,10 +244,10 @@ steps.e = async () => {
   await f.locator('[data-d="done"]').fill('اتصل بي 0551234567'); await f.locator('[type=submit]').click(); await page.waitForTimeout(400);
   check((await text(f)).includes('لا تكتب رقم جوال') && await f.locator('[data-d="done"]').inputValue() === 'اتصل بي 0551234567', 'الجوال مرفوض، وما كُتب باقٍ');
   await f.locator('[data-d="done"]').fill('سلّمنا الوثائق'); await f.locator('[data-r="r5"][data-f="on"]').fill('2027-01-07'); await f.locator('[data-r="r6"]').check(); await f.locator('textarea[data-r="r7"]').fill('قيمة');
-  await f.locator('[value="yes"]').check(); await page.waitForTimeout(200); await f.locator('[data-d="blocker"]').fill('ننتظر التوقيع'); await f.locator('[data-d="with"]').selectOption('entity'); await f.locator('[data-d="gate"]').check(); await page.waitForTimeout(200);
+  await f.locator('[value="yes"]').check(); await page.waitForTimeout(200); await f.locator('[data-d="blocker"]').fill('ننتظر التوقيع'); await f.locator('[data-d="from"]').fill('إدارة الجهة'); await f.locator('[data-d="gate"]').check(); await page.waitForTimeout(200);
   check(await f.locator('[data-d="done"]').inputValue() === 'سلّمنا الوثائق', 'فتح حقل لا يمحو ما كُتب'); await shot(page, 'form-filled-1280');
   await f.locator('[type=submit]').click(); await page.waitForTimeout(900); const t3 = await text(card(page, 'w3'));
-  check(t3.includes('المكتب · سلّمنا الوثائق') && t3.includes('7 يناير') && t3.includes('عائق عند الجهة: ننتظر التوقيع') && t3.includes('أكّد «الوثائق»') && t3.includes('قيمة'), 'التحديث كله على البطاقة بمصدره «المكتب»', t3);
+  check(t3.includes('المكتب · سلّمنا الوثائق') && t3.includes('7 يناير') && t3.includes('عائق من إدارة الجهة: ننتظر التوقيع') && t3.includes('أكّد «الوثائق»') && t3.includes('قيمة'), 'التحديث كله على البطاقة بمصدره «المكتب»', t3);
   check((await text(page.locator('.plc-side'))).includes('الكل حدّث'), 'التحديث نيابة عنه يُحسب تحديثاً');
   /* الأيام والأعضاء */
   await card(page, 'w1').locator('[data-a="form"]').click(); const f1 = page.locator('[data-form="w1"]');
@@ -702,6 +704,74 @@ steps['3'] = async () => {
   /* عادت الشبكة وسقط التحميل، ثم نجحت قراءة بعده */
   X.down = () => true; await page.evaluate(() => { dispatchEvent(new Event('offline')); dispatchEvent(new Event('online')); }); await page.waitForFunction(() => document.querySelector('#conn-text').textContent === 'تعذّر التحديث', null, { timeout: 30000 }).catch(() => {}); check(await chip() === 'تعذّر التحديث', 'سقط التحميل: يُقال', await chip());
   X.down = null; await comeBack(page); for (let i = 0; i < 120 && !/^متصل/.test(await chip()); i++) await page.waitForTimeout(100); check(/^متصل/.test(await chip()), 'وتذهب مع أول قراءة تنجح', await chip()); await ctx.close();
+};
+/* v6_119: بطاقة مجلس بأقسامها كلها */
+const ANSWERS = (() => { const d = structuredClone(FIXTURE);
+  Object.assign(d.projects[0], { card_partner: 'جمعية المثال', card_return_on: '2027-01-20' }); d.council_seats.push({ id: 's5', council_id: 'co1', seat_no: 5, title: 'عضو', individual_id: 'p4', status: 'proposed', status_at: AT, updated_at: AT });
+  d.card_reqs.find(r => r.id === 'r2').offer_on = '2027-02-10';
+  d.card_reqs.push(R('a1', 'w1', 'place', 'الوقت والمكان', 'g2', { sort_order: 3 }), R('a2', 'w1', 'docs', 'الوثائق', 'g2', { sort_order: 4 }), R('a3', 'w1', 'decision', 'اعتماد النموذج', 'g2', { sort_order: 5 }));
+  const by = (id) => d.card_entries.find(e => e.id === id); Object.assign(by('e1'), { org: 'وزارة المثال' }); Object.assign(by('e3'), { stage: 'declined', org: 'شركة النموذج' }); Object.assign(by('d1'), { offer_seen: '2027-02-10' }); Object.assign(by('d2'), { offer_seen: '2027-02-10' }); Object.assign(by('d3'), { value_on: '2027-02-24', offer_seen: '2027-02-24' });
+  d.card_entries.push(E('e5', 'r1', 'w1', 'confirmed', { individual_id: 'p4', seat_id: 's5', stage: 'declined', org: 'جامعة الاختبار', decided_at: AT }), E('v1', 'a1', 'w1', 'recorded', { time_text: '7:00 مساءً', value_text: 'القاعة الكبرى، الرياض' }), E('v2', 'a2', 'w1', 'recorded', { value_text: 'مكتب المشروع', value_on: '2027-01-25' }), E('v3', 'a3', 'w1', 'recorded', { choice: 'accepted', value_on: '2027-01-08', value_text: 'بالإجماع' }));
+  Object.assign(d.card_updates[0], { blocker_with: null, blocker_from: 'إدارة الجهة' }); return d; })();
+steps.A = async () => {
+  for (const [w, touch] of [[1280, false], [390, true]]) {
+    TAG = `(A ${w})`; const { page, ctx } = await open({ data: ANSWERS, w, touch }), m = req(page, 'r1'), dt = req(page, 'r2'), pl = req(page, 'a1'), dc = req(page, 'a3'), said = (l) => text(l), entry = async (id) => (await LS(page)).card_entries.find(e => e.id === id);
+    const snap = async (name, l) => { if (SHOTS) { await l.scrollIntoViewIfNeeded(); await page.mouse.move(0, 0); await l.screenshot({ path: join(SHOTS, `${name}-${w}.png`) }); } };
+    /* الفعل بجانب نصه: في صفه نفسه على الشاشة الواسعة، وتحته مباشرة داخل صفه على الجوال */
+    const beside = () => page.evaluate(() => [...document.querySelectorAll('[data-card="w1"] .plc-ent > .plc-acts')].filter(a => a.getBoundingClientRect().width).filter(a => { const r = a.getBoundingClientRect(), x = a.parentElement.querySelector('.plc-ent-t').getBoundingClientRect(); return innerWidth > 700 ? r.top > x.bottom || r.bottom < x.top || r.right > x.left + 4 : r.top - x.bottom > 12; }).length);
+    const clipped = () => page.evaluate(() => [...document.querySelectorAll('[data-card="w1"] *')].filter(e => e.children.length === 0 && e.textContent.trim() && e.clientWidth && (e.scrollWidth > e.clientWidth + 1) && !['INPUT', 'SELECT', 'TEXTAREA', 'OPTION'].includes(e.tagName)).map(e => e.textContent.trim().slice(0, 40)));
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, `list-${w}.png`), fullPage: true });
+    check(await beside() === 0, 'كل فعل بجانب نصه'); check(!(await clipped()).length, 'لا نص مقطوع', (await clipped()).join(' | ')); check(await overflow(page) <= 0, 'لا تمرير أفقي');
+    const head = await said(card(page, 'w1').locator('[data-head]')); check(head.includes('التاريخ المقترح: الأربعاء 10 فبراير 2027') && head.includes('الشريك أو الجهة: جمعية المثال') && head.includes('تُعاد في: الأربعاء 20 يناير'), 'رأس ورقته للقراءة', head);
+    check((await said(card(page, 'w1'))).includes('عائق من إدارة الجهة: لا مالك للبراند'), 'العائق: ممن');
+    /* الأعضاء */
+    const mt = await said(m); check(mt.includes('وزارة المثال') && mt.includes('جوابه: مؤكد') && mt.includes('لم يُسأل بعد'), 'الجهة والجواب', mt);
+    check(await m.locator('[data-declined="e3"]').count() === 1 && await m.locator('[data-declined="e3"] [data-a="member"]').count() === 0 && (await said(m.locator('[data-declined="e3"]'))).includes('معتذر'), 'المعتذر بلا خانة تأكيد');
+    check((await said(page.locator('.plc-side'))).includes('اسمان في'), 'ولا يُعدّ مما ينتظر'); check((await said(m.locator('h4'))).includes('1 من 6') && mt.includes('اعتذر بعد التأكيد. فرّغ مقعده من صفحة المجلس'), 'من اعتذر بعد تأكيده: مقعده لا يُحسب، ورابط تفريغه', await said(m.locator('h4')));
+    await snap('members', m);
+    /* اليوم المقترح */
+    const dd = await said(dt); check(dd.includes('اليوم المقترح: الأربعاء 10 فبراير') && dd.includes('وافق على المقترح') && dd.includes('بدل 10 فبراير') && dd.includes('وافق عليه قبل تغيير المقترح'), 'اليوم المقترح وجوابه في كل حال', dd); await snap('dates', dt);
+    await dt.locator('[data-e="d1"][data-a="day"]').click(); await page.waitForTimeout(700); check((await said(page.locator('.toast-undo').last())).includes('اختير 10 فبراير، وثُبّت في الخطة'), 'اختيار اليوم يقول إنه ثُبّت', await said(page.locator('.toast-undo').last())); await undo(page);
+    /* التأكيد والإعادة */
+    check((await said(pl)).includes('7:00 مساءً · القاعة الكبرى، الرياض') && (await said(req(page, 'a2'))).includes('يجهّزها: مكتب المشروع · جاهزة 25 يناير') && (await said(dc)).includes('اعتُمد · 8 يناير · بالإجماع'), 'الوقت والمكان، والوثائق، والقرار', await said(dc));
+    check(await pl.locator('[data-a="ok"]').innerText() === 'تأكيد' && await pl.locator('[data-a="back"]').innerText() === 'أعده بسبب', 'الزران بجانبه'); await snap('place', pl); await snap('docs', req(page, 'a2')); await snap('decision', dc);
+    if (SHOTS) { const a = await pl.boundingBox(), b = await dc.boundingBox(), y = await page.evaluate(() => scrollY); await page.screenshot({ path: join(SHOTS, `answers-${w}.png`), fullPage: true, clip: { x: Math.min(a.x, b.x) - 8, y: a.y + y - 8, width: a.width + 16, height: b.y + b.height - a.y + 16 } }); }
+    await pl.locator('[data-a="ok"]').click(); await page.waitForTimeout(700); check((await said(pl)).includes('أكّده المكتب') && await pl.locator('[data-a="ok"]').count() === 0, 'بعد «تأكيد»: «أكّده المكتب»', await said(pl)); await undo(page); check(await pl.locator('[data-a="ok"]').count() === 1, 'و«تراجع» يعيده');
+    await dc.locator('[data-a="back"]').click(); await reason(page, 'أرفق المحضر'); check((await said(dc)).includes('أعاده المكتب: أرفق المحضر'), '«أعده بسبب» والسبب ظاهر', await said(dc)); await undo(page); check(!(await said(dc)).includes('أعاده المكتب'), 'و«تراجع» عنها');
+    /* تغيّر وقته وحده ونحن هنا: يُرفض بنصه */
+    await page.evaluate(() => { const a = window.__manzuma.store.adapter, was = a.cardCall; a.cardCall = function (fn, x) { if (fn === 'decide') { a.cardCall = was; x = structuredClone(x); x.p_rows[0].seen.time = 'غيره'; } return was.call(a, fn, x); }; });
+    await pl.locator('[data-a="ok"]').click(); await page.waitForTimeout(700); check((await page.locator('body').innerText()).includes('تغيّر المطلوب. حدّث الصفحة') && !(await entry('v1')).ok_at, 'تغيّر وقته: لا يُؤكد ما لم يره المكتب');
+    /* القائمة */
+    const l3 = req(page, 'r3'); await l3.locator('[data-a="ok-all"]').click(); await page.waitForTimeout(700); check((await entry('l1')).ok_at && (await entry('l2')).ok_at && await l3.locator('[data-a="ok-all"]').count() === 0, '«تأكيد القائمة» مرة لكل أسمائها'); await undo(page); check(!(await entry('l1')).ok_at, 'و«تراجع» عنها كلها');
+    /* «حدّث نيابة عنه» */
+    await card(page, 'w1').locator('[data-a="form"]').click(); const f = page.locator('[data-form="w1"]');
+    check((await f.locator('[data-e="d1"][data-f="on"]').inputValue()) === '2027-02-10' && await f.locator('[data-a="f-offer"]').count() === 0 && await f.locator('[data-f="stage"]').first().locator('option').allInnerTexts().then(o => o.join() === 'لم يُسأل بعد,مؤكد,بانتظار الرد,معتذر'), 'حقوله: اليوم المقترح مختار، وأجوبة العضو الأربعة');
+    await f.locator('[data-r="a3"][data-f="choice"]').selectOption('declined'); await page.waitForTimeout(300); check(await f.locator('[data-r="a3"][data-f="on"]').inputValue() === '', 'تغيّر القرار: يومه السابق يُفرَّغ');
+    await f.locator('[type=submit]').click(); await page.waitForTimeout(400); check((await said(f)).includes('اختر يوم القرار'), 'ولا يُحفظ بلا يوم', await said(f)); await f.locator('[data-r="a3"][data-f="on"]').fill('2027-01-10');
+    await f.locator('[data-r="a1"][data-f="time"]').fill(''); await f.locator('[data-r="a2"][data-f="on"]').fill('2027-01-28'); await f.locator('[value="yes"]').check(); await page.waitForTimeout(200); await f.locator('[data-d="blocker"]').fill('خطاب رسمي'); await f.locator('[data-d="from"]').fill('إدارة الجهة');
+    check(await overflow(page) <= 0, 'النموذج: لا تمرير أفقي'); await snap('form', f); await f.locator('[type=submit]').click(); await page.waitForTimeout(900);
+    const [v1, v2, v3, d2] = [await entry('v1'), await entry('v2'), await entry('v3'), await entry('d2')]; check(v1.time_text === null && v1.value_text === 'القاعة الكبرى، الرياض' && v2.value_on === '2027-01-28' && v2.value_text === 'مكتب المشروع' && v3.choice === 'declined' && v3.value_on === '2027-01-10' && v3.value_text === 'بالإجماع' && d2.offer_seen === '2027-02-10', 'مُسح الوقت وبقي المكان، وتغيّر يوم الوثائق والقرار، وما لم يُلمس كما كان', J([v1, v2, v3]));
+    /* أُكد العضو من شاشة أخرى والنموذج مفتوح: يبقى ما لم يُحفظ باسمه وسببه */
+    await card(page, 'w1').locator('[data-a="form"]').click(); await f.locator('[data-e="e1"][data-f="name"]').fill('سعد المعدّل'); await f.locator('[data-d="done"]').fill('تواصلنا'); await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('manzuma_wb_v4')); Object.assign(s.card_entries.find(e => e.id === 'e1'), { state: 'confirmed', name: null, title: null, individual_id: 'p2', seat_id: 's9' }); s.council_seats.push({ id: 's9', council_id: 'co1', seat_no: 6, individual_id: 'p2', status: 'proposed' }); localStorage.setItem('manzuma_wb_v4', JSON.stringify(s)); });
+    await f.locator('[type=submit]').click(); await page.waitForTimeout(900); const kept = await said(page.locator('[data-form="w1"]')); check(kept.includes('سعد المعدّل') && kept.includes('لم يُحفظ: أكّده المكتب قبل وصوله'), 'ما لم يُحفظ يبقى باسمه وسببه', kept.slice(0, 300)); check((await said(card(page, 'w1'))).includes('تواصلنا'), 'وما عداه حُفظ');
+    await page.locator('[data-form="w1"] [data-a="form-close"]').click(); await page.waitForTimeout(300);
+    /* من اعتذر بعد التأكيد: يُفرَّغ مقعده من صفحة المجلس، فيخرج من البطاقة ويؤكد بديله */
+    await m.locator('[data-out] a').click(); await page.waitForTimeout(900); check(/council\?id=co1/.test(page.url()), 'الرابط يفتح مقاعد المجلس', page.url());
+    await page.evaluate(() => window.__manzuma.store.actUpdate('council_seats', 's5', { status: 'vacant', individual_id: null })); await go(page, PV); check(await m.locator('[data-out]').count() === 0, 'فُرّغ مقعده: خرج من البطاقة');
+    await m.locator('[data-entry="e2"] [data-a="member-new"], [data-entry="e2"] [data-a="member"]').first().click(); await page.waitForTimeout(900); check((await entry('e2')).state === 'confirmed' || await page.locator('.modal[data-open="true"]').count() === 1, 'وبديله يؤكد مكانه');
+    await ctx.close();
+  }
+  TAG = '(A)'; const past = structuredClone(ANSWERS); past.card_reqs.find(r => r.id === 'r2').offer_on = '2027-01-05'; const o = await open({ data: past }); check((await text(req(o.page, 'r2'))).includes('اليوم المقترح مضى'), 'مقترح مضى يومه: يُقال'); await o.ctx.close();
+  const lead = await open({ data: ANSWERS, mode: 'lead' }); check(await lead.page.locator('[data-a="ok"]:visible, [data-a="back"]:visible, [data-a="ok-all"]:visible').count() === 0 && (await text(req(lead.page, 'a1'))).includes('القاعة الكبرى'), '«القيادة» تقرأ بلا أفعال'); await lead.ctx.close();
+};
+steps.B = async () => {
+  const data = structuredClone(FIXTURE); data.card_reqs.push(R('a3', 'w1', 'decision', 'اعتماد النموذج', 'g2', { sort_order: 5 })); data.card_entries.push(E('v3', 'a3', 'w1', 'recorded', { value_text: 'اعتمدنا النموذج' }));
+  const { page, ctx } = await open({ data, flags: { 'mw-local-cards': '118' } }), dc = req(page, 'a3'), t = await text(card(page, 'w1'));
+  check(t.includes('اعتمدنا النموذج') && t.includes('عائق عند المكتب') && await page.locator('[data-a="ok"], [data-a="ok-all"], [data-head]').count() === 0, 'قاعدة v6_118: لا «تأكيد» ولا رأس، والقرار نص', t.slice(0, 300));
+  await page.evaluate(() => { const a = window.__manzuma.store.adapter, was = a.cardCall; window.calls = []; a.cardCall = function (fn, x) { window.calls.push(fn); return was.call(a, fn, x); }; });
+  await dc.locator('[data-a="back"]').click(); await reason(page, 'وضّح'); check((await text(dc)).includes('أعاده المكتب: وضّح') && (await page.evaluate(() => window.calls)).includes('return'), 'والإعادة بالدالة السابقة');
+  await card(page, 'w1').locator('[data-a="form"]').click(); const f = page.locator('[data-form="w1"]'); await f.locator('[value="yes"]').check(); await page.waitForTimeout(200);
+  check(await f.locator('[data-d="with"]').count() === 1 && await f.locator('[data-d="from"], [data-f="org"], [data-f="choice"], option[value="declined"]').count() === 0, 'والنموذج بحقوله السابقة وحدها'); await ctx.close();
 };
 for (const [k, fn] of Object.entries(steps)) { if (only && !only.includes(k)) continue; TAG = `(${k})`; console.log(TAG); try { await fn(); } catch (e) { check(false, 'توقف الفحص', e.message.split('\n').slice(0, 3).join(' ')); } }
 check(!errors.length, 'لا أخطاء JavaScript', errors.slice(0, 4).join(' | '));
