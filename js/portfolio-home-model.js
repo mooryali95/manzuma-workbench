@@ -16,7 +16,7 @@
 import { responsibleName } from './responsible.js';
 import { portfolioFinance, financeIndexSSOT, groupByItem, withoutAmounts } from './finance-model.js';   /* v6.70 */
 import { verdictOf, verdictReason, isDone } from './health-model.js';
-import { activeFilter } from './context-model.js';
+import { activeFilter, finishedFilter } from './context-model.js';
 import { riyadhToday, dayDiff } from './dates.js';
 import { count } from './ar.js';
 import { coveragePct } from './kpi-model.js';   /* T1 */
@@ -78,7 +78,8 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
 
   const { items: allRaws, concepts } = membersOf(data, id);
   /* P1a: بفترة شريط السياق ووسومه كصف المحفظة في «كل المحافظ»؛ outside: ما خرج منها يُذكر عدده */
-  const raws = keep ? allRaws.filter(keep) : allRaws;
+  const keepDone = finishedFilter(keep);   /* «المكتملة (n)»: ومعه المغلق في الفترة */
+  const raws = keep ? allRaws.filter(r => (isDone(r) ? keepDone : keep)(r)) : allRaws;
   const brands = new Map((store?.brands || data.brands || []).map(b => [String(b.id), b]));
   const items = raws.map(raw => {
     const line = concepts.get(String(resolveHome(raw, data).conceptId));

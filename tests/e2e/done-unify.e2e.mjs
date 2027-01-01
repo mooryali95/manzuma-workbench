@@ -2,6 +2,7 @@
  * tests/e2e/done-unify.e2e.mjs  (D1 «المكتمل واحد في كل مكان»)
  * بذرة one-source وفيها عمل مغلق رسمياً (closed_at) وآخر حالته «completed» بلا إغلاق، بالوضع المحلي:
  *  (1) الملخص والأعمال والكيانات واليوم بالعدد نفسه، وكلاهما خارجه؛ «المكتملة (2)» في المحفظة تضم النوعين.
+ *  (1ب) المغلق هذا الربع يظهر في «المكتملة» ولو انتهت مراحله في ربع سابق، والمغلق في السابق في ربعه وحده.
  *  (2) «أغلقه رسمياً» في قمرة القيادة ورابط «أغلق الكل»، والصف قابل للتحديد في الطابور.
  *  (3) «أغلق الكل»: معاينة ← closed_at وclose_sync=local (لا مخطِّط) ← «تراجع» يمسحها.
  *  (4) 390px بلا تمرير أفقي، ولا أخطاء JavaScript.
@@ -36,6 +37,13 @@ const CLOSED = 'w_m_founding_late', COMPLETED = 'w_m_founding_risk';
 [...F.projects, ...F.products].find(r => r.id === COMPLETED).status = 'completed';
 const CANCELLED = 'w_m_exec_ok';   /* الملغى: خارج العدّ، و«ملغى» محايد في القسم المطوي */
 [...F.projects, ...F.products].find(r => r.id === CANCELLED).status = 'cancelled';
+
+/* أُغلق في هذا الربع ومراحله انتهت في الذي قبله، وآخر أُغلق في الربع السابق: محفظتهما وحدهما فلا تتغير أعداد غيرها */
+const LATE_CLOSE = 'w_closed_q4', OLD_CLOSE = 'w_closed_q3', CLOSE_PF = 'pf_m_trustees';
+for (const [id, name, closed_at] of [[LATE_CLOSE, 'مشروع أُغلق هذا الربع', '2026-10-05T09:00:00+03:00'], [OLD_CLOSE, 'مشروع أُغلق الربع السابق', '2026-09-10T09:00:00+03:00']]) {
+  F.projects.push({ ...F.projects.find(r => r.parent_id === 'k_m_trustees'), id, name, closed_at, status: 'active' });
+  F.project_phases.push({ id: 'ph_' + id, item_id: id, name_ar: 'البناء', start_date: '2026-07-01', end_date: '2026-08-15', status: 'completed', sort_order: 1 });
+}
 
 const failures = [];
 let TAG = '';
@@ -88,6 +96,19 @@ async function counts(page) {
   const cr = page.locator(`[data-closed-row="${CANCELLED}"]`);
   check(await cr.locator('[data-close-chip="cancelled"]').count() === 1 && await cr.locator('[data-closed-informal], [data-close-chip="completed"]').count() === 0, 'الملغى: «ملغى» محايد بلا «مكتمل» ولا «لم يُغلق رسمياً»');
   check(/المكتملة والملغاة/.test(await page.locator('[data-closed-section] summary').first().innerText().catch(() => '')), 'العنوان «المكتملة والملغاة (n)»');
+}
+
+/* المغلق في فترة العرض يظهر في «المكتملة» ولو انتهت مراحله قبلها؛ والأعمال الحية (34) يثبتها القسم (1) */
+async function closedDay(page) {
+  console.log(`${TAG} (1ب) يوم الإغلاق يُدخل العمل في «المكتملة» لفترته`);
+  for (const [h, name] of [['#portfolio?pf=' + CLOSE_PF, 'المحفظة'], ['#board?f_o=', 'كل المحافظ']]) {
+    for (const [per, late, old] of [['', 1, 0], ['q3', 1, 1], ['q2', 0, 0]]) {
+      await go(page, `${h}&per=${per}`);
+      const got = await Promise.all([LATE_CLOSE, OLD_CLOSE].map(id => page.locator(`[data-closed-row="${id}"]`).count()));
+      check(got[0] === late && got[1] === old, `${name} · ${per || 'الربع الحالي'}: أُغلق هذا الربع ${late ? 'ظاهر' : 'غائب'}، والسابق ${old ? 'ظاهر' : 'غائب'}`, got.join('/'));
+    }
+  }
+  await go(page, '#home?f_o=&per=');
 }
 
 async function cockpit(page) {
@@ -150,7 +171,7 @@ try {
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail('التطبيق لم يقلع'); await ctx.close(); continue; }
     await page.waitForTimeout(600);
-    for (const s of [counts, cockpit, bulk, narrow]) {
+    for (const s of [counts, closedDay, cockpit, bulk, narrow]) {
       try { await s(page, vp); } catch (e) { fail(`${s.name}: استثناء ${short(e.message, 300)}`); }
     }
     check(!errs.length, 'لا أخطاء JavaScript', short(errs.join(' | '), 400));
