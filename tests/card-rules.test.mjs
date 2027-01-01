@@ -35,7 +35,7 @@ test('الاجتماع القادم وأول الدورة، قبل 12 يناير
 
 test('عدد الأعضاء: المنتظر لا يُحسب، والاكتمال من المقاعد وحدها', () => {
   const q = json('card-open.json').cards[0].reqs[0];
-  assert.deepEqual(R.membersInfo(q), { needed: 3, filled: 3, fixed: 0, pending: 1, returned: 0, complete: true });
+  assert.deepEqual(R.membersInfo(q), { needed: 3, filled: 3, fixed: 0, pending: 1, returned: 0, complete: true, have: 4, out: 0, blank: 0 });
   const e = (state, mine = true) => ({ state, mine });
   const r = { kind: 'members', needed: 3, filled: 1, entries: [e('confirmed'), e('proposed'), e('proposed')] };
   assert.equal(R.membersInfo(r).complete, false); assert.equal(R.reqOpen(r), false, 'سُمّي الكل والباقي على المكتب');
@@ -46,7 +46,7 @@ test('عدد الأعضاء: المنتظر لا يُحسب، والاكتمال
 
 test('سجل الأنواع: كامل لكل نوع في القاعدة، وغير المعروف نص', () => {
   const sql = readFileSync(new URL('../supabase/migrations/v6_118_plan_cards.sql', import.meta.url), 'utf8');
-  assert.deepEqual(Object.keys(R.KINDS).sort(), [...sql.match(/CHECK \(kind IN \(([^)]+)\)\)/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]).sort());
+  assert.deepEqual(Object.keys(R.KINDS).sort(), [...[...sql.match(/CHECK \(kind IN \(([^)]+)\)\)/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]), 'place', 'docs'].sort(), 'أنواع v6_118 ومعها نوعا v6_119');
   for (const [k, v] of Object.entries(R.KINDS)) { for (const f of ['label', 'fills', 'done', 'office', 'goes']) assert.ok(v[f], k + '.' + f); for (const f of ['open', 'complete', 'status', 'rec', 'check', 'all']) assert.equal(typeof v[f], 'function', k + '.' + f); }
   for (const k of ['جديد', null, 'constructor']) { assert.equal(R.kindOf(k), R.KINDS.text); assert.equal(R.reqStatus({ kind: k }), 'لم يُسجَّل'); }
 });
@@ -104,7 +104,8 @@ test('آخر تحديث: السطر الفارغ يحدّث الوقت وحده�
 
 test('العائق يبقى مفتوحاً حتى «لا عائق»؛ و«لا جديد» لا يغلقه', () => {
   const ups = [{ at: '1', blocker: 'لا مالك', blocker_with: 'manager' }, { at: '2', nothing: true }, { at: '3', done: 'x' }];
-  assert.deepEqual(R.openBlocker(ups), { text: 'لا مالك', with: 'manager', withAr: 'مدير المحفظة', at: '1' });
+  assert.deepEqual(R.openBlocker(ups), { text: 'لا مالك', with: 'manager', withAr: 'مدير المحفظة', from: '', at: '1' });
+  assert.equal(R.openBlocker([{ at: '1', blocker: 'خطاب', blocker_from: 'إدارة الجهة' }]).from, 'إدارة الجهة');
   assert.equal(R.openBlocker([...ups, { at: '4', no_blocker: true }]), null); assert.equal(R.openBlocker([]), null);
 });
 
@@ -161,3 +162,126 @@ test('أيام أعادها المكتب ولم تُعدَّل لا تُحسب �
   const req = { id: 'r', kind: 'dates', entries: [back('1', true), back('2', true), back('3', false)] }, d = (n) => ({ ...R.newDraft(), entries: Object.fromEntries(Array.from({ length: n }, (_, i) => ['n' + i, day(i)])) });
   assert.deepEqual(R.reqRows(req, null).map(e => e.id), ['1', '2']); assert.equal(R.draftError(d(3), '2027-01-05', [req]), null); assert.match(R.draftError(d(4), '2027-01-05', [req]).text, /3 أيام/);
 });
+
+/* ─── v6.119: بطاقة المالك ─── */
+const T = '2027-01-05', GA = { id: 'ga', name: 'تجهيز', start: '2027-01-01', end: '2027-01-31', status: 'not_started' }, GB = { id: 'gb', name: 'انعقاد', start: '2027-02-01', end: '2027-02-28', status: 'not_started' }, GC = { id: 'gc', name: 'المشروع', start: '2027-04-01', end: '2027-04-30', status: 'not_started' };
+const q = (id, kind, x = {}) => ({ id, kind, title: id, gate: 'gb', offer: null, entries: [], ...(kind === 'members' ? { needed: 3, filled: 0, fixed: 0 } : {}), ...x });
+const e = (id, state, x = {}) => ({ id, state, mine: true, ...x });
+const council = (x = {}) => ({ id: 'k', name: 'براند', type: 'brand', head: { who: 'المسؤول', partner: null, return_on: null }, gates: [GA, GB, GC], mine_at: null, updates: [],
+  reqs: [q('m', 'members', { title: 'أعضاء المجلس التأسيسي', gate: 'ga' }), q('d', 'dates'), q('p', 'place'), q('o', 'docs'), q('t', 'text', { title: 'وثيقة التشغيل', gate: 'gc' })], ...x });
+const secs = (c, rows = {}, upd = null, today = T) => R.sections(c, rows, upd, today), byKey = (c, k, rows, upd, today) => secs(c, rows, upd, today).find(s => s.key === k);
+
+test('أقسام الورقة: خمسة بالترتيب وكلها عليه الآن، وما بعدها «لاحقاً» بلا رقم', () => {
+  const s = secs(council());
+  assert.deepEqual(s.filter(x => x.n).map(x => [x.n, x.title]), [[1, 'التاريخ'], [2, 'الوقت والمكان'], [3, 'أعضاء المجلس'], [4, 'الوثائق'], [5, 'العائق']]);
+  assert.deepEqual(s.filter(x => !x.n).map(x => x.key), ['t'], 'نص لبوابة بعيدة ليس عليه الآن'); assert.deepEqual(R.cardNow(council(), T).due.map(r => r.id), ['m', 'd', 'p', 'o']);
+  assert.deepEqual(R.progress(s), { done: 0, all: 5 }); assert.ok(s.every(x => x.state === 'empty' && x.words === 'فارغ'));
+  const back = council(); back.reqs[4].entries = [e('1', 'returned', { text: 'x', reason: 'ناقص' })]; assert.equal(byKey(back, 't').n, 5, 'المُعاد يخرج من «لاحقاً»');
+  const project = council({ reqs: [q('d', 'dates', { gate: 'gc' }), q('p', 'place', { gate: 'gb' })] }); assert.deepEqual(secs(project).map(x => [x.key, x.n]), [['place', 1], ['block', 2], ['d', null]], 'بلا أعضاء: قاعدة البوابة كما كانت');
+  const two = council(); two.reqs.push(q('m2', 'members', { title: 'أعضاء المجلس الفقهي', gate: 'gc' })); assert.deepEqual(byKey(two, 'members').reqs.map(r => r.id), ['m', 'm2'], 'مجلسان في قسم واحد ولو بعد بوابتين');
+});
+
+test('حالات القسم بكلماتها، أول ما ينطبق', () => {
+  const c = council({ reqs: [q('p', 'place', { gate: 'ga' }), q('x', 'decision', { gate: 'ga' })] }), w = (k, entries, rows) => { const i = k === 'place' ? 0 : 1; c.reqs[i].entries = entries; return byKey(c, k, rows).words; };
+  assert.equal(w('place', []), 'فارغ'); assert.equal(w('place', [], { a: { req: 'p', time: '7' } }), 'محفوظ في جهازك'); assert.equal(w('place', [e('a', 'recorded', { time: '7' })]), 'عند المكتب'); assert.equal(w('place', [e('a', 'recorded', { time: '7', ok: true })]), 'أكّده المكتب');
+  assert.equal(w('place', [e('a', 'returned', { time: '7', reason: 'أي قاعة؟' })]), 'أُعيد بسبب: أي قاعة؟'); assert.equal(w('place', [e('a', 'returned', { time: '7', reason: 'أي قاعة؟' })], { a: { req: 'p', text: 'الكبرى' } }), 'محفوظ في جهازك', 'صُحّح ولم يُرسل');
+  assert.equal(w('x', [e('a', 'recorded', { choice: 'waiting' })]), 'لم يُقرَّر بعد'); assert.equal(byKey(c, 'x').done, false);
+  assert.equal(w('x', [e('a', 'recorded', { choice: 'accepted', on: '2027-01-02' })]), 'عند المكتب'); assert.equal(w('x', [e('a', 'recorded', { text: 'جواب قديم' })]), 'عند المكتب');
+});
+
+test('عدّ الأعضاء: المعتذر والمُعاد لا يُحسبان، وما عيّنه المكتب يُحسب، ولا يُطلب سابع', () => {
+  const r = (x) => q('m', 'members', { needed: 6, ...x }), m = (x, rows) => { const y = r(x), i = R.membersInfo(y, R.reqRows(y, { entries: rows || {} })); return [i.have, i.blank, i.complete]; };
+  const sent = (n, x) => Array.from({ length: n }, (_, i) => e('s' + i, 'proposed', { name: 'عضو مثال', stage: 'agreed', ...x }));
+  assert.deepEqual(m({ entries: sent(6) }), [6, 0, false]); assert.deepEqual(m({ entries: [...sent(5), e('z', 'proposed', { name: 'معتذر', stage: 'declined' })] }), [5, 1, false], 'اعتذار واحد يفتح سطراً واحداً');
+  assert.deepEqual(m({ filled: 4 }), [4, 2, false], 'أربعة مقاعد من المكتب: سطران فارغان');
+  assert.deepEqual(m({ filled: 6, entries: [e('c', 'confirmed', { name: 'عضو', stage: 'declined' })] }), [5, 1, false], 'اعتذر بعد التأكيد'); assert.equal(R.membersInfo(r({ filled: 6, entries: [e('c', 'confirmed', { stage: 'declined' })] })).out, 1);
+  assert.deepEqual(m({ entries: [...sent(5), e('z', 'returned', { name: 'اسم', mine: false })] }), [5, 1, false], 'مُعاد زميله لا يُحسب');
+  assert.deepEqual(m({ entries: [...sent(5), e('z', 'returned', { name: 'اسم' })] }), [5, 0, false], 'مُعاده هو يُصحَّح في مكانه'); assert.deepEqual(m({ entries: [...sent(5), e('z', 'returned', { name: 'اسم' })] }, { z: { req: 'm', name: 'الاسم كاملاً' } }), [6, 0, false]);
+  assert.deepEqual(m({ entries: sent(5) }, { n: { req: 'm', name: 'أ' } }), [5, 0, false], 'اسم لم يكتمل: لا يُحسب ولا يفتح سطراً ثانياً');
+  const c = council(); c.reqs[0].needed = 6; c.reqs[0].entries = [...sent(5, { mine: false }), e('z', 'returned', { name: 'اسم', mine: false })]; const s = byKey(c, 'members'); assert.deepEqual([s.done, s.state, s.words], [false, 'office', 'عند المكتب · 5 من 6']);
+  c.reqs[0].entries = []; assert.equal(R.reqOpen(c.reqs[0]), true); c.reqs[0].entries = sent(6); assert.equal(byKey(c, 'members').words, 'عند المكتب'); assert.equal(R.reqOpen(c.reqs[0]), false);
+});
+
+test('تغيّر اليوم المقترح: يُسأل من جديد، وجواب بلا offer لا يتغيّر', () => {
+  const d = (x, offer = '2027-02-11') => { const c = council(); c.reqs[1] = q('d', 'dates', { offer, entries: [e('a', 'proposed', x)] }); return byKey(c, 'dates'); };
+  const old = d({ on: '2027-02-04', offer: '2027-02-04' }); assert.deepEqual([old.moved, old.state, old.done], [true, 'empty', false]);
+  assert.equal(d({ on: '2027-02-04' }).state, 'office', 'بلا offer'); assert.equal(d({ on: '2027-02-11', offer: '2027-02-04' }).moved, false, 'اختار اليوم الجديد من قبل'); assert.equal(d({ on: '2027-02-04', offer: '2027-02-11' }).moved, false, 'أصرّ على يومه'); assert.equal(d({ on: '2027-02-04', offer: '2027-02-04' }, null).moved, false);
+  const c = council(); c.reqs[1] = q('d', 'dates', { offer: '2027-02-11', entries: [e('a', 'proposed', { on: '2027-02-04', offer: '2027-02-04' })] }); assert.ok(R.cardNow(c, T).due.some(r => r.id === 'd'), '«عليه الآن» عند المكتب مثله');
+  assert.equal(byKey(c, 'dates', { a: { req: 'd', on: '2027-02-04', offer: '2027-02-11' } }).state, 'device');
+});
+
+test('سطر الإرسال: الجديد بما مُلئ، والمحفوظ بكل حقوله، والفارغ يُمسح', () => {
+  const P = q('p', 'place'), M = q('m', 'members'), O = q('o', 'docs'), D = q('d', 'dates', { offer: '2027-02-11' }), X = q('x', 'decision');
+  assert.deepEqual(R.wireRow(P, { id: 'a', time: ' 7 ', text: '' }), { id: 'a', req: 'p', time: '7' });
+  assert.deepEqual(R.wireRow(P, { id: 'a', time: '' }, e('a', 'recorded', { time: '7', text: 'القاعة' })), { id: 'a', req: 'p', time: '', text: 'القاعة' });
+  assert.deepEqual(R.wireRow(O, { id: 'a', on: '' }, e('a', 'recorded', { text: 'المكتب', on: '2027-02-01' })), { id: 'a', req: 'o', text: 'المكتب', on: '' });
+  assert.deepEqual(R.wireRow(M, { id: 'a', name: 'عضو مثال', org: 'جهة', stage: '' }), { id: 'a', req: 'm', name: 'عضو مثال', org: 'جهة' });
+  assert.deepEqual(R.wireRow(M, { id: 'a', stage: 'declined' }, e('a', 'confirmed', { name: 'عضو', title: 'رئيس' })), { id: 'a', req: 'm', stage: 'declined', org: '' });
+  assert.deepEqual(R.wireRow(M, { id: 'a', stage: 'agreed' }, e('a', 'returned', { name: 'عضو', title: 'رئيس', org: 'جهة' })), { id: 'a', req: 'm', name: 'عضو', title: 'رئيس', org: 'جهة', stage: 'agreed' }, 'المُعاد كاملاً، والصفة التي لا تُعرض تبقى');
+  assert.equal(R.wireRow(D, { id: 'a', on: '2027-02-04' }).offer, '2027-02-11'); const was = e('a', 'proposed', { on: '2027-02-04', offer: '2027-02-04' });
+  assert.deepEqual(R.wireRow(D, { id: 'a', text: 'عصراً' }, was), { id: 'a', req: 'd', on: '2027-02-04', text: 'عصراً', offer: '2027-02-04' }, 'الوقت وحده يُبقي ما وافق عليه'); assert.equal(R.wireRow(D, { id: 'a', on: '2027-02-04', offer: '2027-02-11' }, was).offer, '2027-02-11'); assert.equal(R.wireRow(D, { id: 'a', on: '2027-02-09' }, was).offer, '2027-02-11');
+  const { offer: _, ...D118 } = D; assert.ok(!('offer' in R.wireRow(D118, { id: 'a', on: '2027-02-04' })), 'قاعدة قبل v6_119');
+  const wait = e('a', 'recorded', { choice: 'waiting', on: '2026-12-20', text: 'ملاحظة' }); assert.equal(R.wireRow(X, { id: 'a', choice: 'accepted' }, wait).on, '', 'يوم «لم يُقرَّر بعد» ليس يوم القرار'); assert.equal(R.wireRow(X, { id: 'a', choice: 'waiting', on: '2027-01-01' }).on, undefined);
+  assert.equal(R.reqRows({ ...X, entries: [wait] }, { entries: { a: { req: 'x', choice: 'accepted' } } })[0].on, '', 'ولا يُعرض في حقله'); assert.equal(R.wireRow(X, { id: 'a', text: 'غيرها' }, e('a', 'recorded', { choice: 'accepted', on: '2027-01-02' })).on, '2027-01-02');
+  assert.deepEqual(R.wireRow(X, { id: 'a', choice: 'accepted', on: '2027-01-02' }, e('a', 'recorded', { text: 'جواب قديم' })), { id: 'a', req: 'x', choice: 'accepted', on: '2027-01-02', text: '' }, 'النص القديم لا يصير ملاحظة');
+  assert.deepEqual(R.wireRow(X, { id: 'a', text: 'جواب' }), { id: 'a', req: 'x', text: 'جواب' }); assert.deepEqual(R.wireRow(P, { id: 'a', remove: true }), { id: 'a', req: 'p', remove: true }); assert.deepEqual(R.wireRow(q('l', 'list'), { id: 'closed', closed: true }), { req: 'l', closed: true });
+  assert.equal(R.sameAnswer(D, { on: '2027-02-04' }, was), true); assert.equal(R.sameAnswer(D, { on: '2027-02-04', offer: '2027-02-11' }, was), false, 'الإصرار على اليوم السابق جواب جديد'); assert.equal(R.sameAnswer(P, { time: '7 ' }, e('a', 'recorded', { time: '7', text: 'x' })), true); assert.equal(R.sameAnswer(P, { remove: true }, null), true);
+});
+
+test('أخطاء السطور بنصوصها', () => {
+  const er = (kind, row, x) => R.rowError(q('r', kind, x), row, T);
+  assert.equal(er('dates', { on: '' }, { offer: '2027-02-04' }), 'اختر اليوم البديل، أو اختر «المقترح مناسب»'); assert.equal(er('dates', { on: '' }), 'اختر اليوم المقترح');
+  assert.equal(er('place', { time: ' ' }), 'اكتب الوقت أو المكان'); assert.equal(er('docs', {}), 'اكتب من يجهّز الوثائق أو متى تكون جاهزة'); assert.match(er('docs', { on: '2027-01-04' }), /جاهزة مضى/); assert.equal(er('docs', { on: T }), ''); assert.equal(er('docs', { on: '2036-01-01' }), 'راجع سنة جاهزية الوثائق');
+  assert.equal(er('decision', { choice: '' }), 'اختر القرار'); assert.equal(er('decision', { choice: 'accepted' }), 'اختر يوم القرار'); assert.equal(er('decision', { choice: 'declined', on: '2027-01-06' }), 'يوم القرار لم يأتِ بعد'); assert.equal(er('decision', { choice: 'accepted', on: '2025-12-31' }), 'راجع سنة القرار'); assert.equal(er('decision', { choice: 'waiting' }), '');
+  assert.match(er('members', { name: 'عضو مثال', org: 'ج'.repeat(81) }), /«الجهة» أطول من 80/); assert.match(er('place', { time: '0501234567' }), /«الوقت»/);
+  const three = [1, 2, 3].map(i => e('o' + i, 'proposed', { on: '2027-02-0' + i, mine: false })), rows = { a: { req: 'd', on: '2027-02-01' } };
+  assert.equal(R.draftError({ ...R.newDraft(), entries: rows }, T, [q('d', 'dates', { entries: three })]), null, 'بعد v6_119 لكل شخص أيامه'); const { offer: _, ...d118 } = q('d', 'dates', { entries: three }); assert.match(R.draftError({ ...R.newDraft(), entries: rows }, T, [d118]).text, /3 أيام/);
+  const c = council(); assert.deepEqual(R.cardError(c, { a: { req: 'm', org: 'جهة' } }, null, T), { req: 'm', id: 'a', text: 'اكتب اسم العضو' }); assert.equal(R.cardError(c, {}, { block: 'yes', blocker: 'x', from: '0501234567' }, T).field, 'from'); assert.equal(R.cardError(c, {}, null, T), null);
+  assert.deepEqual(R.cardBody('k', { ...R.newDraft(), block: 'yes', blocker: 'خطاب', from: 'الجهة' }).blocker, { text: 'خطاب', from: 'الجهة' });
+});
+
+/* بطاقة أُجيب عن أقسامها كلها عند المكتب */
+const full = (x = {}) => { const c = council({ mine_at: '2027-01-05T08:00:00Z', updates: [{ at: '2027-01-05T08:00:00Z', mine: true, no_blocker: true }], ...x }); c.reqs[0].filled = 3; c.reqs[1].entries = [e('1', 'proposed', { on: '2027-02-04' })]; c.reqs[2].entries = [e('2', 'recorded', { time: '7' })]; c.reqs[3].entries = [e('3', 'recorded', { text: 'المكتب' })]; return c; };
+const row = (c, rows = {}, upd = null, today = T) => ({ card: c, secs: R.sections(c, rows, upd, today), unsent: !!Object.keys(rows).length || !!upd });
+
+test('الدليل: الترتيب، والمكتملة غير المرسلة بعد المُعادة، والأسبوع الجديد لا يعيد فتح الأقسام', () => {
+  const g = (...l) => R.guide(l, T).map(x => [x.id, x.reason]), id = (c, x) => ({ ...c, id: x });
+  const back = id(full(), 'back'); back.reqs[2].entries = [e('2', 'returned', { time: '7', reason: 'x' })];
+  const ready = id(full(), 'send'); ready.reqs[2].entries = []; const moved = id(full(), 'moved'); moved.reqs[1] = q('d', 'dates', { offer: '2027-02-11', entries: [e('1', 'proposed', { on: '2027-02-04', offer: '2027-02-04' })] });
+  const list = [row(id(full(), 'done')), row(id(full({ mine_at: null }), 'week')), row(id(council(), 'fill')), row(moved), row(ready, { a: { req: 'p', time: '7' } }), row(back)];
+  assert.deepEqual(g(...list), [['back', 'back'], ['send', 'send'], ['moved', 'moved'], ['fill', 'fill'], ['week', 'week'], ['done', 'done']]);
+  const [b, s, m, f, w, d] = R.guide(list, T); assert.deepEqual([b.line, b.button, b.sec, b.when], ['أُعيد إليك: الوقت والمكان', 'صحّحه', 'place', 'قبل الثلاثاء 12 يناير']); assert.deepEqual([s.line, s.button], ['اكتملت ولم تُرسل', 'راجعها وأرسلها']); assert.deepEqual([m.line, m.button], ['تغيّر اليوم المقترح', 'أجب عنه']); assert.deepEqual([f.line, f.button, f.sec], ['المطلوب الآن: التاريخ', 'ابدأ', 'dates']); assert.equal(w.button, 'اكتب التحديث'); assert.deepEqual([d.line, d.when, d.button], ['لا شيء عليك الآن', '', '']);
+  const noBlock = council(); noBlock.reqs = noBlock.reqs.slice(1, 2).concat(council().reqs.slice(0, 1)); noBlock.reqs[1].filled = 3; assert.equal(R.guide([row(noBlock, { a: { req: 'd', on: '2027-02-04' } })], T)[0].reason, 'send', 'العائق الفارغ لا يحبس الإرسال');
+  const asks = full({ updates: [] }); assert.deepEqual([R.guide([row(asks)], T)[0].reason, R.guide([row(asks)], T)[0].sec], ['fill', 'block'], 'العائق يُسأل عنه آخراً'); asks.reqs[2].entries = []; assert.equal(R.guide([row(asks)], T)[0].sec, 'place');
+  const week = full(), W = '2027-01-14', r = R.guide([row(week, {}, null, W)], W)[0]; assert.equal(r.reason, 'week'); assert.deepEqual(R.progress(R.sections(week, {}, null, W)), { done: 5, all: 5 });
+  assert.equal(R.guide([row(council(), { a: { req: 'p', time: '7' } })], T)[0].button, 'أكمل');
+});
+
+test('الدليل: «لم يُقرَّر بعد» يُسأل عنه مرة في الأسبوع، واليوم الفائت أولاً', () => {
+  const c = full(); c.reqs.push(q('x', 'decision', { title: 'اعتماد النموذج', gate: 'ga', entries: [e('9', 'recorded', { choice: 'waiting' })] }));
+  assert.equal(R.guide([row(c)], T)[0].reason, 'done'); const g = R.guide([row(c, {}, null, '2027-01-14')], '2027-01-14')[0]; assert.deepEqual([g.reason, g.line, g.sec], ['fill', 'هل صدر القرار؟ اعتماد النموذج', 'x']); assert.deepEqual(R.progress(secs(c)), { done: 5, all: 6 });
+  assert.equal(R.guide([row(c, { n: { req: 'p', time: '8' } })], T)[0].reason, 'send', 'القرار المنتظر لا يحبس الإرسال');
+  const a = { ...council(), id: 'a' }, b = { ...council({ head: { who: null, partner: null, return_on: '2027-01-03' } }), id: 'b' }, n = { ...council({ head: { who: null, partner: null, return_on: '2027-01-08' } }), id: 'n' }, z = { ...council(), id: 'z' };
+  assert.deepEqual(R.guide([row(a), row(z, { a: { req: 'p', time: '7' } }), row(n), row(b)], T).map(x => x.id), ['b', 'n', 'z', 'a'], 'الفائت، ثم الأقرب، ثم ما بدأه'); assert.equal(R.guide([row(b)], T)[0].when, 'فات موعده الأحد 3 يناير');
+});
+
+test('الرأس: يوم واحد للبطاقة، والتاريخ باسمه، ولا خانة فارغة', () => {
+  const h = (x, today = T) => R.headOf(council(x), today), head = (x) => ({ head: { who: 'المسؤول', partner: null, return_on: null, ...x } });
+  assert.deepEqual([h().who, h().dateLabel, h().date, h().partner, h().dayLabel, h().day, h().late], ['المسؤول', 'شهر الخطة', 'فبراير 2027', '', 'تُعاد في', '2027-01-12', false]);
+  const reqs = council().reqs; reqs[1] = q('d', 'dates', { offer: '2027-02-04' }); assert.deepEqual([h({ reqs }).dateLabel, h({ reqs }).date], ['التاريخ المقترح', 'الخميس 4 فبراير 2027']);
+  reqs[1] = q('d', 'dates', { entries: [e('1', 'confirmed', { on: '2027-02-10' })] }); assert.deepEqual([h({ reqs }).dateLabel, h({ reqs }).date], ['التاريخ', 'الأربعاء 10 فبراير 2027']);
+  assert.equal(h({ gates: [GA, { ...GB, end: '2027-02-10' }] }).dateLabel, 'موعد الخطة'); assert.equal(h({ gates: [] }).date, '');
+  assert.deepEqual([h(head({ return_on: '2027-01-20' })).day, h(head({ return_on: '2027-01-20' })).dayLabel], ['2027-01-20', 'تُعاد في']); assert.deepEqual([h(head({ return_on: '2027-01-03' })).dayLabel, h(head({ return_on: '2027-01-03' })).late], ['فات موعد الإعادة', true]);
+  assert.equal(R.headOf(full(head({ return_on: '2027-01-03' })), T).dayLabel, 'التحديث القادم', 'لا شيء مفتوح: الموعد الفائت لا يُذكر');
+  const two = [...council().reqs, q('m2', 'members', { title: 'أسماء المجلس الفقهي' })]; assert.equal(h({ reqs: two }).partner, 'مجلسان: التأسيسي والفقهي'); two[5].title = 'أعضاء المجلس'; assert.equal(h({ reqs: two }).partner, 'مجلسان'); assert.equal(h({ reqs: two, ...head({ partner: 'جهة شريكة' }) }).partner, 'جهة شريكة');
+  const { head: _, ...old } = council({ owner: 'مالك البراند' }); assert.equal(R.headOf(old, T).who, 'مالك البراند', 'قبل v6_119');
+  const c = council(head({ return_on: '2027-01-20' })); assert.equal(R.guide([row(c)], T)[0].day, R.headOf(c, T).day, 'الرأس والدليل بيوم واحد');
+});
+
+test('أسماء الخطوات: كلمات كاملة، بلا كلمة الفعل، ولا يتشابه اثنان', () => {
+  const names = (...titles) => R.sections({ reqs: titles.map((title, i) => q('r' + i, 'text', { title, gate: null })), gates: [] }, {}, null, T).filter(s => s.key !== 'block').map(s => s.label);
+  assert.deepEqual(names('تسمية الدولتين', 'انعقاد اللقاء الأول', 'الاستراتيجية الإعلامية للبراند', 'قائمة'), ['الدولتين', 'اللقاء الأول', 'الاستراتيجية الإعلامية', 'قائمة']);
+  assert.deepEqual(names('قائمة الجهات الشريكة الأولى', 'تحديد الجهات الشريكة الثانية'), ['الجهات الشريكة الأولى', 'الجهات الشريكة الثانية']); assert.deepEqual(names('وثيقة', 'وثيقة', 'الوثائق'), ['وثيقة', 'وثيقة (2)', 'الوثائق (2)']);
+});
+
+test('أسباب ما لم يصل: لكل سبب من الخادم جملة، وقبل v6_119 جملة عامة', () => { for (const w of ['confirmed', 'chosen', 'closed', 'taken', 'gone', 'card', '']) assert.ok(R.LOST_WHY[w].length > 5, w); });
