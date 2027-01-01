@@ -77,3 +77,137 @@ const PL = 'c119-place-k1', DO = 'c119-docs-k1';
 
   let u = await decide(await rowsOf(U(2))); assert.deepEqual(u, { kind: 'decide', rows: [U(2)] }); assert.equal((await R(PL)).entries[0].ok, true); await undo(u); assert.equal((await R(PL)).entries[0].ok, undefined);
 }
+
+/* ═══ 4) الدمج: الغائب لا يتغير، والفارغ يُمحى، والصفحة القديمة تعمل ═══ */
+{
+  await fine(go([{ id: U(2), req: PL, text: 'قاعة أخرى' }])); assert.deepEqual(await seen(U(2)), { time: '7:00 مساءً', text: 'قاعة أخرى' }, 'صفحة قديمة على سطر فيه وقت');
+  await fine(go([{ id: U(5), req: DO, text: 'مكتب المشروع', on: day(5) }])); await fine(go([{ id: U(5), req: DO, text: 'مكتب آخر' }])); assert.deepEqual(await seen(U(5)), { text: 'مكتب آخر', on: day(5) }, 'وعلى وثائق فيها يوم');
+  await fine(go([{ id: U(6), req: 'dc', text: 'ملاحظة جديدة' }])); assert.deepEqual(await seen(U(6)), { choice: 'accepted', on: day(-1), text: 'ملاحظة جديدة' }, 'وعلى قرار فيه اختيار');
+  await fine(go([{ id: U(3), req: 'mb', name: 'عضو أول', title: 'الرئيس', stage: 'agreed' }])); assert.equal((await entry(U(3))).org, 'جهة أولى');
+  await fine(go([{ id: U(3), req: 'mb', name: 'عضو أول', title: 'الرئيس', stage: '', org: '' }])); assert.deepEqual([(await entry(U(3))).org, (await entry(U(3))).stage], [null, 'named']);
+  await fine(go([{ id: U(2), req: PL, time: '', text: 'قاعة أخرى' }])); assert.deepEqual(await seen(U(2)), { text: 'قاعة أخرى' }); await fine(go([{ id: U(5), req: DO, text: 'مكتب آخر', on: '' }])); assert.deepEqual(await seen(U(5)), { text: 'مكتب آخر' });
+  await fine(go([{ id: U(5), req: DO, text: '', on: day(3) }])); assert.deepEqual(await seen(U(5)), { on: day(3) }); await fine(go([{ id: U(2), req: PL, time: '8:00', text: '' }])); assert.deepEqual(await seen(U(2)), { time: '8:00' });
+  await db.query(`update wb_card_entries set value_on='2026-02-01' where id=$1`, [U(5)]); await fine(go([{ id: U(5), req: DO, text: 'بعد مضي اليوم' }])); assert.equal((await entry(U(5))).on, '2026-02-01', 'اليوم المحفوظ الذي لم تذكره الصفحة لا يُفحص');
+  for (const [x, code, re] of [[{ id: U(2), req: PL, time: '', text: '' }, 'invalid', /^اكتب الوقت أو المكان$/], [{ id: U(5), req: DO, text: '', on: '' }, 'invalid', /^اكتب من يجهّز الوثائق أو متى تكون جاهزة$/],
+    [{ id: U(5), req: DO, on: day(-1) }, 'invalid', /^اليوم الذي تكون فيه الوثائق جاهزة مضى/], [{ id: U(5), req: DO, on: '2036-01-01' }, 'invalid', /^راجع سنة جاهزية الوثائق$/], [{ id: U(2), req: PL, time: 'ا'.repeat(61) }, 'long', /«الوقت»/],
+    [{ id: U(2), req: PL, text: '0501234567' }, 'contact', /«المكان»/], [{ id: U(5), req: DO, text: 'a@b.co' }, 'contact', /«من يجهّزها»/], [{ id: U(3), req: 'mb', name: 'عضو أول', org: 'ا'.repeat(81) }, 'long', /«الجهة»/], [{ id: U(3), req: 'mb', stage: 'maybe' }, 'invalid', /حالة العضو/], [{ id: U(8), req: 'tx', text: '' }, 'invalid', /اكتب/]]) await bad(() => go([x]), code, re);
+  await bad(() => send(M, { id: 'k1', blocker: { text: 'عائق', from: 'ا'.repeat(81) } }), 'long', /«ممن»/); await bad(() => send(M, { id: 'k1', blocker: { text: 'عائق', from: '0501234567' } }), 'contact', /«ممن»/);
+  ok('المفتاح الغائب لا يغيّر، والفارغ يمحو، وأجسام الصفحة القديمة مقبولة، والرفض بنصه ولا يُحفظ معه شيء');
+}
+
+/* ═══ 5) القرار ═══ */
+{
+  const D = (x) => go([{ id: U(6), req: 'dc', ...x }]), is = async (c, on, t) => assert.deepEqual(await seen(U(6)), Object.fromEntries(Object.entries({ choice: c, on, text: t }).filter(x => x[1])));
+  await bad(() => D({ choice: 'declined' }), 'invalid', /^اختر يوم القرار$/); await bad(() => D({ choice: 'accepted', on: '' }), 'invalid', /^اختر يوم القرار$/); await bad(() => D({ choice: 'perhaps', on: today }), 'invalid', /^اختر القرار$/);
+  await bad(() => D({ choice: 'accepted', on: day(1) }), 'invalid', /^يوم القرار لم يأتِ بعد$/); await bad(() => D({ choice: 'declined', on: '2025-12-31' }), 'invalid', /^راجع سنة القرار$/);
+  await fine(D({ choice: 'accepted', text: 'أ' })); await is('accepted', day(-1), 'أ'); await fine(D({ choice: 'declined', on: day(-2) })); await is('declined', day(-2));
+  await fine(D({ choice: 'waiting', on: day(-2), text: 'ننتظر' })); await is('waiting', null, 'ننتظر'); await bad(() => D({ choice: 'accepted', text: 'ننتظر' }), 'invalid', /^اختر يوم القرار$/);
+  await no(decide([{ entry: U(6), seen: { choice: 'waiting', text: 'ننتظر' } }]), /invalid لم يُقرَّر بعد، فلا يؤكد$/);
+  await fine(D({ choice: '', text: 'جواب نصّي قديم', on: today })); await is(null, null, 'جواب نصّي قديم'); await bad(() => D({ text: '' }), 'invalid', /^اكتب «/); await fine(D({ choice: 'accepted', on: today })); await is('accepted', today); ok('القرار: اختيار جديد بيومه في الإرسال نفسه، والانتظار بلا يوم، والنص القديم باقٍ');
+}
+
+/* ═══ 6) الأيام: لكل شخص حدّه، واليوم المقترح الذي أجاب عنه ═══ */
+{
+  const dt = (id, on, x = {}, t = M) => go([{ id, req: 'dt', on, ...x }], t);
+  await fine(dt(U(1), '2030-02-14', { text: 'صباحاً' })); assert.equal((await entry(U(1))).offer, '2030-02-14', 'الوقت وحده لا يمحو العرض'); await fine(dt(U(1), '2030-02-15')); assert.equal((await entry(U(1))).offer, null, 'يوم آخر من صفحة قديمة');
+  await fine(dt(U(1), '2030-02-15', { offer: '2030-02-14' })); await fine(dt(U(1), '2030-02-15', { offer: '' })); assert.equal((await entry(U(1))).offer, null); await fine(dt(U(1), '2030-02-14', { offer: '2029-01-01' })); assert.equal((await entry(U(1))).offer, '2029-01-01', 'يُحفظ كما أُرسل');
+  await fine(dt(U(21), '2030-02-14', { offer: '2030-02-14' }, H)); await fine(go([{ id: U(22), req: 'dt', on: '2030-02-16' }, { id: U(23), req: 'dt', on: '2030-02-17' }])); await bad(() => dt(U(24), '2030-02-18'), 'long', /3 أيام/); await bad(() => dt(U(22), '2030-02-14'), 'invalid', /مرتين/);
+  await bad(() => dt(U(1), ''), 'invalid', /اختر اليوم/); await bad(() => dt(U(1), day(-1)), 'invalid', /مضى/);
+  await fine(office('k1', null, { entries: [{ id: U(25), req: 'dt', on: '2030-02-14' }] })); await fine(office('k1', 'mgr', { entries: [{ id: U(1), req: 'dt', on: '2030-02-14', text: 'مساءً' }] })); assert.deepEqual([(await entry(U(1))).offer, (await entry(U(1))).text], ['2029-01-01', 'مساءً']); ok('المدير وشريكه والمكتب يقبلون اليوم نفسه، والحد لكل واحد، وتعديل المكتب للوقت لا يمحو العرض');
+  const u = await dates('dt', await days('dt'), U(21)); assert.equal(u.why, 'fixed'); assert.equal(u.gate_on, '2030-02-14'); assert.deepEqual(Object.keys(u.undo).sort(), ['end', 'entry', 'gate', 'kind', 'req', 'start']);
+  const why = [{ entry: U(1), req: 'dt', why: 'closed' }, { entry: U(26), req: 'dt', why: 'chosen' }, { entry: U(21), req: 'dt', why: 'taken' }]; await fine(go([{ id: U(1), req: 'dt', on: '2030-02-11' }, { id: U(26), req: 'dt', on: '2030-02-11' }, { id: U(21), req: 'dt', on: '2030-02-11' }]), why);
+  await fine(go([{ id: U(21), req: 'dt', on: '2030-02-11' }], H), [{ entry: U(21), req: 'dt', why: 'confirmed' }]); await no(edit('k1', { offers: { dt: '2030-02-12' } }, { offers: { dt: null } }), /stale اختير يوم من قبل\. حدّث الصفحة$/);
+  await undo(u.undo); assert.deepEqual((await q(`select distinct state from wb_card_entries where req_id='dt'`)).map(x => x.state), ['proposed']);
+}
+
+/* ═══ 7) الأعضاء: الاعتذار قبل التأكيد وبعده ═══ */
+{
+  const row = (id, x = {}) => entry(id).then(e => ({ entry: id, name: e.name, title: e.title, ...x })), members = (rows, n = 2) => T.call('wb_card_members', n, 'mb', rows);
+  await refused(async () => members([await row(U(3)), await row(U(4))]), /invalid اعتذر عضو ثانٍ، فلا يؤكد\. حدّث الصفحة$/); assert.equal(await val(`select count(*)::int from wb_council_seats where council_id='c6' and status<>'vacant'`), 0);
+  const m = await members([await row(U(3))]); assert.equal(m.rows[0].ok, true); await fine(go([{ id: U(3), req: 'mb', stage: 'declined', org: 'جهة ثانية' }])); let e = (await R('mb')).entries.find(x => x.id === U(3));
+  assert.deepEqual([e.state, e.stage, e.org, e.name, e.seat], ['confirmed', 'declined', 'جهة ثانية', 'عضو أول', 'proposed']); await fine(go([{ id: U(3), req: 'mb', stage: 'agreed' }])); assert.equal((await entry(U(3))).org, 'جهة ثانية', 'الجواب وحده لا يمحو الجهة');
+  await fine(go([{ id: U(3), req: 'mb', name: 'عضو أول', title: '', org: '', stage: 'declined' }]), [{ entry: U(3), req: 'mb', why: 'confirmed' }]); await fine(go([{ id: U(4), req: 'mb', stage: 'agreed' }], H), [{ entry: U(4), req: 'mb', why: 'taken' }]);
+  await fine(go([{ id: U(4), req: 'mb', remove: true }])); await fine(go([{ id: U(4), req: 'mb', name: 'بعد السحب' }]), [{ entry: U(4), req: 'mb', why: 'closed' }]); await fine(go([{ id: U(4), req: 'mb', remove: true }])); await fine(go([{ id: U(8), req: 'mb', name: 'سطر مطلوب آخر' }]), [{ entry: U(8), req: 'mb', why: 'taken' }]);
+  assert.deepEqual(await q(`select org, time_text, choice, offer_seen, ok_at, name from wb_card_entries where id=$1`, [U(4)]), [{ org: null, time_text: null, choice: null, offer_seen: null, ok_at: null, name: null }]);
+  /* أقل من مقاعد المجلس ومقاعده كلها من هذه القائمة: مسموح؛ ومقعد من خارجها: لا */
+  let s = await edit('k1', { seats: { mb: 5 } }, { seats: { mb: 6 } }); assert.deepEqual([(await R('mb')).needed, (await R('mb')).filled], [5, 1]); await undo(s);
+  await db.exec(`insert into wb_council_seats(council_id,seat_no,individual_id,status) values('c6',4,'x','confirmed') on conflict (council_id,seat_no) where deleted_at is null do update set individual_id='x', status='confirmed'`); await refused(() => edit('k1', { seats: { mb: 5 } }, { seats: { mb: 6 } }), /invalid في المجلس مقاعد من خارج هذه القائمة\. غيّر عددها من صفحة المجلس$/);
+  await db.exec(`update wb_council_seats set status='vacant', individual_id=null where council_id='c6' and seat_no=4`); await undo(m.undo); assert.equal((await entry(U(3))).state, 'proposed'); ok('من اعتذر لا يؤكد ويُذكر اسمه، واعتذاره بعد التأكيد يصل، والمتروك بسببه');
+}
+
+/* ═══ 8) «تأكيد» و«إعادة» ═══ */
+{
+  const lst = async () => rowsOf(U(10), U(11)), ids = (u) => [...u.rows].sort();
+  /* ما تغيّر وحده (الوقت، اليوم، الاختيار، الجهة) يكفي للرفض، في التأكيد والإعادة معاً */
+  await fine(go([{ id: U(2), req: PL, time: '8:00', text: 'القاعة' }, { id: U(5), req: DO, text: 'المكتب', on: day(4) }, { id: U(6), req: 'dc', choice: 'accepted', on: day(-1), text: 'م' }]));
+  for (const [id, next] of [[U(2), { req: PL, time: '9:00' , text: 'القاعة' }], [U(5), { req: DO, text: 'المكتب', on: day(6) }], [U(6), { req: 'dc', choice: 'accepted', on: day(-3), text: 'م' }], [U(6), { req: 'dc', choice: 'declined', on: day(-3), text: 'م' }]]) {
+    const was = await rowsOf(id); await fine(go([{ id, ...next }])); await refused(() => decide(was), STALE); await refused(() => decide(was, 'راجعها'), STALE);
+  }
+  await fine(go([{ id: U(6), req: 'dc', choice: 'waiting' }])); const w = await rowsOf(U(6)); await refused(() => decide(w), /invalid لم يُقرَّر بعد، فلا يؤكد$/);
+  let u = await decide(w, 'ننتظر المعتمد'); assert.deepEqual(u, { kind: 'entry_return', entry: U(6), state: 'recorded' }); assert.deepEqual([(await R('dc')).entries[0].state, (await R('dc')).entries[0].reason], ['returned', 'ننتظر المعتمد']); await undo(u); assert.equal((await entry(U(6))).state, 'recorded');
+  /* مكتبان على قائمة واحدة: لكلٍّ ما أكّده هو، وكلٌّ يتراجع عن فعله */
+  const all = await lst(), a = await decide([all[0]]), b = await decide(all, null, 8); assert.deepEqual([a.rows, b.rows], [[U(10)], [U(11)]]); assert.deepEqual((await decide(all)).rows, []);
+  await refused(() => undo(a, 8), /تغيّر السطر بعد فعلك$/); await undo(a); assert.deepEqual([(await entry(U(10))).ok, (await entry(U(11))).ok], [false, true]); await undo(b, 8); assert.equal((await entry(U(11))).ok, false); await refused(() => undo(b, 8), /تغيّر السطر بعد فعلك$/);
+  /* كلها أو لا شيء */
+  u = await decide(all); assert.deepEqual(ids(u), [U(10), U(11)]); await fine(go([{ id: U(10), req: 'ls', name: 'جهة أولى', text: 'عُدّلت' }])); assert.equal((await entry(U(10))).ok, false, 'كل كتابة تزيل التأكيد'); await refused(() => undo(u), /تغيّر السطر بعد فعلك$/); assert.equal((await entry(U(11))).ok, true);
+  /* إعادة المؤكد ثم التراجع عنها: «أكّده المكتب» يعود */
+  u = await decide(await rowsOf(U(11)), 'اكتب الاسم كاملاً'); assert.equal((await R('ls')).entries.find(x => x.id === U(11)).ok, undefined); await undo(u); assert.equal((await entry(U(11))).ok, true);
+  u = await decide(await rowsOf(U(11)), 'اكتب الاسم كاملاً'); await fine(go([{ id: U(11), req: 'ls', name: 'الاسم كاملاً' }])); assert.deepEqual([(await entry(U(11))).state, (await entry(U(11))).ok], ['recorded', false]);
+  await db.query(`update wb_card_entries set ok_at=now(), decided_at=now()-interval '2 hours', decided_by='00000000-0000-0000-0000-000000000002' where id=$1`, [U(11)]); await refused(() => undo({ kind: 'decide', rows: [U(11)] }), /تغيّر السطر بعد فعلك$/);
+  const one = await rowsOf(U(8)), l2 = await lst();
+  for (const bad of [[], null, {}, [...one, ...l2], [...one, ...one], await rowsOf(U(1)), await rowsOf(U(3)), [{ entry: 'none', seen: {} }], [{ entry: U(8) }]]) await refused(() => decide(bad), STALE);
+  await refused(() => decide(l2, 'سبب'), /invalid أعد إجابة واحدة في المرة$/); await refused(() => decide(one, '  '), /اكتب سبب الإعادة$/); await refused(() => decide(one, 'اتصل 0501234567'), /contact /); for (const n of [4, 5, 6]) await refused(() => decide(one, null, n), /42501/);
+  await db.exec(`update wb_card_reqs set deleted_at=now() where id='tx'`); await refused(() => decide(one), STALE); await db.exec(`update wb_card_reqs set deleted_at=null where id='tx'`);
+  const d1 = (await entry(U(7))).on; await decide(await rowsOf(U(7))); await decide(await rowsOf(U(9))); assert.deepEqual([(await entry(U(7))).on, (await R('tk')).entries[0].ok], [d1, true]); ok('التأكيد والإعادة على ما ظهر على الشاشة كله، ومكتبان معاً، والتراجع كله أو لا شيء');
+}
+
+/* ═══ 9) رأس البطاقة ═══ */
+{
+  const S = (v, was) => edit('k1', { seats: { mb: v } }, { seats: { mb: was } }), need = () => val(`select needed from wb_card_reqs where id='mb'`);
+  await refused(() => S(7, 6), /invalid للمجلس 6 مقاعد\. غيّر عددها من صفحة المجلس$/); await refused(() => S(0, 6), /invalid عدد المقاعد بين 1 و30$/); await refused(() => S(31, 6), /بين 1 و30/);
+  await db.exec(`update wb_councils set seat_count=12 where id='c6'`); await refused(() => S(13, 12), /للمجلس 12 مقعداً/); await db.exec(`update wb_councils set seat_count=5 where id='c6'`);
+  await S(4, 5); assert.equal(await need(), 4); await S(5, 4); assert.equal(await need(), null, 'عدد المجلس نفسه يُحفظ فارغاً'); await db.exec(`update wb_councils set seat_count=6 where id='c6'; update wb_card_reqs set needed=5 where id='mb'`);
+  let u = await S(6, 5); assert.deepEqual([await need(), u.was.seats.mb, u.set.seats.mb], [null, 5, null]); await undo(u); assert.equal(await need(), 5); await db.exec(`update wb_card_reqs set needed=null, council_id=null where id='mb'`);
+  u = await S(4, null); assert.equal(await need(), 4); await undo(u); assert.equal(await need(), null); u = await S(9, 6); assert.equal(await need(), 9); await undo(u); u = await S(6, 6); assert.equal(await need(), null);
+  await db.exec(`update wb_card_reqs set council_id='b' where id='mb'`); await refused(() => S(4, 6), /42501 .*المجلس الحالي لهذه القائمة خارج صلاحيتك/); await db.exec(`update wb_card_reqs set council_id='c6' where id='mb'`);
+  const O = (v, was, x = {}) => edit('k1', { offers: { dt: v }, ...x }, { offers: { dt: was }, ...(x.partner !== undefined ? { partner: null } : {}) });
+  await refused(() => edit('k1', { partner: 'لا يُحفظ', offers: { f5d: '2030-02-14' } }, { partner: null, offers: { f5d: null } }), STALE); await refused(() => edit('k1', { offers: { mb: '2030-02-14' } }, { offers: { mb: null } }), STALE); await refused(() => edit('k1', { seats: { f5m: 4 } }, { seats: { f5m: 6 } }), STALE);
+  await refused(() => O(day(-1), null), /invalid اليوم المقترح مضى/); await refused(() => O('2036-01-01', null), /invalid راجع سنة اليوم المقترح$/); await refused(() => edit('k1', { return_on: day(-1) }, { return_on: null }), /invalid يوم الإعادة مضى/); await refused(() => edit('k1', { return_on: '2036-01-01' }, { return_on: null }), /راجع سنة يوم الإعادة$/);
+  await refused(() => edit('k1', { partner: 'a@b.co' }, { partner: null }), /contact .*«الشريك أو الجهة»/); await refused(() => edit('k1', { partner: 'ا'.repeat(81) }, { partner: null }), /long .*«الشريك أو الجهة»/); await refused(() => edit('k1', { other: 1 }, { other: 1 }), STALE);
+  for (const n of [4, 5, 6]) await refused(() => edit('k1', { partner: 'س' }, { partner: null }, n), /42501/); await refused(() => edit('wa', { partner: 'س' }, { partner: null }), /البطاقة غير موجودة$/);
+  /* التراجع يعيد يوماً مضى، والمعروض في الرابط ما لم يمضِ وحده */
+  await db.query(`update wb_card_reqs set offer_on=$1 where id='dt'`, [day(-2)]); assert.equal((await R('dt')).offer, null, 'اليوم الذي مضى لا يُعرض'); u = await O(today, day(-2)); assert.equal((await R('dt')).offer, today); await undo(u); assert.equal(await val(`select offer_on::text from wb_card_reqs where id='dt'`), day(-2));
+  u = await O('2030-02-14', day(-2)); await dates('dt', await days('dt'), U(1)); await refused(() => undo(u), /stale اختير يوم من قبل\. حدّث الصفحة$/); await undo({ kind: 'dates', req: 'dt', entry: U(1), gate: 'k1b', start: '2030-02-10', end: '2030-02-20' }); await undo(u); await db.exec(`update wb_card_reqs set offer_on=null where id='dt'`);
+  await db.exec(`delete from wb_card_people where item_id='k1' and role='main'`); assert.equal((await K(H)).head.who, (await K(H)).owner); await db.exec(`insert into wb_card_people(item_id,individual_id,role) values('k1','mgr','main') on conflict do nothing`); ok('الرأس: اليوم المقترح والمقاعد والشريك والإعادة بحدودها، ولا يُحفظ شيء من طلب فيه مطلوب بطاقة أخرى');
+}
+
+/* ═══ 10) العائق القديم، والرفض الذي لا يُحفظ منه شيء ═══ */
+{
+  for (let n = 0; n < 7; n++) await send(M, { id: 'k1', done: 'عمل ' + n }); const ups = (await K()).updates; assert.equal(ups.length, 7); assert.deepEqual([ups[6].blocker, ups[6].from], ['خطاب رسمي', 'إدارة الجهة']);
+  await send(M, { id: 'k1', no_blocker: true }); const u2 = (await K()).updates; assert.equal(u2.length, 6); assert.equal(u2[0].no_blocker, true); ok('آخر جواب عن العائق يبقى ظاهراً ولو سبقته ستة أحدث');
+  await db.exec(`update wb_card_reqs set deleted_at=now() where id='ls'`); await bad(() => go([{ id: U(2), req: PL, text: 'لا يُحفظ' }, { id: U(10), req: 'ls', name: 'أ' }]), 'stale', /./); await db.exec(`update wb_card_reqs set deleted_at=null where id='ls'`);
+}
+
+/* ═══ 11) الذاكرة والرابط لا يصلان إلى شيء ═══ */
+{
+  const core = () => val(`select count(*)::int from wb_audit where table_name='wb_card_gate_memo'`), c0 = await K(), hash = async () => JSON.stringify(await q(`select * from wb_items where id='k1'`));
+  const h0 = await hash(); await dates('dt', await days('dt'), U(1)); assert.equal(await val('select count(*)::int from wb_card_gate_memo'), 1); assert.equal(await core(), 0); assert.equal(await hash(), h0);
+  for (const r of ['anon', 'authenticated', 'service_role']) { await db.exec(`set role ${r}`); await no(db.query('select * from wb_card_gate_memo'), /42501/); await no(db.query('delete from wb_card_gate_memo'), /42501/); await db.exec('reset role'); }
+  const c1 = JSON.stringify(await open(M)); for (const w of ['orig_', 'set_end', 'since', 'decided_by', 'phone', 'email', M]) assert.ok(!c1.includes(w), w);
+  assert.ok(!(await val(`select coalesce(string_agg(new_row::text||old_row::text,''),'') from wb_audit where table_name like 'wb_card_%'`)).includes(M)); assert.deepEqual(Object.keys(c0).sort(), Object.keys(await K()).sort());
+  await undo({ kind: 'dates', req: 'dt', entry: U(1), gate: 'k1b' }); assert.equal(await val('select count(*)::int from wb_card_gate_memo'), 0); ok('ذاكرة البوابة لا تظهر في الرابط ولا السجل ولا لأي دور');
+}
+
+/* ═══ 12) التراجع ثم v6_118 ثم الإعادة ═══ */
+{
+  await fine(go([{ id: U(2), req: PL, time: '9:00', text: 'القاعة' }, { id: U(5), req: DO, text: 'المكتب', on: day(6) }, { id: U(6), req: 'dc', choice: 'accepted', on: day(-3), text: 'م' }, { id: U(3), req: 'mb', stage: 'declined' }])); await send(M, { id: 'k1', blocker: { text: 'عائق', from: 'جهة ج' } });
+  await db.exec(ROLLBACK); await no(db.exec(ROLLBACK), /غير مطبّق/); await db.exec('rollback');
+  assert.deepEqual(Object.values((await q(await text('docs/sql/v6_118_verify.sql')))[0]).filter(v => v !== true), []); assert.equal(await val(`select count(*)::int from pg_proc where proname like 'wb\\_card\\_%\\_118' or proname in ('wb_card_decide','wb_card_edit','wb_card_head','wb_card_gate_calc','wb_card_declined')`), 0);
+  const c = await K(), t = (id) => c.reqs.find(r => r.id === id).entries[0]; assert.equal(c.head, undefined); assert.deepEqual([t(PL).text, t(DO).text, t('dc').text, t('mb').stage], ['9:00 · القاعة', 'المكتب · ' + day(6), `اعتُمد · ${day(-3)} · م`, 'named']); assert.equal(c.updates[0].blocker, 'عائق · جهة ج');
+  assert.deepEqual(await q(`select id from wb_card_reqs where id like 'c119-%' and deleted_at is null and item_id<>'k1'`), []); assert.ok(await val(`select 1 from wb_card_reqs where id='c119-docs-f5'`), 'ما حذفه المكتب يبقى محذوفاً');
+  await fine(go([{ id: U(30), req: 'tx', text: 'على ١١٨' }])); await as(2, 'select wb_card_return($1,$2,$3)', [U(2), 'راجعها', '9:00 · القاعة']); await fine(go([{ id: U(2), req: PL, text: 'قاعة ١١٨' }]));
+  await db.exec(SQL119); await verify('بعد الإعادة'); assert.deepEqual([(await R(PL)).kind, (await R(DO)).kind, (await seen(U(2))).text], ['place', 'docs', 'قاعة ١١٨']);
+  assert.equal(await val(`select count(*)::int from wb_card_reqs where id='c119-docs-f5' and deleted_at is not null`), 1); assert.equal(await val(`select count(*)::int from wb_card_reqs where item_id='f5' and kind='docs' and deleted_at is null`), 0, 'ما حذفه المكتب لا يعود');
+  await fine(go([{ id: U(2), req: PL, time: '6:00' }])); assert.equal((await entry(U(4))).state, 'withdrawn'); ok('التراجع يبقي ما كُتب نصاً، و١١٨ يعمل بعده، والإعادة تعيد النوع ولا تعيد ما حُذف');
+}
+await db.close(); console.log('تم');
