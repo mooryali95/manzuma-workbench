@@ -28,8 +28,10 @@ export function broken(breaks) {
 export const VERIFY = await text('docs/sql/v6_119_verify.sql');
 export const ROLLBACK = await text('docs/sql/v6_119_rollback.sql');
 
-export async function cardDb() {
-  const db = new PGlite({ extensions: { btree_gist, pgcrypto } });
+/* load: نسخة من قاعدة بُنيت من قبل (dump)، فلا يُعاد البناء لكل سيناريو */
+export async function cardDb({ load = null } = {}) {
+  const db = new PGlite({ extensions: { btree_gist, pgcrypto }, ...(load ? { loadDataDir: load } : {}) });
+  if (load) await db.exec('set search_path=public,extensions;'); else {
   await db.exec(await text('tests/sql/fixtures/activity-base.sql'));
   await db.exec('alter database postgres set search_path=public,extensions; set search_path=public,extensions;');
   await db.exec('alter table wb_individuals add column sector text, add column notes text;');
@@ -47,6 +49,7 @@ export async function cardDb() {
     alter table wb_individuals alter name_ar set not null; alter table wb_project_phases alter item_id set not null, alter progress set not null, add constraint live_dates check(start_date<=end_date);
     alter table wb_items alter sort_order set not null;`);
   await db.exec(await text('supabase/migrations/' + LAST));
+  }
 
   const q = async (s, p) => (await db.query(s, p)).rows;
   const val = async (s, p) => Object.values((await q(s, p))[0] || {})[0];
@@ -62,7 +65,7 @@ export async function cardDb() {
   let key = 500000;
   const call = (fn, n, ...a) => as(n, `select ${fn}(${a.map((_, i) => '$' + (i + 1)).join()})`, a.map(x => x && typeof x === 'object' ? JSON.stringify(x) : x));
   const api = {
-    db, q, val, as, verify, today, day, call,
+    db, dump: () => db.dumpDataDir('none'), q, val, as, verify, today, day, call,
     nextKey: () => U(key++),
     calm: () => db.exec('update wb_card_links set min_n=0, day_n=0'),
     link: async (p) => (await as(1, `select wb_card_link('new',$1,current_date+30)`, [p])).token,

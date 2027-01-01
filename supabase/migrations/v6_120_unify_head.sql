@@ -424,8 +424,8 @@ BEGIN
   IF 'follow' = ANY (use) THEN      -- زناد العمل يغيّر مهامه التي تتبعه: تُكتب في الدفتر بعده
     SELECT coalesce(jsonb_object_agg(q.id, jsonb_build_object('follow_council_id', q.follow_council_id, 'follow_work', q.follow_work)), '{}') INTO was FROM wb_tasks q WHERE q.link_level = 'item' AND q.link_id = p_into AND q.follow_work;
     J := wb_unify_put(J, 'wb_items', jsonb_build_object('id', p_into), st -> 'follow', 'follow');
-    SELECT J || coalesce(jsonb_agg(jsonb_build_object('t', 'wb_tasks', 'k', jsonb_build_object('id', q.id), 'w', 'tasks', 'was', was -> q.id, 'now', n.j) ORDER BY q.id COLLATE "C"), '[]') INTO J
-      FROM wb_tasks q, LATERAL (SELECT jsonb_build_object('follow_council_id', q.follow_council_id, 'follow_work', q.follow_work) AS j) n WHERE was ? q.id AND was -> q.id <> n.j;
+    SELECT J || coalesce(jsonb_agg(jsonb_build_object('t', 'wb_tasks', 'k', jsonb_build_object('id', q.id), 'w', 'tasks', 'was', was -> q.id, 'now', n.now_) ORDER BY q.id COLLATE "C"), '[]') INTO J
+      FROM wb_tasks q, LATERAL (SELECT jsonb_build_object('follow_council_id', q.follow_council_id, 'follow_work', q.follow_work) AS now_) n WHERE was ? q.id AND was -> q.id <> n.now_;
   END IF;
   /* 5: المالية: الربط ثم الأرقام ثم اللقطة. وفي الدفتر بالعكس، فيعود الربط أولاً */
   IF i -> 'finance' <> '[]' THEN

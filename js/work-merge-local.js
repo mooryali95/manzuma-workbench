@@ -98,7 +98,7 @@ function planOf(s, from, into, opts, c) {
       }
       const rel = (id) => (s.brand_orgs || []).filter(r => same(r.brand_id, id) && !r.deleted_at).sort(by('org_id')), kind = (v) => (v == null ? 'بلا نوع' : S((s.brand_relation_kinds || []).find(k => same(k.id, v))?.label_ar || v));
       plan.rel = {};
-      for (const r of rel(Ab.id)) { const t = rel(Bb.id).find(x => same(x.org_id, r.org_id)); if (t && !eq(t.relation_kind, r.relation_kind)) { const key = 'rel:' + S(r.org_id); b.ask.push({ key, label: `علاقة البراند بـ${q(name(s.orgs, r.org_id, 'name'))}`, old: kind(r.relation_kind), plan: kind(t.relation_kind) }); plan.rel[key] = [S(t.id), r.relation_kind ?? null]; } }
+      for (const r of rel(Ab.id)) { const t = rel(Bb.id).find(x => same(x.org_id, r.org_id)); if (t && !eq(t.relation_kind, r.relation_kind)) { const key = 'rel:' + S(r.org_id); b.ask.push({ key, label: `علاقة البراند بـ${q(name(s.orgs, r.org_id))}`, old: kind(r.relation_kind), plan: kind(t.relation_kind) }); plan.rel[key] = [S(t.id), r.relation_kind ?? null]; } }
       const ids = (rows) => rows.map(r => S(r.id)).sort();
       plan.ids.works = ids(mine); plan.ids.councils = ids((s.councils || []).filter(r => same(r.brand_id, Ab.id)));
       plan.ids.brand_orgs = ids((s.brand_orgs || []).filter(r => same(r.brand_id, Ab.id) && (r.deleted_at || !rel(Bb.id).some(x => same(x.org_id, r.org_id)))));
@@ -163,7 +163,7 @@ const planned = (r) => inPlan(r);
 const home = (s, r) => { invalidateHome(s); return resolveHome(r, s); };
 function place(s, r) {
   const h = home(s, r), c = (s.councils || []).find(x => same(x.id, h.councilId));
-  return dot(c?.org_id != null && name(s.orgs, c.org_id, 'name'), c && S(c.name_ar), h.portfolioId != null && name(s.portfolios, h.portfolioId));
+  return dot(c?.org_id != null && name(s.orgs, c.org_id), c && S(c.name_ar), h.portfolioId != null && name(s.portfolios, h.portfolioId));
 }
 const third = (s, A, B, brand, entity) => {
   const t = brand == null || entity == null ? null : works(s).find(r => r.is_active !== false && !same(r.id, A.id) && !same(r.id, B.id) && same(r.brand_id, brand) && same(r.entity_id, entity));
@@ -275,7 +275,7 @@ function undo(s, a, c) {
     const row = find(s, e.t, e.k), now = row && Object.fromEntries(Object.keys(e.now).map(k => [k, k === 'entity_type' ? typeOf(s, row) : nn(row[k])]));
     const used = e.t === 'project_phases' && ((s.card_reqs || []).some(x => same(x.phase_id, e.k.id)) || (s.card_updates || []).some(x => same(x.gate_id, e.k.id)));
     if (!row || Object.keys(e.now).some(k => !eq(now[k], e.now[k])) || used || (e.t === 'decisions' && held.has(S(e.k.id)))) { keep(e.w); if (e.t === 'project_phases') stuck.add(S(e.k.id)); continue; }
-    if (e.t === 'items' && e.was.entity_id != null && taken(s, row, e.was)) deny(`استُعمل ${q(name(s.entities, e.was.entity_id))} في عمل آخر بعد التوحيد. غيّره ثم أعد`);
+    if (e.t === 'items' && (e.was.entity_id != null || e.was.brand_id != null) && taken(s, row, e.was)) deny(`استُعمل ${q(name(s.entities, 'entity_id' in e.was ? e.was.entity_id : row.entity_id))} في عمل آخر بعد التوحيد. غيّره ثم أعد`);
     write(s, e.t, row, e.was, at);
   }
   for (const e of r.cells) if (e.t === 'tasks') { const t = find(s, 'tasks', e.k); if (t && same(t.link_id, r.a) && stuck.has(S(t.phase_id))) t.phase_id = null; }
@@ -283,7 +283,7 @@ function undo(s, a, c) {
   invalidateHome(s);
   return { ok: true, kept: [...kept].map(([what, n]) => ({ what, n })).sort(by('what')), ...(r.note?.restored ? { note: `جاء التوحيد من نسخة احتياطية، فلا نعرف ما نُقل. يبقى ${q(work(s, r.a)?.name)} مؤرشفاً وتستطيع استعادته` } : {}) };
 }
-const taken = (s, row, was) => works(s).some(r => r !== row && r.is_active !== false && same(r.entity_id, was.entity_id) && same(r.brand_id, 'brand_id' in was ? was.brand_id : row.brand_id));
+const taken = (s, row, was) => { const key = (k) => (k in was ? was[k] : row[k]), e = key('entity_id'), b = key('brand_id'); return e != null && b != null && works(s).some(r => r !== row && r.is_active !== false && same(r.entity_id, e) && same(r.brand_id, b)); };
 
 /* يعيد جواب الدالة الخادمية نفسها، أو يرمي برسالتها ورمزها. c من localCtx */
 export function runUnify(s, fn, a = {}, c) {
@@ -333,7 +333,7 @@ export function guardUnified(s, table, row, prev = null) {
     if ((table === 'tasks' && !['item', 'brand'].includes(out.link_level)) || (k === 'target_id' && out.target_kind !== 'item') || (table === 'grants' && out.scope_type !== 'project')) continue;
     const b = k === 'brand_id' || (table === 'tasks' && out.link_level === 'brand'), to = (b ? s.brands || [] : works(s)).find(r => same(r.id, out[k]))?.unified_into;
     if (to == null) continue;
-    if (FORWARD[table]) out[k] = to; else deny(`وُحّد ${nameOf(out[k], b)} في ${nameOf(to, b)}. افتح السجل الموحد`, 'unified');
+    if (FORWARD[table]) { out[k] = to; if (table === 'tasks' && out.phase_id != null && !(s.project_phases || []).some(p => same(p.id, out.phase_id) && same(p.item_id, to))) out.phase_id = null; } else deny(`وُحّد ${nameOf(out[k], b)} في ${nameOf(to, b)}. افتح السجل الموحد`, 'unified');
   }
   return out;
 }
