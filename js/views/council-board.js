@@ -40,6 +40,7 @@ import { milestoneVariance, slipText, approvalPlan, approvalSummary, approvalOps
 import { downloadFile, csvBlob } from '../download.js';
 import { noteExport } from '../app-events.js';
 import { inOneOp } from '../one-op.js';
+import { checkUnified } from '../work-merge-model.js';   /* v6_120 */
 
 const FOLD_KEY = 'mw-cboard-folded';
 const readFold = () => new Set(prefs.getJSON(FOLD_KEY, [], (v) => Array.isArray(v) ? v : undefined) || []);
@@ -466,7 +467,7 @@ async function approvePlan(root, store, router, params, ids, year, full) {
     if (!done.length) return;
     offerUndo(`اعتُمد ${count(done.length, ['بند', 'بندان', 'بنود', 'بنداً'])}${bl}`, async () => {
       let n = 0;
-      try { await inOneOp(store, async (s) => { for (const u of approvalUndo(done)) { await s.actUpdate(u.table, u.id, u.patch); n++; } }); }
+      try { await inOneOp(store, async (s) => { checkUnified(s.full, approvalUndo(done)); for (const u of approvalUndo(done)) { await s.actUpdate(u.table, u.id, u.patch); n++; } }); }
       catch (e) { toast.toastError(`تراجع جزئي: أُعيد ${n} من ${done.length} — ${e?.message || e}`); return; }
       toast.toastSuccess('تم التراجع: عاد «مقترح» (اللقطة باقية في السجل)');
     }, () => { if (root.isConnected) renderCouncilBoard(root, store, router, params); });

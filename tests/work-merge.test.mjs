@@ -91,3 +91,32 @@ test('المرآة: معاينة ثم توحيد ثم تراجع، وغير ال
   const p = runUnify(s, 'preview', a, c); assert.deepEqual([p.stop, p.ask.map(x => x.key)], [[], ['name']]); const r = runUnify(s, 'do', { ...a, p_pick: { name: 'old' }, p_seal: p.seal }, c), by = (id) => s.projects.find(x => x.id === id); assert.deepEqual([by('p').name, by('p').description, by('o').unified_into, by('o').status, s.tasks[0].link_id], ['ملكة الباحث', 'وصف', 'p', 'archived', 'p']);
   assert.deepEqual(runUnify(s, 'undo', { p_from: 'o', p_run: r.run }, c), { ok: true, kept: [] }); assert.deepEqual([by('p').name, by('o').unified_into, by('o').status, s.tasks[0].link_id], ['ملكة الباحث · الخطة', null, 'active', 'o']);
 });
+
+test('عملية من خطوات كثيرة تُرفض قبل أولها إن كان فيها موحّد، والمكان والجهة يمران', async () => {
+  const s = uni({ products: [{ id: 'px', name: 'منتج', entity_type: 'منتج', parent_id: 'c' }], concepts: [{ id: 'c', name: 'م', portfolio_id: 'f' }] }), o = s.projects.find(x => x.id === 'o'), p = s.projects.find(x => x.id === 'p'); s.projects.unshift(W('k1', 'عمل أول', { parent_item_id: 'px', parent_id: 'c' }));
+  const not = (ops, re = /تراجع عن التوحيد/) => assert.throws(() => M.checkUnified(s, ops), re), ok = (ops) => M.checkUnified(s, ops);
+  /* المنتج وتحته الباقي، ثم وتحته القديم المخفي */
+  for (const r of [p, o]) { r.parent_item_id = 'px'; assert.match(M.unifiedBlock(s, 'work', 'px', 'delete'), new RegExp(`فيه عمل موحّد: «${r.name}»`)); assert.equal(actionsFor({ full: s, canWrite: true }, 'work', s.products[0], { canWrite: true, isOwner: true }).flatMap(g => g.items).find(a => a.id === 'delete').ok, false); r.parent_item_id = null; }
+  assert.equal(M.unifiedBlock(s, 'work', 'px', 'delete'), null); assert.equal(M.unifiedBlock(s, 'work', 'px', 'archive'), null); assert.ok(M.unifiedBlock(s, 'work', 'o', 'archive'), 'حالة القديم لا تتغيّر أيضاً');
+  const rm = (table, id) => ({ table, id, op: 'remove' }), up = (id, patch) => ({ table: 'projects', id, patch });
+  not([rm('projects', 'k1'), rm('projects', 'p')], /وُحّد فيه/); not([rm('projects', 'o')]); not([up('k1', { tags: ['س'] }), up('o', { tags: ['س'] })]); not([up('o', { parent_id: 'c2', name: 'غيره' })]); not([up('o', { deleted_at: 'x' })]);
+  ok([up('o', { parent_id: 'c2', parent_item_id: null, portfolio_override_id: 'f2', entity_id: 'e' }), up('o', { name: o.name }), up('p', { name: 'س' }), rm('projects', 'k1'), rm('tasks', 'o')]);
+  /* المفهوم يُحذف بعد أن يفرغ لا قبله */
+  o.parent_id = p.parent_id = 'c'; not([rm('concepts', 'c')], /فيه عمل موحّد/); not([up('p', { parent_id: 'c2' }), rm('concepts', 'c')], /فيه عمل موحّد/); ok([up('p', { parent_id: 'c2' }), up('o', { parent_id: 'c2' }), rm('concepts', 'c')]);
+  M.checkUnified({ ...s, features: {} }, [rm('projects', 'o')]);
+  /* كل حلقة تسأل قبل أول كتابة */
+  for (const [f, from, write] of [['components/impact-dialog', 'async function execute', 'actUpdate'], ['components/concept-actions', 'reshapePlan(store.full', 'actUpdate'], ['components/free-tags', 'if (done.length) offerUndo', 'actUpdate'], ['views/council-board', 'offerUndo(`اعتُمد', 'actUpdate'], ['components/plan-import', 'async function runOps', 'actCreate'], ['components/plan-seed', 'async function runOps', 'actCreate']]) {
+    const src = await readFile(new URL(`../js/${f}.js`, import.meta.url), 'utf8'), at = src.indexOf(from), ask = src.indexOf('checkUnified(', at); assert.ok(at > 0 && ask > at && ask < src.indexOf(write, at), f); assert.match(src, /import \{ checkUnified \}/, f); }
+});
+test('مكتبة الأرشيف بلا الموحّد، وما يُستورد بلا وسمه', async () => {
+  const { libraryEntries, copyFields } = await import('../js/library-model.js'), s = uni({ concepts: [{ id: 'c', name: 'م', status: 'archived' }] }); s.projects.push(W('z', 'مؤرشف عادي', { status: 'archived', parent_id: 'c' })); s.projects.find(x => x.id === 'o').parent_id = 'c';
+  const l = libraryEntries(s); assert.deepEqual(l.map(e => e.id).sort(), ['c', 'z']); assert.deepEqual(l.find(e => e.id === 'c').children.map(c => c.id), ['z']); assert.equal('unified_into' in copyFields({ name: 'س', unified_into: 'p' }), false);
+});
+test('حارس المرآة: نقل المحفظة والمفهوم يكتمل وفيهما القديم المخفي', async () => {
+  const { guardUnified } = await import('../js/work-merge-local.js'), { reshapePlan } = await import('../js/concept-model.js'), { deleteSteps } = await import('../js/admin-model.js');
+  const s = uni({ concepts: [{ id: 'c', name: 'م', portfolio_id: 'f' }, { id: 'c2', name: 'م2', portfolio_id: 'f2' }], portfolios: [{ id: 'f', name: 'أ', council_id: 'a' }, { id: 'f2', name: 'ب', council_id: 'a' }], councils: [{ id: 'a', name_ar: 'مجلس' }] }), o = s.projects.find(x => x.id === 'o'); for (const r of s.projects) r.parent_id = 'c'; o.portfolio_override_id = 'f';
+  const go = (ups) => { for (const u of ups) { const row = (s[u.table] || []).find(r => r.id === u.id); Object.assign(row, guardUnified(s, u.table, { ...row, ...u.patch }, row)); } };
+  const mv = deleteSteps(s, 'portfolio', 'f', { mode: 'move', target: 'f2', councilId: 'a' }); assert.ok(mv.updates.some(u => u.id === 'o')); M.checkUnified(s, mv.updates); go(mv.updates); assert.equal(o.portfolio_override_id === 'f', false);
+  const re = reshapePlan(s, 'c', 'c2'); assert.ok(re.some(u => u.id === 'o')); M.checkUnified(s, re); go(re); assert.deepEqual(s.projects.map(r => r.parent_id), ['c2', 'c2']);
+  for (const x of [{ name: 'س' }, { status: 'active' }, { deleted_at: 'x' }, { unified_into: null }, { parent_id: 'c', tags: ['س'] }]) assert.throws(() => guardUnified(s, 'projects', { ...o, ...x }, o), /وُحّد/);
+});
