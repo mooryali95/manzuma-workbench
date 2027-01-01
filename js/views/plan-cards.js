@@ -375,10 +375,11 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     if (form.last || Object.keys(form.draft.entries).length) await during(() => Promise.race([readCards(store).catch(e => console.warn('cards read:', e?.message || e)), new Promise(r => setTimeout(r, 4000))]), ev.submitter);
     const c = cardNowOf(shown), again = landed(c, form), same = !!form.last && form.tried === JSON.stringify(form.draft), base = typed(c, form), ready = settleDraft(c, base), { newer } = ready;
     const lost = ready.lost.map(e => { const q = form.known?.[e.req] || { kind: 'text', title: '' }; return { req: e.req, title: q.title, text: lostText(q, e), why: LOST_WHY.gone }; }).filter(x => x.text);
-    const leave = (left) => { if (left.length) ui.forms.set(c.id, { draft: newDraft(planNext(c, today)), last: null, err: null, ids: {}, left }); else ui.forms.delete(c.id); };
+    const leave = (left) => { if (left.length) ui.forms.set(c.id, { draft: newDraft(planNext(c, today)), last: null, err: null, ids: {}, left }); else ui.forms.delete(c.id);
+      if (lost.length) toastWarn(`لم يُحفظ ما كتبته في «${lost[0].title}»: لم يعد مطلوباً في ${c.name}. نصه أعلى النموذج`); };
     const err = draftError(ready.check, today, c.reqs), draft = wireDraft(c, ready.draft);
     if ((again || lost.length) && isEmptyCard(draft)) {   /* حُفظ وضاع رده، أو لم يُكتب إلا في مطلوب حُذف */
-      leave(lost); if (again) toastSuccess(`حُفظ تحديث ${c.name}`); if (lost.length) toastWarn(`لم يُحفظ سطر في ${c.name}: حُذف مطلوبه. ما كتبته باقٍ في البطاقة`);
+      if (again) toastSuccess(`حُفظ تحديث ${c.name}`); leave(lost);
       ui.at = { data: { a: 'form', c: c.id }, card: 'plc-' + c.id }; draw(); return;
     }
     setForm(c.id, { err });

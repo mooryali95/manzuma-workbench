@@ -828,12 +828,12 @@ steps.D = async () => {
     /* ضاع الرد ثم عُدّل حقل آخر */
     const news = async () => (await LS(page)).card_updates.filter(u => u.done === 'خبر الأسبوع').length; await form(); await f.locator('[data-d="done"]').fill('خبر الأسبوع'); await fld('a1', 'time').fill('8 مساءً');
     await page.evaluate(() => { const A = window.__manzuma.store.adapter, was = A.cardCall; A.cardCall = async function (fn, x) { const r = await was.call(A, fn, x); if (fn === 'office_send') { A.cardCall = was; throw new Error('انقطع الاتصال'); } return r; }; });
-    await save(); await arrive(page, {}); await fld('a1', 'text').fill('قاعة أخرى'); await fld('a1', 'text').blur(); await arrive(page, {}); check(await f.locator('[data-newer]').count() === 0, 'ضاع الرد ثم كتب حقلاً: كلامه ليس «جواباً أحدث»');
+    await save(); await arrive(page, {}); await fld('a1', 'text').fill('قاعة أخرى'); await fld('a1', 'text').blur(); await arrive(page, { v3: { value_text: 'ملاحظة أخرى' } }); check(await f.locator('[data-newer]').count() === 0, 'ضاع الرد ثم كتب حقلاً: كلامه ليس «جواباً أحدث»');
     await save(); const v = await entry('v1'); check(await f.count() === 0 && v.time_text === '8 مساءً' && v.value_text === 'قاعة أخرى' && await news() === 1, 'ويُحفظ بضغطة واحدة، والتحديث مرة واحدة', `${await news()} ${J(v)}`);
     /* حُذف المطلوب والنموذج مفتوح */
     const drop = (id) => page.evaluate(async (q) => { const s = JSON.parse(localStorage.manzuma_wb_v4); s.card_reqs.find(r => r.id === q).deleted_at = new Date().toISOString(); localStorage.manzuma_wb_v4 = JSON.stringify(s); }, id);
     await form(); await fld('a1', 'time').fill('10 مساءً'); await fld('a2', 'text').fill('مكتب جديد'); await drop('a1'); await save(); const left = f.locator('[data-left]');
-    check((await entry('v2')).value_text === 'مكتب جديد' && await left.count() === 1 && /«الوقت والمكان»: .*10 مساءً.*لم يُحفظ: لم يعد هذا مطلوباً/.test(await text(left)), 'حُذف المطلوب: يُحفظ غيره، وما كُتب فيه يُقال باسمه', await f.count() ? await text(f) : 'أُغلق'); check(await overflow(page) <= 0, 'لا تمرير أفقي');
+    check((await entry('v2')).value_text === 'مكتب جديد' && await left.count() === 1 && /«الوقت والمكان»: .*10 مساءً.*لم يُحفظ: لم يعد هذا مطلوباً/.test(await text(left)), 'حُذف المطلوب: يُحفظ غيره، وما كُتب فيه يُقال باسمه', await f.count() ? await text(f) : 'أُغلق'); check((await toastsOf(page)).includes('لم يُحفظ ما كتبته في «الوقت والمكان»'), 'والرسالة تقول ذلك', await toastsOf(page)); check(await overflow(page) <= 0, 'لا تمرير أفقي');
     if (SHOTS) { await left.evaluate(e => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: join(SHOTS, `gone-${w}.png`) }); }
     await fld('a2', 'text').fill('مكتب ثالث'); await drop('a2'); await save(); check((await text(left)).includes('مكتب ثالث') && !(await toastsOf(page)).includes('المطلوب غير موجود'), 'ولم يُكتب إلا فيه: لا يُرسل شيء', await text(f)); await ctx.close(); }
   /* طُبّق v6_119 والصفحة مفتوحة */
