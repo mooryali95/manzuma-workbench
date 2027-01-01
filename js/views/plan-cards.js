@@ -3,14 +3,15 @@
  * من حدّث ومن لم يُحدِّث، وما ينتظر التأكيد (بوابة، أسماء، أيام مقترحة)، و«حدّث نيابة عنه». تكفي وحدها بلا روابط.
  * النموذج في cards-model.js، والأفعال في cards-actions.js، وقواعد كل نوع مطلوب في سجل KINDS (card-rules.js):
  * لكل نوع رسّام واحد في PANEL وحقول في FORM، وما لا يُعرف يُعرض نصاً.
+ * v6_119: الجهة وجواب العضو، والوقت والمكان، والوثائق، والقرار، واليوم المقترح، وتأكيد كل جواب. على قاعدة v6_118 وحدها لا يظهر شيء منها.
  * ما يُكتب ولم يُحفظ يبقى في ui، فلا تمحوه إعادة الرسم.
  */
 import { riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nameText as nm } from '../terms.js';
-import { BLOCKER_WITH, LIMITS, STAGES, count, dayText, draftError, gateWhen, isEmptyCard, kindOf, newDraft, planNext, reqComplete, reqRows, reqStatus, staleDay, textError } from '../card-rules.js';
-import { MIGRATION_NOTE, cardsOn, councilChoices, daysPanel, daysSeen, meetingText, memberRow, membersPanel, officeModel, waitingOf, whenText } from '../cards-model.js';
-import { CODE_TEXT, canWriteCard, chooseCouncil, chooseDay, confirmGate, confirmMembers, endBlocker, fullText, isCardOwner, officeSend, replyTo, returnDays, returnEntry, returnGate } from '../cards-actions.js';
+import { ANSWERS, BLOCKER_WITH, CHOICES, LIMITS, LOST_WHY, OFFICE_OK, STAGES, count, dayText, draftError, gateWhen, headOf, isEmptyCard, kindOf, newDraft, planNext, reqComplete, reqRows, reqStatus, staleDay, textError } from '../card-rules.js';
+import { MIGRATION_NOTE, answersOn, blockerWhere, canOk, cardsOn, councilChoices, daysPanel, daysSeen, decidable, meetingText, memberRow, membersPanel, offerNote, officeModel, waitingOf, whenText, wireDraft } from '../cards-model.js';
+import { CODE_TEXT, canWriteCard, chooseCouncil, chooseDay, confirmAnswers, confirmGate, confirmMembers, endBlocker, fullText, isCardOwner, officeSend, replyTo, returnDays, returnEntry, returnGate } from '../cards-actions.js';
 import { canWriteCouncil } from '../council-gate.js';
 import { canEditSeats, setSeatStatus } from '../seats-actions.js';
 import { editInOpsHtml, isLeadView } from '../components/hub-tabs.js';
@@ -23,102 +24,127 @@ import { btn, chip, LINKS_OFF, linkActs, linkBarHtml, linkFlow, links, loadLinks
 import { cardsDialog, peopleDialog, personDialog } from '../components/card-people.js';
 
 const S = (v) => (v == null ? '' : String(v));
-/* الحقول المفتوحة وما فيها. forms: البطاقة ← { draft, last, err, note, sending } · seat: السطر ← المقعد المختار · codes: السطر ← ما ردّ به الخادم ومقاعد المجلس حينها
+/* الحقول المفتوحة وما فيها. forms: البطاقة ← { draft, last, err, note, sending, left: ما لم يُحفظ وسببه } · seat: السطر ← المقعد المختار · codes: السطر ← ما ردّ به الخادم ومقاعد المجلس حينها
    busy: فعل يُحفظ الآن، فالأزرار كلها تنتظر ولو أعيد الرسم · at: آخر زر ضُغط، يعود إليه المؤشر */
 const ui = { forms: new Map(), seat: new Map(), codes: new Map(), busy: false, at: null };
 const GATE_TONE = { done: 'good', pending: 'gold', late: 'bad', active: 'info', todo: 'mute' };
-const quote = (t) => `<p class="plc-back">أعاده المكتب: ${esc(t)}</p>`;
+const quote = (t, to = null) => `<p class="plc-back">أعاده المكتب${to ? ` إلى ${esc(nm(to.name_ar))}` : ''}: ${esc(t)}</p>`;
 
 /* ═══ رسّام لكل نوع مطلوب: (card, req, ctx) ← الجسم ═══ */
 const by = (e, ctx) => `${e.by ? `أضافه ${esc(nm(e.by.name_ar))}` : 'أضافه المكتب'} · ${esc(whenText(e.at, ctx.today))}`;
-const simpleRow = (e, text, ctx, c, back = true) => `<li class="plc-ent"><div class="plc-ent-t"><b>${text}</b><small>${by(e, ctx)}</small>${e.state === 'returned' ? quote(e.reason) : ''}</div>
-  ${back && c.write && e.state === 'recorded' ? btn('back', 'أعِد', { cls: 'plc-link', data: { c: c.id, e: e.id } }) : ''}</li>`;
+const BACK = 'أعده بسبب', backBtn = (c, r, e) => btn('back', BACK, { cls: 'plc-link', data: { c: c.id, r: r.id, e: e.id } });
+/* سطر وأزراره بجانبه: «تأكيد» لما لم يؤكد (v6_119)، و«أعده بسبب» */
+const simpleRow = (e, text, ctx, c, r, { okChip = false } = {}) => { const act = c.write && e.state === 'recorded', ok = act && ctx.v119 && canOk(e) && r.kind !== 'list';
+  return `<li class="plc-ent"${e.state === 'returned' ? ' data-back' : ''}><div class="plc-ent-t"><b>${text}</b>${okChip && e.ok ? ` ${chip('good', OFFICE_OK)}` : ''}<small>${by(e, ctx)}</small>${e.state === 'returned' ? quote(e.reason) : ''}</div>
+  ${act ? `<div class="plc-acts">${ok ? btn('ok', 'تأكيد', { cls: waitingOf(r) ? 'primary' : '', data: { c: c.id, r: r.id, e: e.id } }) : ''}${backBtn(c, r, e)}</div>` : ''}</li>`; };
 const linkify = (t) => (/^https?:\/\/\S+$/i.test(t) ? `<a href="${attr(t)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>` : esc(t));
-const plain = (say) => (c, r, ctx) => { const e = r.entries.filter(x => ['recorded', 'returned'].includes(x.state)).at(-1); return e ? `<ul class="plc-ents">${simpleRow(e, say(e), ctx, c)}</ul>` : ''; };
+const plain = (say) => (c, r, ctx) => { const e = r.entries.filter(x => ['recorded', 'returned'].includes(x.state)).at(-1); return e ? `<ul class="plc-ents">${simpleRow(e, say(e), ctx, c, r)}</ul>` : ''; };
+const soft = (t) => `<span class="plc-soft">${t}</span>`, dots = (...x) => x.filter(Boolean).join(' · ');
 const PANEL = {
   members: membersHtml, dates: datesHtml,
-  list: (c, r, ctx) => (r.entries.length ? `<ul class="plc-ents">${r.entries.map(e => simpleRow(e, `${esc(e.name)}${e.text ? ` <span class="plc-soft">${esc(e.text)}</span>` : ''}`, ctx, c)).join('')}</ul>` : ''),
+  list: (c, r, ctx) => { const left = r.entries.filter(canOk).length; return !r.entries.length ? '' : `<ul class="plc-ents">${r.entries.map(e => simpleRow(e, `${esc(e.name)}${e.text ? ` ${soft(esc(e.text))}` : ''}`, ctx, c, r, { okChip: true })).join('')}</ul>
+    ${ctx.v119 && c.write && left ? `<div class="plc-acts">${btn('ok-all', 'تأكيد القائمة', { data: { c: c.id, r: r.id } })}</div>` : ''}`; },
+  place: plain(e => dots(esc(e.time), esc(e.text))), docs: plain(e => dots(e.text && `يجهّزها: ${esc(e.text)}`, e.on && `جاهزة ${esc(dayText(e.on))}`)),
+  decision: plain(e => (e.choice ? dots(esc(CHOICES[e.choice]), e.on && esc(dayText(e.on)), e.text && soft(linkify(e.text))) : linkify(e.text || ''))),
   date: plain(e => esc(dayText(e.on))), tick: plain(() => 'تم'), text: plain(e => linkify(e.text || ''))
 };
 const panelOf = (kind) => PANEL[kind] || PANEL.text;
 /* حقول «حدّث نيابة عنه» لكل نوع. many: عدة سطور */
+const MORE = {   /* v6_119 */
+  members: { many: 'أضف عضواً', max: LIMITS.members, f: [['name', 'الاسم', 'text', LIMITS.name], ['org', 'الجهة', 'text', LIMITS.org], ['title', 'الصفة', 'title', LIMITS.title], ['stage', 'جوابه', 'stage']] },
+  place: { f: [['time', 'الوقت', 'text', LIMITS.time, 'مثل 7:00 مساءً'], ['text', 'المكان', 'text', LIMITS.value, 'القاعة والمدينة']] },
+  docs: { f: [['text', 'من يجهّزها؟', 'text', LIMITS.value], ['on', 'جاهزة في (اختياري)', 'day']] },
+  decision: { f: [['choice', 'القرار', 'choice'], ['on', 'يوم القرار', 'day'], ['text', 'ملاحظة (اختياري)', 'area', LIMITS.value]] }
+};
 const FORM = {
   members: { many: 'أضف عضواً', max: LIMITS.members, f: [['name', 'الاسم', 'text', LIMITS.name], ['title', 'الصفة', 'title', LIMITS.title], ['stage', 'أين وصلنا معه؟', 'stage']] },
   dates: { many: 'أضف يوماً', max: LIMITS.days, f: [['on', 'اليوم', 'day'], ['text', 'الوقت (اختياري)', 'text', LIMITS.dayNote]] },
   list: { many: 'أضف اسماً', max: LIMITS.members, f: [['name', 'الاسم', 'text', LIMITS.name], ['text', 'ملاحظة (اختياري)', 'text', LIMITS.note]], close: true },
   date: { f: [['on', 'اليوم', 'day']] }, tick: { f: [['ok', 'تم', 'check']] }, text: { f: [['text', 'النص أو الرابط', 'area', LIMITS.value]] }
 };
-const formOf = (kind) => FORM[kind] || FORM.text;
+const formOf = (kind, v119) => (v119 && MORE[kind]) || FORM[kind] || FORM.text;
 
 function datesHtml(c, r, ctx) {
   const p = daysPanel(c, r, ctx.today), out = (w) => (w === 'outside' ? chip('warn', 'خارج شهر الخطة') : '');
-  const day = (e, more = '') => `<li class="plc-day"><div class="plc-ent-t"><b>${esc(dayText(e.on, { weekday: true }))}</b>${e.text ? `<span class="plc-soft">${esc(e.text)}</span>` : ''}<small>${by(e, ctx)}</small></div>${more}</li>`;
+  const note = (e) => { const n = offerNote(e, r.offer); return n ? ` ${chip(n.key === 'yes' ? 'good' : 'mute', n.text)}` : ''; };
+  const offer = r.offer ? `<p class="plc-line">اليوم المقترح: <b>${esc(dayText(r.offer, { weekday: true }))}</b></p>` : p.offerPast ? `<p class="plc-line" data-offer-past>${chip('warn', 'اليوم المقترح مضى')} ${esc(dayText(p.offerPast, { weekday: true }))}</p>` : '';
+  const day = (e, more = '') => `<li class="plc-day"><div class="plc-ent-t"><b>${esc(dayText(e.on, { weekday: true }))}</b>${e.text ? `<span class="plc-soft">${esc(e.text)}</span>` : ''}${note(e)}<small>${by(e, ctx)}</small></div>${more}</li>`;
   if (p.chosen) return `<p class="plc-line"><b>الموعد ${esc(dayText(p.chosen.on, { weekday: true }))}</b>${p.chosen.text ? ` · ${esc(p.chosen.text)}` : ''} ${out(p.chosenWhere)}</p>
-    ${p.planDay && p.chosenWhere !== 'done' ? `<p class="plc-soft">موعد البوابة في الخطة: ${esc(gateWhen(p.gate, c.reqs))}. لم يتغيّر.</p>` : ''}`;
-  if (!p.options.length) return p.returned.length ? `<ul class="plc-ents">${p.returned.map(e => day(e)).join('')}</ul>${quote(p.returned[0].reason)}` : '';
-  return `<p class="plc-soft">${c.write ? 'اختر يوماً واحداً.' : ''} ${p.gate?.end ? `البوابة في الخطة: ${esc(gateWhen(p.gate, c.reqs))}.` : ''}</p>
+    ${p.planDay && p.chosenWhere !== 'done' ? `<p class="plc-soft">${p.lastDay ? `البوابة على ${esc(dayText(p.planDay))}، آخر يوم مؤكد.` : `موعد البوابة في الخطة: ${esc(gateWhen(p.gate, c.reqs))}. لم يتغيّر.`}</p>` : ''}`;
+  if (!p.options.length) return p.returned.length ? `${offer}<ul class="plc-ents">${p.returned.map(e => day(e)).join('')}</ul>${quote(p.returned[0].reason)}` : offer;
+  return `${offer}<p class="plc-soft">${c.write ? 'اختر يوماً واحداً.' : ''} ${p.gate?.end ? `البوابة في الخطة: ${esc(gateWhen(p.gate, c.reqs))}.` : ''}</p>
     <ul class="plc-days">${p.options.map(e => day(e, `${out(e.where)}${e.past ? chip('mute', 'مضى') : c.write ? btn('day', 'اختر هذا اليوم', { cls: 'primary', data: { c: c.id, r: r.id, e: e.id } }) : ''}`)).join('')}</ul>
-    ${c.write ? `<div class="plc-acts">${btn('days-back', 'أعِد الأيام', { cls: 'plc-link', data: { c: c.id, r: r.id } })}</div>` : ''}`;
+    ${c.write ? `<div class="plc-acts">${btn('days-back', 'أعد الأيام بسبب', { cls: 'plc-link', data: { c: c.id, r: r.id } })}</div>` : ''}`;
 }
 
 function membersHtml(c, r, ctx) {
   if (r.hidden) return '<p class="plc-soft" data-council-hidden>المجلس خارج صلاحيتك</p>';
   if (!r.known) return '';
   const p = membersPanel(ctx.full, r), seatsOk = c.write && p.canConfirm && ctx.writes(p.council.id), waits = p.waiting.length;
+  const have = r.filled - p.info.out, gone = new Set(p.inside.filter(e => e.out).map(e => e.no)), seatsHref = p.council ? `#council?id=${attr(encodeURIComponent(p.council.id))}&sec=seats` : '';
   const pick = c.write && (!p.council || (p.archived && !p.inside.length));   /* المؤكد فيه يثبت: يُستعاد المجلس ولا يُبدَّل */
-  const bar = p.council && r.row.needed == null ? p.seats.map(s => (s.status === 'confirmed' ? 'fixed' : s.person ? 'in' : 'free'))
-    : [...Array(Math.min(r.filled, r.needed)).fill('in'), ...Array(Math.max(0, r.needed - r.filled)).fill('free')];
+  const bar = p.council && r.row.needed == null ? p.seats.map(s => (gone.has(s.no) ? 'out' : s.status === 'confirmed' ? 'fixed' : s.person ? 'in' : 'free'))
+    : [...Array(Math.min(have, r.needed)).fill('in'), ...Array(Math.max(0, r.needed - have)).fill('free')];
   let left = waits; const cells = bar.map(k => (k === 'free' && left-- > 0 ? 'wait' : k));
   const picker = pick ? `<span class="plc-pick"><label>المجلس <select data-council="${attr(r.id)}" data-c="${attr(c.id)}"><option value="">${p.archived ? 'اختر مجلساً آخر' : 'اختر المجلس أولاً'}</option>${councilChoices(ctx.full, c.item, ctx.writes).map(x => `<option value="${attr(x.id)}">${esc(x.name)}${x.direct ? ' · مجلس البراند' : ''}</option>`).join('')}</select></label>${ctx.owner ? btn('council-new', p.archived ? 'أنشئ مجلساً' : 'أنشئ المجلس أولاً', { cls: 'plc-link', data: { c: c.id, r: r.id } }) : ''}</span>` : '';
-  const council = p.council ? `<a href="#council?id=${attr(encodeURIComponent(p.council.id))}&sec=seats">${esc(p.councilName)}</a>`
+  const council = p.council ? `<a href="${seatsHref}">${esc(p.councilName)}</a>`
     : picker || 'لم يُحدد المجلس';
   return `<div class="plc-mem">
-    <p class="plc-line"><b>${r.filled} من ${r.needed} ${r.row.needed == null ? 'مقاعد' : 'أسماء'}</b>${waits ? ` · بانتظار تأكيدك ${waits}` : ''} · مثبت ${r.fixed} · ${council}</p>
-    <div class="plc-bar" role="img" aria-label="${attr(`${r.filled} في المقاعد، و${waits} بانتظار التأكيد، من ${r.needed}`)}">${cells.map(k => `<i data-k="${k}"></i>`).join('')}</div>
+    <p class="plc-line"><b>${have} من ${r.needed} ${r.row.needed == null ? 'مقاعد' : 'أسماء'}</b>${waits ? ` · بانتظار تأكيدك ${waits}` : ''} · مثبت ${r.fixed} · ${council}</p>
+    <div class="plc-bar" role="img" aria-label="${attr(`${have} في المقاعد، و${waits} بانتظار التأكيد، من ${r.needed}`)}">${cells.map(k => `<i data-k="${k}"></i>`).join('')}</div>
     ${p.archived ? `<p class="plc-err" data-council-archived>المجلس مؤرشف. استعده لتأكيد الأعضاء${picker ? '، أو اختر غيره' : ''}.</p>${picker}` : ''}
     ${waits ? `<ul class="plc-ents">${p.waiting.map(e => waitingRow(c, r, e, p, seatsOk, ctx)).join('')}</ul>` : ''}
     ${seatsOk && waits > 1 && p.ready.length ? `<div class="plc-acts">${btn('mem-all', `أكّد الكل (${p.ready.length})`, { cls: 'primary', data: { c: c.id, r: r.id } })}${p.choose ? `<span class="plc-soft">وبقي ${count(p.choose, 'واحد يحتاج', 'اثنان يحتاجان', 'يحتاجون', 'يحتاجون')} اختيارك</span>` : ''}</div>` : ''}
-    ${p.returned.length ? `<ul class="plc-ents">${p.returned.map(e => simpleRow(e, `${esc(e.name)} <span class="plc-soft">${esc(e.title)}</span>`, ctx, c)).join('')}</ul>` : ''}
-    ${p.inside.length ? `<h5>في المجلس</h5><ul class="plc-ents">${p.inside.map(e => `<li class="plc-ent"><div class="plc-ent-t"><b>${esc(e.name)}</b> <span class="plc-soft">${esc(e.title)} · المقعد ${e.no}</span>${e.ahead ? `<small>قال ${esc(c.main ? nm(c.main.name_ar) : 'المكتب')}: ${esc(e.ahead.say)}</small>` : ''}</div>
-      <span class="st-pill" data-state="${attr(e.seat)}">${esc(e.word)}</span>${e.ahead && ctx.act && canEditSeats(ctx.store, p.council) ? btn('ahead', e.ahead.label, { data: { r: r.id, c: c.id, e: e.id, to: e.ahead.to } }) : ''}</li>`).join('')}</ul>` : ''}
+    ${p.declined.length ? `<h5>اعتذروا</h5><ul class="plc-ents">${p.declined.map(e => `<li class="plc-ent" data-declined="${attr(e.id)}"><div class="plc-ent-t"><b>${esc(e.name)}</b> ${soft(dots(esc(e.org), esc(e.title)))} ${chip('bad', ANSWERS.declined)}<small>${by(e, ctx)}</small></div>${c.write ? `<div class="plc-acts">${backBtn(c, r, e)}</div>` : ''}</li>`).join('')}</ul>` : ''}
+    ${p.returned.length ? `<ul class="plc-ents">${p.returned.map(e => simpleRow(e, `${esc(e.name)} ${soft(dots(esc(e.org), esc(e.title)))}`, ctx, c, r)).join('')}</ul>` : ''}
+    ${p.inside.length ? `<h5>في المجلس</h5><ul class="plc-ents">${p.inside.map(e => `<li class="plc-ent"><div class="plc-ent-t"><b>${esc(e.name)}</b> ${soft(dots(esc(e.org), esc(e.title), `المقعد ${e.no}`))} <span class="st-pill" data-state="${attr(e.seat)}">${esc(e.word)}</span>${e.out ? `<p class="plc-err" data-out>اعتذر بعد التأكيد. ${seatsOk ? `<a href="${seatsHref}">فرّغ مقعده من صفحة المجلس</a>` : 'ما زال في مقعده.'}</p>` : ''}${e.ahead ? `<small>قال ${esc(c.main ? nm(c.main.name_ar) : 'المكتب')}: ${esc(e.ahead.say)}</small>` : ''}</div>
+      ${e.ahead && ctx.act && canEditSeats(ctx.store, p.council) ? btn('ahead', e.ahead.label, { data: { r: r.id, c: c.id, e: e.id, to: e.ahead.to } }) : ''}</li>`).join('')}</ul>` : ''}
   </div>`;
 }
 const SEAT_CODES = new Set(['full', 'taken', 'choose_seat']);
+/* جواب العضو كما نقله صاحب البطاقة؛ وعلى v6_118 بكلماته السابقة */
+const answerChip = (e, ctx) => (ctx.v119 ? chip(e.stage === 'agreed' ? 'good' : 'mute', ANSWERS[e.stage] ? `جوابه: ${ANSWERS[e.stage]}` : NO_ANSWER) : chip('gold', STAGES[e.stage] || STAGES.named));
+const NO_ANSWER = 'لم يُسأل بعد';
 function waitingRow(c, r, e, p, ok, ctx) {
   const d = { c: c.id, r: r.id, e: e.id }, said0 = ui.codes.get(e.id), free = p.vacant;
   const code = said0 && (!SEAT_CODES.has(said0.code) || said0.key === p.seatsKey) ? said0 : null;   /* تغيّرت المقاعد بعد الرد: لم يعد صحيحاً */
-  const ask = e.ask === 'ready' ? `<p class="plc-soft">لا أحد بهذا الاسم في الموارد. التأكيد يضيفه.</p>${ok ? btn('mem', 'أكّد', { cls: 'primary', data: d }) : ''}`
+  const ready = e.ask === 'ready', ask = ready ? ''
     : `<div class="plc-ask">${e.people.map(x => `<div><p>${x.seat ? `«${esc(x.label)}» له المقعد ${x.seat} من قبل.` : `هل هو «${esc(x.label)}»؟`} <span>${esc(x.why)}</span></p>${ok ? btn('mem', x.seat ? 'اربطه' : 'نعم، هو', { data: { ...d, person: x.id } }) : ''}</div>`).join('')}
       ${ok ? btn('mem', 'شخص جديد', { data: { ...d, fresh: 1 } }) : ''}</div>`;
   const said = code && (code.code === 'full' ? `${fullText(code.seats)}. <a href="#council?id=${attr(encodeURIComponent(p.council?.id || ''))}&sec=seats">افتح صفحة المجلس</a>` : esc(CODE_TEXT[code.code] || 'لم يُؤكَّد'));
-  return `<li class="plc-ent plc-wait" data-entry="${attr(e.id)}"><div class="plc-ent-t"><b>${esc(e.name)}</b> <span class="plc-soft">${esc(e.title)}</span> ${chip('gold', STAGES[e.stage] || STAGES.named)}<small>${by(e, ctx)}</small></div>
+  return `<li class="plc-ent plc-wait" data-entry="${attr(e.id)}"><div class="plc-ent-t"><b>${esc(e.name)}</b> ${soft(dots(esc(e.org), esc(e.title)))} ${answerChip(e, ctx)}<small>${by(e, ctx)}</small>${ready ? '<small>لا أحد بهذا الاسم في الموارد. التأكيد يضيفه.</small>' : ''}</div>
     ${said ? `<p class="plc-err" role="alert">${said}</p>` : ''}${ask}
-    ${c.write ? `<div class="plc-acts">${ok && free.length ? `<label class="plc-seat">المقعد <select data-seat="${attr(e.id)}"><option value="">تلقائي</option>${free.map(s => `<option value="${s.no}"${S(ui.seat.get(e.id)) === S(s.no) ? ' selected' : ''}>${s.no}${s.title ? ` · ${esc(s.title)}` : ''}</option>`).join('')}</select></label>` : ''}
-      ${ok ? btn('mem-find', 'ابحث في الموارد', { cls: 'plc-link', data: d }) : ''}${btn('back', 'أعِد', { cls: 'plc-link', data: { c: c.id, e: e.id } })}</div>` : ''}</li>`;
+    ${c.write ? `<div class="plc-acts">${ready && ok ? btn('mem', 'أكّد', { cls: 'primary', data: d }) : ''}${ok && free.length ? `<label class="plc-seat">المقعد <select data-seat="${attr(e.id)}"><option value="">تلقائي</option>${free.map(s => `<option value="${s.no}"${S(ui.seat.get(e.id)) === S(s.no) ? ' selected' : ''}>${s.no}${s.title ? ` · ${esc(s.title)}` : ''}</option>`).join('')}</select></label>` : ''}
+      ${ok ? btn('mem-find', 'ابحث في الموارد', { cls: 'plc-link', data: d }) : ''}${backBtn(c, r, e)}</div>` : ''}</li>`;
 }
 
 /* ═══ حدّث نيابة عنه ═══ */
-const blank = (kind, e) => formOf(kind).f.every(([k]) => k === 'stage' || !S(e[k]).trim());
-function fieldHtml([k, label, type, max], v, at, today) {
+const blank = (F, e) => F.f.every(([k]) => k === 'stage' || !S(e[k]).trim());
+function fieldHtml([k, label, type, max, hint], v, at, today) {
   const id = `pcf-${at.e || 'x'}-${k}`, d = `id="${attr(id)}" data-f="${k}" data-r="${attr(at.r)}" data-e="${attr(at.e)}" data-c="${attr(at.c)}"`;
   if (type === 'check') return `<label class="plc-check"><input type="checkbox" ${d}${v ? ' checked' : ''}> ${esc(label)}</label>`;
   const box = type === 'area' ? `<textarea rows="2" maxlength="${max}" ${d}>${esc(S(v))}</textarea>`
-    : type === 'stage' ? `<select ${d}>${Object.entries(STAGES).map(([x, t]) => `<option value="${x}"${(v || 'named') === x ? ' selected' : ''}>${t}</option>`).join('')}</select>`
-      : type === 'day' ? `<input type="date" ${d} value="${attr(S(v))}"${at.min ? ` min="${today}"` : at.max ? ` max="${today}"` : ''}>` : `<input type="text" maxlength="${max}" ${d}${type === 'title' ? ' list="plc-titles"' : ''} value="${attr(S(v))}">`;
+    : type === 'stage' ? `<select ${d}>${Object.entries(at.v119 ? { named: NO_ANSWER, ...ANSWERS } : STAGES_118).map(([x, t]) => `<option value="${x}"${(v || 'named') === x ? ' selected' : ''}>${t}</option>`).join('')}</select>`
+      : type === 'choice' ? `<select ${d}><option value="">اختر القرار</option>${Object.entries(CHOICES).map(([x, t]) => `<option value="${x}"${v === x ? ' selected' : ''}>${t}</option>`).join('')}</select>`
+      : type === 'day' ? `<input type="date" ${d} value="${attr(S(v))}"${at.min ? ` min="${today}"` : at.max ? ` max="${today}"` : ''}>` : `<input type="text" maxlength="${max}" ${d}${type === 'title' ? ' list="plc-titles"' : ''}${hint ? ` placeholder="${attr(hint)}"` : ''} value="${attr(S(v))}">`;
   return `<div class="plc-f"><label for="${attr(id)}">${esc(label)}</label>${box}</div>`;
 }
+const { declined: _no, ...STAGES_118 } = STAGES;
 /* السطور التي تُعدّل هنا: ما لم يُؤكد بعد، وما كُتب الآن */
 const editable = (r, draft) => reqRows(r, draft).filter(e => ['draft', 'proposed', 'recorded', 'returned'].includes(e.state));
 function reqForm(c, r, form, ctx) {
-  const F = formOf(r.kind), rows = editable(r, form.draft), err = form.err?.field === 'req:' + r.id ? form.err.text : '';
-  const locked = r.kind === 'dates' && r.entries.some(e => e.state === 'confirmed');
-  if (locked) return '';
+  const F = formOf(r.kind, ctx.v119), rows = editable(r, form.draft), err = form.err?.field === 'req:' + r.id ? form.err.text : '';
+  const locked = r.kind === 'dates' && r.entries.some(e => e.state === 'confirmed'), left = (form.left || []).filter(x => x.req === r.id).map(x => `<p class="plc-err" data-left>${x.text ? `<b>${esc(x.text)}</b> · ` : ''}لم يُحفظ: ${esc(x.why)}</p>`).join('');
+  if (locked) return left ? `<fieldset class="plc-fs"><legend>${esc(r.title)}</legend>${left}</fieldset>` : '';
   const list = F.many ? rows : rows.slice(-1);
   if (!list.length && !F.many) list.push({ id: form.ids[r.id] ||= crypto.randomUUID() });
-  const row = (e) => `<div class="plc-fr">${e.state === 'returned' ? quote(e.reason) : ''}${F.f.map(f => fieldHtml(f, f[0] === 'ok' ? (e.local ? !!e.ok : e.state === 'recorded') : e[f[0]], { c: c.id, r: r.id, e: e.id, min: r.kind === 'dates', max: r.kind === 'date' }, ctx.today)).join('')}${F.many ? btn('f-del', 'احذف السطر', { cls: 'plc-link', data: { c: c.id, r: r.id, e: e.id } }) : ''}</div>`;
+  const day = (e) => r.kind !== 'decision' || ['accepted', 'declined'].includes(e.choice);   /* «لم يُقرَّر بعد» بلا يوم */
+  const was = (e) => { const s = ctx.v119 && r.kind === 'decision' && r.entries.find(x => x.id === e.id); return s && !s.choice && s.text ? `<p class="plc-soft">الجواب السابق: ${esc(s.text)}</p>` : ''; };
+  const row = (e) => `<div class="plc-fr">${e.state === 'returned' ? quote(e.reason, e.mine === false ? e.by : null) : ''}${was(e)}${F.f.filter(f => f[0] !== 'on' || day(e)).map(f => fieldHtml(f, f[0] === 'ok' ? (e.local ? !!e.ok : e.state === 'recorded') : was(e) && !e.local ? '' : e[f[0]], { c: c.id, r: r.id, e: e.id, v119: ctx.v119, min: ['dates', 'docs'].includes(r.kind), max: ['date', 'decision'].includes(r.kind) }, ctx.today)).join('')}${F.many ? btn('f-del', 'احذف السطر', { cls: 'plc-link', data: { c: c.id, r: r.id, e: e.id } }) : ''}</div>`;
   const close = Object.values(form.draft.entries).find(e => e.req === r.id && 'closed' in e);
-  return `<fieldset class="plc-fs"><legend>${esc(r.title)}</legend><small>${esc(kindOf(r.kind).fills)}</small>${list.map(row).join('')}
-    ${F.many && rows.filter(e => !staleDay(r, e)).length < F.max ? btn('f-add', `＋ ${F.many}`, { data: { c: c.id, r: r.id } }) : ''}
+  return `<fieldset class="plc-fs"><legend>${esc(r.title)}</legend><small>${esc(kindOf(r.kind).fills)}</small>${left}
+    ${r.offer && !list.some(e => e.on === r.offer && e.offer === r.offer) ? `<p class="plc-offer">اليوم المقترح: <b>${esc(dayText(r.offer, { weekday: true }))}</b> ${btn('f-offer', 'المقترح مناسب', { data: { c: c.id, r: r.id } })}</p>` : ''}${list.map(row).join('')}
+    ${F.many && rows.filter(e => !staleDay(r, e) && !(ctx.v119 && r.kind === 'dates' && e.mine === false)).length < F.max ? btn('f-add', `＋ ${F.many}`, { data: { c: c.id, r: r.id } }) : ''}
     ${F.close && !r.needed ? `<label class="plc-check"><input type="checkbox" data-close="${attr(r.id)}" data-c="${attr(c.id)}"${(close ? close.closed : r.closed) ? ' checked' : ''}> اكتملت القائمة</label>` : ''}
     ${err ? `<p class="plc-err" role="alert">${esc(err)}</p>` : ''}</fieldset>`;
 }
@@ -134,7 +160,7 @@ function formHtml(c, ctx) {
   return `<form class="plc-form" data-form="${attr(c.id)}"${form.sending ? ' inert aria-busy="true"' : ''} aria-label="${attr(`تحديث ${c.name}`)}">
     ${area('done', 'تم', d.done)}${area('next', 'القادم', d.next ?? d.plan, d.plan && d.next == null ? 'مأخوذ من الخطة. عدّله إن اختلف.' : '')}
     <fieldset class="plc-fs"><legend>العائق</legend>${radio('no', 'لا عائق')}${radio('yes', 'يوجد عائق')}
-      ${d.block === 'yes' ? `${area('blocker', 'ما العائق؟', d.blocker)}<div class="plc-f"><label for="${id('with')}">عند من؟</label><select id="${id('with')}" data-d="with" data-c="${attr(c.id)}"><option value="">غير محدد</option>${Object.entries(BLOCKER_WITH).map(([k, t]) => `<option value="${k}"${d.with === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}</fieldset>
+      ${d.block === 'yes' ? `${area('blocker', 'ما العائق؟', d.blocker)}${ctx.v119 ? `<div class="plc-f"><label for="${id('from')}">ممن؟ (اختياري)</label><input type="text" id="${id('from')}" maxlength="${LIMITS.from}" data-d="from" data-c="${attr(c.id)}" placeholder="مثل إدارة الجهة" value="${attr(d.from)}">${err('from')}</div>` : `<div class="plc-f"><label for="${id('with')}">عند من؟</label><select id="${id('with')}" data-d="with" data-c="${attr(c.id)}"><option value="">غير محدد</option>${Object.entries(BLOCKER_WITH).map(([k, t]) => `<option value="${k}"${d.with === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`}` : ''}</fieldset>
     ${c.reqs.map(r => reqForm(c, r, form, ctx)).join('')}
     ${form.note ? `<p class="plc-err" role="alert" data-gate-note>${esc(form.note)}</p>` : ''}
     ${g && (d.gate || !g.reported_on) ? `<fieldset class="plc-fs"><legend>البوابة</legend><label class="plc-check"><input type="checkbox" data-d="gate" data-c="${attr(c.id)}"${d.gate ? ' checked' : ''}> أُغلقت «${esc(g.name)}»</label>
@@ -145,7 +171,12 @@ function formHtml(c, ctx) {
 }
 
 /* ═══ البطاقة والكتلة ═══ */
-const headChip = (r, gate) => (!r.known && r.kind !== 'members' ? '' : waitingOf(r) ? chip('gold', 'بانتظارك') : r.kind === 'members' && (!r.known || !reqComplete(r)) ? '' : chip(reqComplete(r) ? 'good' : 'mute', reqStatus(r, gate)));
+const headChip = (r, gate) => (decidable(r.kind) && r.kind !== 'list' && r.entries.some(e => e.ok) ? chip('good', OFFICE_OK) : !r.known && r.kind !== 'members' ? '' : waitingOf(r) ? chip('gold', 'بانتظارك') : r.kind === 'members' && (!r.known || !reqComplete(r)) ? '' : chip(reqComplete(r) ? 'good' : 'mute', reqStatus(r, gate)));
+/* رأس ورقته كما يراه صاحبها، للقراءة. المسؤول اسم الكتلة فوقه، وما لا قيمة له لا يُذكر */
+function headHtml(c, ctx) {
+  const h = headOf(c, ctx.today), cell = (k, v, bad = false) => (v ? `<span${bad ? ' data-late' : ''}>${esc(k)}: <b>${esc(v)}</b></span>` : '');
+  return `<p class="plc-sheet" data-head>${cell(h.dateLabel, h.date)}${cell('الشريك أو الجهة', h.partner)}${cell(h.dayLabel, dayText(h.day, { weekday: true }), h.late)}</p>`;
+}
 function cardHtml(c, ctx) {
   const g = c.now.gate, u = c.pending, open = ui.forms.has(c.id) && c.write, act = c.write;
   const shown = c.reqs.map(r => { const body = panelOf(r.kind)(c, r, ctx), gate = c.gates.find(x => x.id === r.gate) || null, near = c.now.due.includes(r) || !g || !gate || c.gates.indexOf(gate) <= c.gates.indexOf(g);
@@ -156,8 +187,9 @@ function cardHtml(c, ctx) {
     <div class="plc-top"><div class="plc-name"><h3><a href="#item?id=${attr(encodeURIComponent(c.id))}">${esc(c.name)}</a></h3>${c.contributors.length ? `<small>ومعه ${esc(c.contributors.map(p => nm(p.name_ar)).join('، '))}</small>` : ''}</div>
       <div class="plc-gate">${g ? `<b>${esc(g.name)}</b> <span data-gate-when>${esc(gateWhen(g, c.reqs))}</span> <span data-gate-state="${c.now.state.key}">${chip(GATE_TONE[c.now.state.key], c.now.state.ar)}</span>${c.now.state.note ? `<small>${esc(c.now.state.note)}</small>` : ''}` : c.gates.length ? `<span data-gate-state="done">${chip('good', 'أُغلقت البوابات كلها')}</span>` : '<span class="plc-soft">لا بوابات بعد</span>'}</div>
       ${act && !open ? `<div class="plc-acts">${btn('people', c.main ? 'من يحدّثها' : 'اختر من يحدّثها', { cls: c.main ? 'plc-link' : 'primary', data: { c: c.id } })}${btn('form', c.main ? 'حدّث نيابة عنه' : 'حدّث', { data: { c: c.id } })}</div>` : ''}</div>
+    ${ctx.v119 ? headHtml(c, ctx) : ''}
     <p class="plc-last">${last}</p>
-    ${c.blocker ? `<p class="plc-blk"><b>عائق${c.blocker.withAr ? ` عند ${esc(c.blocker.withAr)}` : ''}:</b> ${esc(c.blocker.text)} ${act ? btn('reply', c.blockerRow.reply ? 'عدّل الرد' : 'رد', { cls: 'plc-link', data: { c: c.id } }) + btn('unblock', 'انتهى العائق', { cls: 'plc-link', data: { c: c.id } }) : ''}${c.blockerRow.reply ? `<small>رد المكتب: ${esc(c.blockerRow.reply)}</small>` : ''}</p>` : ''}
+    ${c.blocker ? `<p class="plc-blk"><b>عائق${esc(blockerWhere(c.blocker))}:</b> ${esc(c.blocker.text)} ${act ? btn('reply', c.blockerRow.reply ? 'عدّل الرد' : 'رد', { cls: 'plc-link', data: { c: c.id } }) + btn('unblock', 'انتهى العائق', { cls: 'plc-link', data: { c: c.id } }) : ''}${c.blockerRow.reply ? `<small>رد المكتب: ${esc(c.blockerRow.reply)}</small>` : ''}</p>` : ''}
     ${u ? `<div class="plc-ok"><p>أُبلغ بإغلاق «<b>${esc(u.gate_name)}</b>» بتاريخ ${esc(dayText(u.gate_on))}${u.evidence ? ` · الدليل: ${linkify(u.evidence)}` : ''}</p>${act ? `<div class="plc-acts">${btn('gate', `أكّد «${u.gate_name}»`, { cls: 'primary', data: { c: c.id } })}${btn('gate-back', 'أعِدها', { data: { c: c.id } })}</div>` : ''}</div>` : ''}
     ${open ? formHtml(c, ctx) : now.map(x => x.html).join('')}
     ${!open && later.length ? `<p class="plc-soft">لاحقاً: ${esc(later.map(x => x.r.title).join(' · '))}</p>` : ''}
@@ -203,7 +235,7 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
   const can = (item) => canWriteCard(store, item), writes = (id) => owner || canWriteCouncil(store, id);
   const m = officeModel(full, { f: parseScoped(params), links: links.rows, today, canWrite: can, owner });
   for (const c of m.cards) c.write = act && c.write;   /* «القيادة» ترى ما ترى بلا أزرار */
-  const ctx = { full, store, today, act, owner, writes };
+  const ctx = { full, store, today, act, owner, writes, v119: answersOn(full) };
   body.innerHTML = `<datalist id="plc-titles">${['رئيس', 'نائب', 'أمين', 'عضو'].map(t => `<option value="${t}">`).join('')}</datalist><div class="plc" data-plc${lead ? ' data-lead' : ''}><div class="plc-main">
       ${lead && full.projects ? editInOpsHtml(m.cards.some(c => can(c.item))) : ''}
       ${m.cards.length ? sumHtml(m) : ''}
@@ -249,8 +281,7 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
   const cardOf = (id) => m.cards.find(c => c.id === id), personOf = (id) => (full.individuals || []).find(p => S(p.id) === id);
   const setForm = (id, patch) => Object.assign(ui.forms.get(id), patch);
   const cleanForm = (c, form) => { for (const [id, e] of Object.entries(form.draft.entries)) { const r = c.reqs.find(q => q.id === e.req); if (!r || 'closed' in e || e.remove) continue; const old = r.entries.find(x => x.id === id);
-    if (r.kind === 'tick' ? !e.ok : blank(r.kind, e)) { if (old) form.draft.entries[id] = { req: r.id, remove: true }; else delete form.draft.entries[id]; } } };
-  const wire = (e) => { const { ok, ...rest } = e; return rest; };   /* ok علامة الشاشة وحدها */
+    if (r.kind === 'tick' ? !e.ok : blank(formOf(r.kind, ctx.v119), e)) { if (old) form.draft.entries[id] = { req: r.id, remove: true }; else delete form.draft.entries[id]; } } };
   const members = async (c, r, rows) => {
     const res = await confirmMembers(store, r, rows, null);
     for (const x of rows) { ui.codes.delete(x.entry); ui.seat.delete(x.entry); }
@@ -265,7 +296,9 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     'gate-back': (c) => reasonDialog({ title: `إعادة «${c.pending.gate_name}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِدها', danger: false, onConfirm: tell('السبب', (t) => returnGate(store, c, c.pending, t, draw)) }),
     reply: (c) => reasonDialog({ title: 'رد على العائق', message: 'يظهر لصاحب البطاقة.', label: 'الرد', confirmLabel: 'أرسل الرد', minLength: 2, danger: false, onConfirm: tell('الرد', (t) => replyTo(store, c.blockerRow, t, draw)) }),
     unblock: (c) => confirmDialog({ title: 'انتهى العائق', message: `«${c.blocker.text}»\nيُسجَّل «لا عائق» باسم المكتب ويظهر لصاحب البطاقة. لا تراجع عنه.`, confirmLabel: 'سجّل «لا عائق»', onConfirm: () => endBlocker(store, c, draw) }),
-    back: (c, d) => { const e = c.reqs.flatMap(r => r.entries).find(x => x.id === d.e); reasonDialog({ title: `إعادة «${e.name || e.text || (e.on ? dayText(e.on) : 'تم')}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِد', danger: false, onConfirm: tell('السبب', (t) => returnEntry(store, e, t, draw)) }); },
+    back: (c, d) => { const e = c.reqs.flatMap(r => r.entries).find(x => x.id === d.e); reasonDialog({ title: `إعادة «${e.name || CHOICES[e.choice] || dots(e.time, e.text) || (e.on ? dayText(e.on) : 'تم')}»`, message: 'السبب يظهر لصاحب البطاقة.', confirmLabel: BACK, danger: false, onConfirm: tell('السبب', (t) => returnEntry(store, c.reqs.find(q => q.id === d.r), e, t, draw)) }); },
+    ok: (c, d) => { const r = c.reqs.find(q => q.id === d.r); return confirmAnswers(store, r, r.entries.filter(x => x.id === d.e), draw); },
+    'ok-all': (c, d) => { const r = c.reqs.find(q => q.id === d.r); return confirmAnswers(store, r, r.entries.filter(canOk), draw); },
     day: (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); return chooseDay(store, r, daysSeen(p), p.options.find(e => e.id === d.e), draw); },
     'days-back': (c, d) => { const r = c.reqs.find(q => q.id === d.r), p = daysPanel(c, r, today); reasonDialog({ title: `إعادة أيام «${r.title}»`, message: 'تُعاد الأيام كلها، والسبب يظهر لصاحب البطاقة.', confirmLabel: 'أعِد الأيام', danger: false, onConfirm: tell('السبب', (t) => returnDays(store, r, daysSeen(p), t, draw)) }); },
     mem: (c, d) => { const r = c.reqs.find(q => q.id === d.r), e = r.entries.find(x => x.id === d.e); return members(c, r, [memberRow(e, { ...(d.person ? { person: d.person } : {}), ...(d.fresh ? { new: true } : {}), ...seatOf(e.id) })]); },
@@ -276,7 +309,9 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     'council-new': async (c, d) => { const { councilForm } = await import('./councils.js'); councilForm(store, router, null, undefined, (made) => { if (made?.id) chooseCouncil(store, c, c.reqs.find(q => q.id === d.r), made.id, draw); }); },
     form: (c) => { if (!ui.forms.has(c.id)) ui.forms.set(c.id, { draft: newDraft(planNext(c, today)), last: null, err: null, ids: {} }); draw(); body.querySelector(`[data-form="${CSS.escape(c.id)}"] textarea`)?.focus(); },
     'form-close': (c) => { const go = () => { ui.forms.delete(c.id); draw(); }; if (isEmptyCard(ui.forms.get(c.id).draft)) go(); else confirmDialog({ title: 'ترك التحديث', message: 'ما كتبته لم يُحفظ بعد. تركه؟', confirmLabel: 'اتركه', onConfirm: go }); },
-    'f-add': (c, d) => { const f = ui.forms.get(c.id), id = crypto.randomUUID(); f.draft.entries[id] = { req: d.r, ...Object.fromEntries(formOf(c.reqs.find(q => q.id === d.r).kind).f.map(([k]) => [k, k === 'stage' ? 'named' : ''])) }; draw(); body.querySelector(`[data-e="${id}"][data-f]`)?.focus(); },
+    'f-add': (c, d) => { const f = ui.forms.get(c.id), id = crypto.randomUUID(); f.draft.entries[id] = fullRow(c.reqs.find(q => q.id === d.r)); draw(); body.querySelector(`[data-e="${id}"][data-f]`)?.focus(); },
+    'f-offer': (c, d) => { const f = ui.forms.get(c.id), r = c.reqs.find(q => q.id === d.r), own = editable(r, f.draft).filter(e => e.mine !== false && !staleDay(r, e)), id = own.length && (own.length === 1 || own.length >= LIMITS.days) ? own[0].id : crypto.randomUUID();
+      f.draft.entries[id] = { ...fullRow(r, r.entries.find(x => x.id === id)), ...f.draft.entries[id], on: r.offer, offer: r.offer }; draw(); },
     'f-del': (c, d) => { const f = ui.forms.get(c.id), old = c.reqs.flatMap(r => r.entries).some(x => x.id === d.e); if (old) f.draft.entries[d.e] = { req: d.r, remove: true }; else delete f.draft.entries[d.e]; draw(); },
     people: (c) => peopleDialog(store, c, draw), his: (_c, d) => cardsDialog(store, personOf(d.p), draw), 'link-any': () => linkFlow(store, loadAll), 'links-retry': () => retryLinks(() => loadLinks()),
     ...Object.fromEntries(['copy', 'copy-link', 'link-new', 'link-stop'].map(k => [k, (_c, d) => linkActs(store, personOf(d.p), () => loadLinks())[k]()]))
@@ -291,6 +326,8 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     ui.at = { data: { ...b.dataset }, card: b.closest('[data-card]')?.id || null };
     await during(() => fn(c, b.dataset), b);
   };
+  /* سطر المسودة بحقول نوعه كلها، مما حُفظ. ونص القرار القديم جواب سابق لا ملاحظة */
+  const fullRow = (r, old = {}) => ({ req: r.id, ...Object.fromEntries(formOf(r.kind, ctx.v119).f.filter(([k]) => k !== 'ok').map(([k]) => [k, ctx.v119 && r.kind === 'decision' && !old.choice ? '' : old[k] ?? (k === 'stage' ? 'named' : '')])) });
   const put = (t) => {   /* الحقل ← المسودة */
     const d = t.dataset, form = ui.forms.get(d.c); if (!form) return false;
     const draft = form.draft;
@@ -304,8 +341,11 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     const c = cardOf(d.c);
     if (d.close) { const at = Object.entries(draft.entries).find(([, e]) => e.req === d.close && 'closed' in e)?.[0] || crypto.randomUUID(); draft.entries[at] = { req: d.close, closed: t.checked }; return false; }
     if (!d.f) return false;
-    const r = c.reqs.find(q => q.id === d.r), old = r.entries.find(e => e.id === d.e) || {}, base = draft.entries[d.e]?.remove ? null : draft.entries[d.e];
-    draft.entries[d.e] = { ...(base || { req: r.id, ...Object.fromEntries(formOf(r.kind).f.map(([k]) => [k, old[k] ?? (k === 'stage' ? 'named' : '')])) }), [d.f]: t.type === 'checkbox' ? t.checked : t.value };
+    if (form.err?.field === 'req:' + d.r) { form.err = null; t.closest('fieldset')?.querySelector('[data-err]')?.remove(); }   /* يصححه الآن، فلا يبقى الخطأ فوقه */
+    const r = c.reqs.find(q => q.id === d.r), old = r.entries.find(e => e.id === d.e), cleared = draft.entries[d.e]?.remove, base = cleared ? fullRow(r) : draft.entries[d.e];   /* مُسح ثم كُتب فيه: لا يعود ما مُسح */
+    draft.entries[d.e] = { ...(base || fullRow(r, old)), [d.f]: t.type === 'checkbox' ? t.checked : t.value, ...(old?.mine === false && ['place', 'docs'].includes(r.kind) ? { copy: true } : {}) };   /* جواب غيره: تُرسل حقوله كلها */
+    if (d.f === 'on' && r.offer) draft.entries[d.e].offer = r.offer;   /* لمس اليوم جواب عن المقترح الحالي، ولو بقي اليوم نفسه. وتعديل الوقت وحده ليس كذلك */
+    if (d.f === 'choice') { draft.entries[d.e].on = ''; return true; }   /* يوم القرار السابق ليس يوم هذا */
     return false;
   };
   body.oninput = (ev) => { put(ev.target); };
@@ -319,8 +359,7 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
     ev.preventDefault();
     const c = cardOf(ev.target.dataset.form), form = ui.forms.get(c?.id); if (!form || ui.busy) return;
     cleanForm(c, form);
-    const draft = { ...form.draft, entries: Object.fromEntries(Object.entries(form.draft.entries).map(([k, e]) => [k, wire(e)])) };
-    const err = draftError(draft, today, c.reqs);
+    const err = draftError(form.draft, today, c.reqs), draft = wireDraft(c, form.draft);
     setForm(c.id, { err });
     if (err) { draw(); body.querySelector(`[data-form="${CSS.escape(c.id)}"] .plc-err`)?.scrollIntoView({ block: 'center' }); return; }
     /* لم يُكتب شيء، و«القادم» الظاهر من الخطة وحده: لا يُسجَّل «لا جديد» إلا بقصد */
@@ -330,7 +369,10 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
       ui.at = { data: { a: 'form', c: c.id }, card: 'plc-' + c.id };
       let r = null;
       try { r = await officeSend(store, c, draft, form.last, null); form.last = r.last; } finally { form.sending = false; }
-      if (r.ok) ui.forms.delete(c.id);
+      if (r.ok) {   /* ما تركه الخادم يبقى أمام المكتب باسمه وسببه */
+        const left = (r.skipped || []).map(x => { const e = form.draft.entries[x.entry]; return { req: x.req || 'gate', why: LOST_WHY[x.why] || LOST_WHY[''], text: e ? dots(e.name, CHOICES[e.choice], e.on && dayText(e.on), e.time, e.text) : '' }; });
+        if (left.length) ui.forms.set(c.id, { draft: newDraft(planNext(c, today)), last: null, err: null, ids: {}, left }); else ui.forms.delete(c.id);
+      }
       draw();
     });
     if (isEmptyCard(draft)) confirmDialog({ title: 'لم تكتب شيئاً', message: `نسجّل «لا جديد» في ${c.name}؟${draft.plan ? ' وما في «القادم» يبقى في الخطة كما هو.' : ''}`, confirmLabel: 'سجّل «لا جديد»', cancelLabel: 'ارجع', onConfirm: send });

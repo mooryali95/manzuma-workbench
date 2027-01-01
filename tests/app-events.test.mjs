@@ -45,6 +45,8 @@ test('التنزيل في موضع واحد، وكل زر طباعة يُسجَ�
     const s = src(f);
     if (f !== 'download.js') assert.doesNotMatch(s, /createObjectURL\((?:new Blob|blob)/, f);
     const prints = (s.match(/window\.print\(\);/g) || []).length;
+    /* صفحة الرابط الخاص بلا حساب ولا خادم سجل، فطباعتها لا تُسجَّل: طباعة واحدة في ملف واحد */
+    if (f === 'card-print.js') { assert.equal(prints, 1); assert.doesNotMatch(src('app.js'), /card-print/); continue; }
     if (prints) assert.ok((s.match(/noteExport\([^\n]*'print'/g) || []).length >= prints, f);
   }
 });
