@@ -188,7 +188,7 @@ const docsDay = (on, today) => { if (on < today) deny('اليوم الذي تك�
 const memos = (s) => (s._cardGateMemo ??= {});
 const origOf = (g, m) => ({ status: g.status, start: m.orig_start, end: m.orig_end });
 function gateCalc(s, g, m, except = null) {
-  const reqs = new Set(s.card_reqs.filter(r => r.kind === 'dates' && !r.deleted_at && same(r.phase_id, g.id)).map(r => S(r.id)));
+  const reqs = new Set(s.card_reqs.filter(r => r.kind === 'dates' && !r.deleted_at && same(r.phase_id, g.id) && same(r.item_id, g.item_id)).map(r => S(r.id)));
   const days = s.card_entries.filter(e => e.state === 'confirmed' && reqs.has(S(e.req_id)) && S(e.decided_at) >= m.since && dayWhere({ start: m.orig_start, end: m.orig_end }, S(e.value_on)) === 'fixed');
   const d = days.filter(e => !same(e.id, except)).map(e => e.value_on).sort().at(-1), its = days.some(e => same(e.id, except));
   return d ? { start: g.is_milestone || !m.orig_start || d < m.orig_start ? d : m.orig_start, end: d, any: true, its } : { start: m.orig_start, end: m.orig_end, any: false, its };
@@ -330,7 +330,9 @@ function edit(s, a, c, back = false) {
 /* ترتيب المقاعد الشاغرة كما في القاعدة: صفة السطر نفسها، ثم صفة أخرى، ثم بلا صفة */
 const rank = (f, e) => (!f.title || !e.title ? 2 : f.title === e.title ? 0 : 1);
 /* ─── مرآة wb_card_members: مقعد شاغر، شخص مختار أو جديد ─── */
-function members(s, reqId, rows, c) {
+/* جهة العضو وجوابه كما رآهما المكتب: المفتاح الحاضر وحده يُقارن */
+const changed = (e, seen) => !!seen && ['org', 'stage'].some(k => k in seen && nn(e[k]) !== nn(seen[k]));
+function members(s, reqId, rows, c, v119) {
   const q = s.card_reqs.find(r => same(r.id, reqId) && r.kind === 'members' && !r.deleted_at) || deny('قائمة الأعضاء غير موجودة');
   gate(s, q.item_id, c);
   const council = (s.councils || []).find(x => same(x.id, q.council_id) && !x.deleted_at && x.status !== 'archived');
@@ -341,7 +343,7 @@ function members(s, reqId, rows, c) {
   const row = (no) => seats.find(x => same(x.council_id, council.id) && Number(x.seat_no) === no && !x.deleted_at);
   for (const r of rows) {
     const e = s.card_entries.find(x => same(x.id, r.entry) && same(x.req_id, q.id)), bad = (code, more = {}) => res.push({ entry: r.entry, ok: false, code, ...more });
-    if (e?.state !== 'proposed' || e.name !== r.name || S(e.title) !== S(r.title)) { bad('gone'); continue; }
+    if (e?.state !== 'proposed' || e.name !== r.name || S(e.title) !== S(r.title) || (v119 && changed(e, r))) { bad('gone'); continue; }
     if (r.person && !(s.individuals || []).some(p => same(p.id, r.person) && !p.deleted_at)) { bad('gone'); continue; }
     if (!r.person && !r.new && (s.individuals || []).some(p => !p.deleted_at && sameName(p.name_ar, e.name))) { bad('same_name'); continue; }
     const done = (person, seat) => { if (e.stage === 'declined') deny(`اعتذر ${e.name}، فلا يؤكد. حدّث الصفحة`); return Object.assign(e, { state: 'confirmed', name: null, title: null, individual_id: S(person), seat_id: seat.id, reason: null, decided_by: c.me, decided_at: at }); };
@@ -398,7 +400,7 @@ export function runCard(s, fn, a, c, { answers: v119 = localAnswersOn() } = {}) 
     return { result: write(s, a.p_item, a.p_person || null, a.p_card, a.p_key, c, v119) };
   }
   if (fn === 'dates') { const { phase, ...result } = dates(s, a, c, v119); return { result, phase: phase || undefined }; }
-  if (fn === 'members') return { result: members(s, a.p_req, a.p_rows, c) };
+  if (fn === 'members') return { result: members(s, a.p_req, a.p_rows, c, v119) };
   if (fn === 'return') {
     const reason = text(a.p_reason, 300, 'السبب'), e = s.card_entries.find(x => same(x.id, a.p_entry)) || deny('السطر غير موجود');
     gate(s, e.item_id, c);
