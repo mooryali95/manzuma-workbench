@@ -1,11 +1,5 @@
-# Owner's card: contract and rules (v6_119)
-The one form an owner fills for each card, on a private phone link and in the office («الخطة ← البطاقات»). "118" = migration `v6_118_plan_cards.sql`, already applied and never edited. "119" = `v6_119_card_answers.sql`, additive and safe to run again. "Stored row" = an entry the page just read shows on the server. All names in the examples are invented.
-
-Rules above all others:
-- The old page works on the new database, and the new page works on a 118 database.
-- The private link never shows amounts, contacts, meeting texts, other people's cards or its own token, print included.
-- No typed text is ever lost or sent twice.
-- The plan's own dates are never lost: a confirmed day moves the gate only inside its original months, and undo restores the dates from before it.
+# Owner's card: build spec (v6_119)
+Three builders: **DB**, **LINK** (phone page), **OFFICE** (office side + local mirror). Part 1 is frozen; a change to it goes through the coordinator. "118" = the applied v6_118 file, never edited. "119" = the new file. "Stored row" = an entry the page just read shows on the server. BRIEF.md hard rules apply to everyone and are not repeated.
 
 ---
 ## 1. Contract
@@ -162,7 +156,7 @@ Server rules (everything not listed is exactly 118):
 - Edge function `card`: **no change, no deployment needed**. It passes JSON through.
 
 ---
-## 2. Migration `supabase/migrations/v6_119_card_answers.sql` 
+## 2. Migration `supabase/migrations/v6_119_card_answers.sql` (target under 45 KB)
 One `BEGIN…COMMIT`, `SET LOCAL lock_timeout='5s'`, refuses cleanly when 118 is missing, `NOTIFY pgrst`, ends with the verify SELECT.
 1. `first :=` column `wb_card_entries.org` does not exist, kept with `set_config('mw.card119_first',…,true)`. One-time fills (steps 3, 8) run only when first, so a re-run never undoes the office's work.
 2. `ADD COLUMN IF NOT EXISTS` for 1.1; CHECKs by drop-if-exists and add: kind, stage, choice, `offer_on IS NULL OR kind='dates'`, lengths. Find the 118 inline kind/stage CHECKs through `pg_constraint` (their names are automatic).
@@ -187,6 +181,7 @@ One `BEGIN…COMMIT`, `SET LOCAL lock_timeout='5s'`, refuses cleanly when 118 is
    - **confirm + undo pair**: an older row is its exact reverse (old and new swapped) and that older row's new end is the `value_on` of a `dates` entry of this gate → continue from just before the nearest such row, v unchanged.
    - anything else is a plan edit: since = that row's `at`; stop. End of rows: since = '-infinity'.
    Result: orig = v, set = current; it replaces an older memo. Kept only if there is a counting day and the current end is one of the counting days; otherwise no memo for that gate. **No gate date is moved by the migration.** A confirmed day equal to the gate's end leaves no log row; it is still counted because counting uses entries, not log rows. A hand move to the proposed day before the confirmation is a plan edit, so the undo leaves the gate there.
+9. Lock file, migration map and ALLOWLIST: part 5.
 
 **`docs/sql/v6_119_verify.sql`** (one row, every value true now and later; the same SELECT ends the migration): `columns_ok` (9) · `kinds_ok` (both CHECK definitions contain the new words) · `memo_closed` (RLS on; no policy; no SELECT for anon, authenticated, service_role; not in supabase_realtime; no wb_audit_trg) · `functions_ok` (decide, edit, dates, undo executable by authenticated, not by anon; write, view, calc and the four `_118` by nobody) · `link_ok` (open/send: service_role only) · `view_ok` (`head`, `offer` and `key` in the view's definition) · `triggers_ok` (`trg_wb_card_declined` and `trg_wb_card_req_lock` enabled) · `sections_ok` (rows with `import_batch='v6_119'`: kind is place or docs, the gate belongs to the same card, and no card has two live ones of a kind) · `memo_ok` (no memo with set_end null or a missing gate) · `old_policies_ok` (118's 10 policies and 4 live tables unchanged). None of them counts cards, so a card restored or added later never turns one false.
 
@@ -272,7 +267,7 @@ Progress «ن من م» = numbered sections complete on device or at the office.
 - `week` = no update of his in this cycle (`updatedThisWeek(mine_at)` false).
 - Within a rank: passed day first, then earlier effective day, then begun before not begun, then server order.
 
-### 3.5 `js/card-rules.js` and `js/card-store.js`
+### 3.5 `js/card-rules.js` (LINK owns; frozen exports) and `js/card-store.js`
 All 118 exports stay with their signatures (the office uses `newDraft`, `cardBody`, `draftError`, `sendBody`, `reqRows`). New or extended:
 ```js
 ANSWERS = {agreed:'مؤكد', approached:'بانتظار الرد', declined:'معتذر'}; CHOICES = {accepted:'اعتُمد', declined:'لم يُعتمد', waiting:'لم يُقرَّر بعد'}
@@ -343,7 +338,7 @@ Send with errors: `stale` → read the page, `adopt`, show lost, keep the rest r
 «وصلت بطاقة ‹الاسم›» + time; list of what arrived, from the reread page («سُجّل «لا جديد»» for a card sent with nothing); «يردّ عليك: المكتب»; what did not arrive, by name, with its own reason from the 3.5 table: «لم يُسجَّل ‹القسم/الاسم›: ‹السبب›» + «انسخه»; next card from `guide` («التالية عليك: ‹الاسم› · ‹السبب›» + its button); «عد إلى البطاقة». There is no «عدّل ما أرسلت»: sections are edited in place, and a new weekly line is a new update. Sending several: one line per card, and a card with a lost row is never listed as «وصل» without naming it.
 
 ### 3.7 Print («اطبع البطاقة», `js/card-print.js`, A4 landscape)
-- As the paper card: cream page; «بطاقة تجهيز المجلس التأسيسي» small over the card's name (no members section: «بطاقة ‹النوع›»); mark `/icons/mark-gold.svg` + «منظومة · CMO» in text; dark strip with the head cells and gold day cell; white numbered boxes, 1|2, 3 full width, others, 4|5; empty answers as blank lines for handwriting; «تاريخ التعبئة»; footer «بطاقة تجهيز المجلس · خطة منظومة 2027 · تُعاد إلى CMO».
+- As owner-card-1.png: cream page; «بطاقة تجهيز المجلس التأسيسي» small over the card's name (no members section: «بطاقة ‹النوع›»); mark `/icons/mark-gold.svg` + «منظومة · CMO» in text; dark strip with the head cells and gold day cell; white numbered boxes, 1|2, 3 full width, others, 4|5; empty answers as blank lines for handwriting; «تاريخ التعبئة»; footer «بطاقة تجهيز المجلس · خطة منظومة 2027 · تُعاد إلى CMO».
 - Box 1 with an offer: «المقترح مناسب ☐ (‹اليوم›)» and «البديل»; without: three blank day lines.
 - **One page** up to 12 member rows in all: two councils are two compact tables side by side in box 3, each under its council's name. Boxes 4|5, «تاريخ التعبئة» and the footer are always on page 1. Only rows beyond that go to page 2, which repeats the head.
 - Shows office + device values, no reasons, no replies, no lost text.
@@ -365,19 +360,75 @@ Teal strip, cream ground, white boxes, dark numbered circles, one gold action; t
 - **Keep new columns out of copies:** library drop list (`card_partner`, `card_return_on`), `CARD_COLS` and a second list for 119 in realtime-tables (items 2, card_reqs `offer_on`, card_updates `blocker_from`, card_entries 5; place/docs requirements and their entries are not sent to a 118 DB and are listed in the restore report), log labels: `card_partner:'الشريك أو الجهة'`, `card_return_on:'تُعاد في'`, `offer_on:'اليوم المقترح'`. `baseline-model.js` needs no change because the memo is not a column; a test asserts it.
 
 ---
-## 5. Tests
-| File | Covers |
-|---|---|
-| `tests/sql/plan-cards.mjs` (and with `CARDS_119=1`) | the 118 behaviour, before and after 119 |
-| `tests/sql/card-answers.mjs` | parts 1 and 2 through the real SQL: old-page bodies, refusals, permissions, fills, undo, apply twice, rollback and re-apply |
-| `tests/sql/card-gates.mjs` | the gate-date rule in random order against a small model, and the fill from a 118 history |
-| `tests/sql/card-contract.mjs` | the same bodies through the SQL and the local mirror give the same replies and views, on 119 and on 118 |
-| `tests/card-rules.test.mjs`, `tests/card-store.test.mjs` | sections, guide and labels; random typing, sending, lost replies, tabs and renewed links without losing or repeating text |
-| `tests/e2e/card-link.e2e.mjs`, `card-drafts.e2e.mjs`, `cards.e2e.mjs` | the phone page at 320, 360 and 390, print, drafts, and the office at 1280 and 390 |
+## 5. Ownership (no file has two owners)
+| DB | LINK | OFFICE |
+|---|---|---|
+| supabase/migrations/v6_119_card_answers.sql | card.html | js/views/plan-cards.js, css/plan-cards.css |
+| docs/sql/v6_119_verify.sql, v6_119_rollback.sql | js/card.js | js/cards-model.js, cards-actions.js, cards-local.js, cards-live.js |
+| scripts/check-sql-defs.mjs (ALLOWLIST: write, view, dates, undo) | js/card-rules.js | js/components/card-links.js, card-people.js, person-cards.js, js/council-board-model.js |
+| docs/SQL_CURRENT_DEFS.md (generated) | js/card-store.js, card-draw.js, card-print.js (new) | js/data/local-adapter.js, supabase-adapter.js, outbox-adapter.js, realtime-tables.js |
+| tests/sql/card-answers.mjs, card-gates.mjs (new); tests/sql/plan-cards.mjs (only the `CARDS_119` switch below) | css/card.css | js/library-model.js, js/activity-log-model.js |
+| tests/audit-coverage.test.mjs (EXCLUDED memo) | tests/card-rules.test.mjs, card-store.test.mjs (new) | tests/cards-model/live/review.test.mjs, tests/e2e/cards.e2e.mjs, person.e2e.mjs |
+| .github/workflows/tests.yml (its own SQL suites only) | tests/fixtures/card-open.json, tests/e2e/card-link.e2e.mjs, card-drafts.e2e.mjs (new) | tests/sql/card-contract.mjs (new), docs/PLAN_CARDS.md |
+
+**Hand-off order** (each step pushed at once; nobody waits for the rest of a step's owner's work):
+1. LINK: `card-rules.js` with its tests. OFFICE takes the file as is and never edits it; later fixes reach OFFICE only by merging LINK.
+2. DB: a first working v6_119 (columns, write, view, decide, edit, undo), before its gate tests.
+3. LINK: `card-store.js` with its tests.
+4. OFFICE: merges 1 to 3, then writes `card-contract.mjs`. Until then it builds against `card-rules.js` and the mirror.
+
+- tests.yml: DB adds `card-answers`, `card-gates` and a second run of `plan-cards` with `CARDS_119=1` to the SQL chain. The coordinator adds `card-contract.mjs` (same chain) and `card-drafts.e2e.mjs` (after `card-link`, group consistency) at merge, when the files exist.
+- Coordinator at merge only: `node scripts/gen-sw.mjs`, version, CHANGELOG, `check-migrations --add` after the live run. No builder commits sw.js. Until merge the offline and audit-label tests may fail in a single branch; say so in the report.
+- Nobody touches: 118, docs/sql/v6_118_*, supabase/functions/card, js/baseline-model.js, css/tokens.css, config.js, CLAUDE.md.
+
+**Required tests**
+- `plan-cards.mjs`: `CARDS_119=1` applies v6_119 after v6_118 and runs the whole 118 suite on the rewritten functions. Only expectations this spec changes are branched: view keys, `skipped` with req and why, per-person day limits. Without the switch the suite is unchanged.
+- `card-answers.mjs`: 1.2–1.6 through the real SQL with stricter live-like constraints. Named cases: old-page bodies on the new DB (`{text}` on a docs row with a day, on a place row with a time, on a decision row with a choice); stage `declined` refused at confirm with the name; returning place/docs/decision after only the time, day or choice changed → stale; two offices confirming one list, then both undos; waiting decision not confirmable; edit: a requirement of another card → stale and nothing saved, 5 → 6 then undo, null → 4 then undo, no council, above and below the council's seats, undo of a passed offer; offer in the view before and after its day; `updates` keeps an old blocker; link-only rules (`taken`, `closed`, two people on one day); fills: a card with the previous gate open (rows made), the council gate completed or a past confirmed day (none), a requirement with waiting days (no offer); exact view keys; no memo or token in view, audit, realtime; apply twice; rollback → the 118 suite's main calls → re-apply with an answered place, an answered docs and a withdrawn entry; every verify value, also after restoring an archived card.
+- `card-gates.mjs`: seeded random confirm/undo/plan edit/outside/complete/reopen over 3 requirements on one gate, checked against a 20-line JS model including the sibling states, 8 seeds × 130 steps; the fill from a 118 history: same-day, hand move to the proposed day then confirm, nested confirm + undo pairs, and rollback → 118 confirmations → re-apply.
+- `card-rules.test.mjs`: council card with members on the first gate and dates/place/docs on the next → five numbered sections in order, all due; a later `text` stays in «لاحقاً»; members counts (one declined → one blank; 4 seats by the office → two blanks; confirmed then declined; a colleague's returned name); guide order, `send` with an empty العائق, a new week → `week` and still «5 من 5», waiting decision asked once a week; one effective day; labels; lost reasons.
+- `card-store.test.mjs`: seeded random typing (every weekly field included), clearing, sending, lost reply, reload, two tabs, renewed link, office confirm/return/removal/offer move, 200 seeds × 80 steps. After each step: every typed text not cleared by him is in rows, in notes, at the office, or in lost; no text twice in updates; no key with two bodies. Named cases: another weekly field typed while the send is pending; lost reply + one skipped row + new typing → one update; the 118 fallback of the same; «لا جديد» retried with one key; 118 page records with an open form, with `from` unchanged, and with `last` with and without `fail`.
+- `card-contract.mjs`: bodies made by the store's `begin` and by the office's `cardBody`, both built with `wireRow`, go through the real `wb_card_office_send` and through `runCard`; replies, refusals and views must match, on 119 and on `'118'`. Views are compared on the 1.3 keys only (`cardView` has more), leaving out `mine`, `role` and `key`. Cases include: clear time, clear الجهة, clear docs day (the store is clean afterwards); the earlier day insisted on after the offer moved (`offer_seen` = the new offer); a time-only edit (keeps the old one); «عدّله» on a colleague's place (both fields survive); `recs` without day or choice.
+- e2e: link at 320, 360, 390 with CSP and axe, including a one-card person at 320x568 (sentence, day, button in view) and 320x300 with a member name focused (`elementFromPoint` at the field's centre and bottom edge is the field); print PDF text has no token and no `card#`, a 2x6 card is one page, no `beforeprint` → the message; office at 1280 and 390, including «اعتذر بعد التأكيد» → emptied on the council page → replacement confirmed.
 
 ---
-## 6. Options considered and not taken
-| Option | Instead | Reason |
+## 6. Findings → rule → test
+| # | Finding | Rule | Test |
+|---|---|---|---|
+| 1 | answering flips the council tab | 3.8 tab fixed on entry | card-link: sixth name + «مؤكد»; correct a returned name in the other tab |
+| 2 | two tabs erase drafts | store inv. 3 | card-store random; card-drafts two pages |
+| 3 | decision day filled from «لم يُقرَّر بعد» | 1.2(4), wireRow | card-answers waiting → null; card-rules |
+| 4 | back shows another card's receipt | 3.6 per card | card-link back gesture, two cards |
+| 5 | cannot insist on the earlier day | `row.offer` set by the control (3.5) | card-contract; card-link offer moved |
+| 6 | skipped text erased, «وصل» | store inv. 1, 2; 3.6 | card-store; card-drafts send-all with a removed requirement |
+| 7 | returned name counts as filled | 3.3 counting members | card-rules colleague's returned row |
+| 8 | undo after a lost reply leaves the answer | store inv. 4, 5 | card-store; card-drafts tick, lose reply, untick, resend |
+| 9 | stale «القادم» joins a later send | store inv. 7 | card-store open weekly, send another field |
+| 10 | complete unsent card ranks last | 3.4 rank 2 | card-rules guide order |
+| 11 | old decision text hidden | 3.3 «كتبت: …» | card-link fixture without choice |
+| 12 | folded row hides the organisation | 3.3 folded row | card-link fold after typing الجهة |
+| 13 | office empty docs day → date error | 1.2(1), wireRow | card-contract office payload; mirror equal |
+| 14 | waiting → accepted keeps old day (both pages) | 1.2(4), wireRow, 4 form | card-contract; cards.e2e choice change |
+| 15 | send-all says «وصل», text gone | store inv. 1, 2; 3.6 | card-drafts confirmed meanwhile, two cards |
+| 16 | apology after confirmation dropped unnamed | 1.2(5) stage-only accepted; 3.6 names rows | card-answers; card-store inv. 6 |
+| 17 | empty fields read from the left | 3.8 placeholder rule | card-link computed direction, every empty field |
+| 18 | complete unsent card missing from «التالية عليك» | guide used by the receipt | card-rules; card-link receipt |
+| 19 | wrong error after «البديل» | rowError text | card-rules; card-link |
+| 20 | overflow at 320 | 3.8 grids, stacking | card-link scrollWidth of page and each section at 320 |
+| 21 | step names cut or ambiguous | `label` rule | card-rules label table, uniqueness |
+| 22 | typed correction vanishes on confirmation | store inv. 1, 6 | card-store; card-drafts confirm while typing |
+| 23 | «عدّل ما أرسلت» wipes later typing | no such action (3.6) | card-link button absent; typing after the receipt stays |
+| 24 | weekly update sent twice | no such action; store inv. 2 per field, 4 by `key`, 11 | card-store «no text twice», its named cases |
+| 25 | first tab stuck on «نرسل…» | store inv. 8 | card-drafts second tab settles first |
+| 26 | office edit clears offer_seen | 1.2(2), wireRow | card-contract time-only edit |
+| 27 | accepted day shown as «بدل» itself | 4 dates chip | cards-model four cases |
+| 28 | confirm while the requirement moves | 2.7 reread, stale | card-gates: the reread branch, the test replaces `wb_card_gate` (called between the two reads) with one that moves or removes the requirement; undo too |
+| 29 | gate memory in snapshots, log, library | memo is a closed table | card-answers snapshot hash, audit and view before/after; verify `memo_closed` |
+| 30 | fill skips a day equal to the gate's end | 2.8 counts entries, not log rows | card-gates both routes, then an earlier day: the gate stays |
+
+---
+## 7. Rejected
+Every reported problem was checked against the code and was real. These proposed changes were not taken, or only in part:
+| Proposal | Instead | Reason |
 |---|---|---|
 | Redefine `wb_card_return` with a JSON `p_seen` | `p_reason` on `wb_card_decide` (1.4) | one new function instead of a fifth renamed copy with its own grants, verify and rollback; the stale-`ok` half is solved by the definition of `ok` in 1.3 |
 | `decide` replies `{ok:true, already:true}` without undo | `rows: []` | one reply shape for every call |
@@ -390,4 +441,14 @@ Teal strip, cream ground, white boxes, dark numbered circles, one gold action; t
 | Blank member rows = needed − filled − unconfirmed | also minus his own uncorrected returned rows (3.3) | he corrects that row in place; a second blank beside it would ask for a seventh name |
 | Undo of dates decides on «a = b» | on «b = the dates we set» (2.7) | a day confirmed while the gate was completed must be undoable although the gate never moved |
 | Drop the memo table on rollback | it stays, closed (part 2, rollback) | after confirmations made on 118 between rollback and re-apply, the log alone can lose the plan's original date |
+| DB adds the CI lines of all suites | DB its own, coordinator the rest | the other files do not exist on the DB branch, so its CI would fail |
 | Refuse «below the council's seats» with the «للمجلس ن مقاعد» text | its own sentence (1.5) | the cause is different: seats filled from outside the list |
+
+---
+## 8. Contract amendment A (after the review of v6_119; overrides the parts above)
+A1. `wb_card_gate_calc` and every one-time-fill subquery count only requirements with `r.item_id = g.item_id`.
+A2. `offer_on` fill uses the gate's ORIGINAL dates (memo first): a whole-month gate shortened by a confirmed day never gives an offer.
+A3. `wb_card_edit` seats guard («في المجلس مقاعد من خارج هذه القائمة») applies only when the list now counts the whole council (`needed` null or ≥ council seats) and never on undo; an unchanged seats value is never refused.
+A4. `wb_card_members` rows and `wb_card_return` accept optional keys/values for the organisation and answer shown. Members: each row may carry `org` and `stage`; when the KEY is present (null allowed) it is compared under the lock; different → that row is `gone`, as for a changed name. Return: new optional last argument `p_seen_more jsonb DEFAULT NULL` (`p_seen text` stays the name) = `{"org":…,"stage":…}`; when given, each present key is compared; different → «تغيّر المطلوب. حدّث الصفحة» (stale). Absent = 118 behaviour. The new office always sends both (on a 119 DB only). Exactly one callable signature of each function may remain, so PostgREST is never ambiguous.
+A5. place/docs: a NEW row, when a live row exists for the same requirement (whoever wrote it, the same person included): each ABSENT key (time, text, on) is taken from that row before it is withdrawn; present and empty clears. So after «عدّله» (a copied row) the client sends EVERY owned field, empty ones as "". Draft rows made by «عدّله» must therefore be marked as copies, and wireRow treats a copy like a stored row.
+A6. docs day: refused as past only when it differs from the stored day; the same rule in rowError and in the mirror.
