@@ -21,9 +21,37 @@ ALTER TABLE public.wb_items  ADD COLUMN IF NOT EXISTS unified_into text;   -- ب
 ALTER TABLE public.wb_brands ADD COLUMN IF NOT EXISTS unified_into text;
 CREATE INDEX IF NOT EXISTS wb_items_unified  ON public.wb_items (unified_into)  WHERE unified_into IS NOT NULL;
 CREATE INDEX IF NOT EXISTS wb_brands_unified ON public.wb_brands (unified_into) WHERE unified_into IS NOT NULL;
-ALTER TABLE public.wb_card_updates ADD COLUMN IF NOT EXISTS ask text;       -- «اطلب تعديلاً» من الرابط
-ALTER TABLE public.wb_card_updates DROP CONSTRAINT IF EXISTS wb_card_updates_ask_chk;
-ALTER TABLE public.wb_card_updates ADD CONSTRAINT wb_card_updates_ask_chk CHECK (ask IS NULL OR char_length(ask) <= 300);
+
+/* «اطلب تعديلاً» من الرابط: كل طلب ورده وحده، لا في wb_card_updates؛ فالرد على عائق لا يغلق طلباً، ورد الطلب لصاحبه وحده.
+   الاسم بلا wb_card_ لأن تحقق v6_118 وv6_119 يعدّ الجداول التي تبدأ به */
+CREATE TABLE IF NOT EXISTS public.wb_asks (
+  id        text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  item_id   text NOT NULL REFERENCES public.wb_items(id) ON DELETE CASCADE,
+  person_id text REFERENCES public.wb_individuals(id) ON DELETE SET NULL,
+  channel   text NOT NULL DEFAULT 'link' CHECK (channel IN ('link', 'office')),
+  send_key  uuid NOT NULL,                                     -- مفتاح الإرسال نفسه: إعادته لا تكرر الطلب
+  at        timestamptz NOT NULL DEFAULT now(),
+  text      text NOT NULL CHECK (char_length(text) BETWEEN 1 AND 300),
+  reply     text CHECK (char_length(reply) <= 300),
+  reply_by  uuid,
+  reply_at  timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS wb_asks_once ON public.wb_asks (send_key, item_id);
+CREATE INDEX IF NOT EXISTS wb_asks_item ON public.wb_asks (item_id, at DESC);
+CREATE INDEX IF NOT EXISTS wb_asks_person ON public.wb_asks (person_id);
+ALTER TABLE public.wb_asks ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.wb_asks FROM public, anon, authenticated;
+GRANT SELECT, INSERT ON public.wb_asks TO authenticated;      -- الإدراج للاستعادة من النسخة، للمالك وحده. والكتابة من الدوال
+DROP POLICY IF EXISTS wb_asks_read ON public.wb_asks;
+DROP POLICY IF EXISTS wb_asks_ins  ON public.wb_asks;
+CREATE POLICY wb_asks_read ON public.wb_asks FOR SELECT TO authenticated USING (public.wb_card_can(item_id, true));      -- لمن يرد عليه
+CREATE POLICY wb_asks_ins  ON public.wb_asks FOR INSERT TO authenticated WITH CHECK (coalesce(public.wb_current_role() = 'owner', false));
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime' AND NOT puballtables)
+     AND NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'wb_asks') THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.wb_asks;
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS public.wb_unify (
   id        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -151,6 +179,8 @@ BEGIN
   SELECT name INTO t FROM wb_items WHERE unified_into = p_from ORDER BY id COLLATE "C" LIMIT 1;
   IF FOUND THEN stop := stop || to_jsonb(format('وُحّد فيه «%s» من قبل. تراجع عن ذلك أولاً', t)); END IF;
   IF ra.graduated_to_org_id IS NOT NULL OR EXISTS (SELECT 1 FROM wb_orgs WHERE born_from_item_id = p_from) THEN stop := stop || to_jsonb(format('تخرّج «%s» إلى كيان، فلا يُوحَّد', ra.name)); END IF;
+  FOR t IN SELECT c.name FROM (VALUES (1, ra.parent_id), (2, rb.parent_id)) q(o, id) JOIN wb_concepts c ON c.id = q.id WHERE c.deleted_at IS NOT NULL GROUP BY c.id, c.name ORDER BY min(q.o) LOOP      -- وإلا بقي في المحذوفات لا يُفرَّغ ما دام التوحيد قائماً
+    stop := stop || to_jsonb(format('مفهوم «%s» في المحذوفات. استعده أو انقل العمل أولاً', t)); END LOOP;
   fa := wb_unify_money(p_from); fb := wb_unify_money(p_into);
   IF (fa ->> 'has')::boolean AND (fb ->> 'has')::boolean THEN stop := stop || to_jsonb('للعملين بيانات مالية. أبقها في واحد منهما، ثم وحّدهما'::text); END IF;
   IF to_regclass('public.wb_proposals') IS NOT NULL THEN      -- في القاعدة الحية وحدها: أعمدته تُقرأ بالاسم لا بالافتراض
@@ -368,12 +398,28 @@ END $$;
 CREATE OR REPLACE FUNCTION public.wb_unify_owner() RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN IF public.wb_current_role() IS DISTINCT FROM 'owner' THEN RAISE EXCEPTION 'التوحيد للمالك وحده' USING ERRCODE = '42501'; END IF; END $$;
 
+/* توحيد أحدث يمنع التراجع عن هذا: اسم قديمه، أو null. على الباقي نفسه أو براندِه، أو وحّد ما كتبه هذا أو ما يجب أن يعيد الإشارة إليه */
+CREATE OR REPLACE FUNCTION public.wb_unify_later(r public.wb_unify) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT wb_unify_name('item', u.a) FROM wb_unify u WHERE u.state = 'done' AND u.seq > r.seq
+    AND (u.b = r.b OR u.brand_b = r.brand_b OR EXISTS (SELECT 1 FROM jsonb_array_elements(r.cells) c WHERE (c ->> 't' = 'wb_items' AND (c -> 'k' ->> 'id' = u.a OR u.a IN (c -> 'was' ->> 'parent_item_id', c -> 'was' ->> 'parent_id'))) OR c -> 'was' ->> 'brand_id' = u.brand_a)) ORDER BY u.seq DESC LIMIT 1 $$;
+/* قيمة قديمة تشير إلى ما حُذف أو دُمج أو وُحّد بعدها: لا تُعاد، ويبقى ما على السجل الآن */
+CREATE OR REPLACE FUNCTION public.wb_unify_dead(p_was jsonb, p_now jsonb) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE c record; here boolean;
+BEGIN
+  FOR c IN SELECT q.t, p_was ->> q.k AS id FROM (VALUES ('entity_id', 'wb_entities'), ('responsible_id', 'wb_individuals'), ('owner_individual_id', 'wb_individuals'), ('follow_council_id', 'wb_councils'), ('workshop_id', 'wb_workshops'), ('brand_id', 'wb_brands'), ('parent_item_id', 'wb_items'),
+      ('parent_id', 'wb_concepts'), ('portfolio_override_id', 'wb_portfolios')) q(k, t) WHERE p_was ->> q.k IS NOT NULL AND p_was -> q.k IS DISTINCT FROM p_now -> q.k LOOP
+    EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I x WHERE x.id = $1 AND to_jsonb(x) ->> ''deleted_at'' IS NULL AND to_jsonb(x) ->> ''unified_into'' IS NULL)', c.t) INTO here USING c.id;
+    IF NOT here THEN RETURN true; END IF;
+  END LOOP;
+  RETURN false;
+END $$;
+
 -- ─── 7) الدوال الست للواجهة ───
 CREATE OR REPLACE FUNCTION public.wb_unify_state() RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
   PERFORM wb_unify_owner();
   RETURN (SELECT jsonb_build_object('not', coalesce(jsonb_agg(jsonb_build_array(u.a, u.b) ORDER BY u.seq) FILTER (WHERE u.state = 'not'), '[]'),
-    'done', coalesce(jsonb_agg(jsonb_build_object('from', u.a, 'into', u.b, 'at', u.at, 'run', u.id, 'brand_from', u.brand_a, 'brand_into', u.brand_b) ORDER BY u.seq) FILTER (WHERE u.state = 'done'), '[]')) FROM wb_unify u);
+    'done', coalesce(jsonb_agg(jsonb_build_object('from', u.a, 'into', u.b, 'at', u.at, 'run', u.id, 'brand_from', u.brand_a, 'brand_into', u.brand_b, 'later', wb_unify_later(u) IS NOT NULL) ORDER BY u.seq) FILTER (WHERE u.state = 'done'), '[]')) FROM wb_unify u);
 END $$;
 CREATE OR REPLACE FUNCTION public.wb_unify_preview(p_from text, p_into text, p_opts jsonb DEFAULT '{}') RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE p jsonb;
@@ -411,8 +457,9 @@ BEGIN
   /* 2 و3: القديم يُؤرشف، ثم يترك ما لا يتكرر */
   shut := jsonb_build_object('status', 'archived', 'archived_at', now(), 'archived_by', auth.uid(), 'archived_batch', 'unify-' || v_run);
   J := wb_unify_put(J, 'wb_items', jsonb_build_object('id', p_from), shut || jsonb_build_object('archived_prev_status', CASE WHEN wb_unify_own(to_jsonb(a)) = 'archived' THEN a.archived_prev_status ELSE wb_unify_own(to_jsonb(a)) END), 'state');
-  was := CASE WHEN a.brand_id IS NOT NULL THEN '{"brand_id":null}' ELSE '{}'::jsonb END || CASE WHEN 'ref_code' = ANY (use) THEN '{"ref_code":null,"ref_code_batch":null}' ELSE '{}'::jsonb END || CASE WHEN 'planner' = ANY (use) THEN '{"planner_project_id":null}' ELSE '{}'::jsonb END;
-  IF was <> '{}' THEN J := wb_unify_put(J, 'wb_items', jsonb_build_object('id', p_from), was, 'state'); END IF;
+  J := wb_unify_put(J, 'wb_items', jsonb_build_object('id', p_from), '{"brand_id":null}', 'brand');      -- كلٌّ في خلية: براند مات لا يحبس الرمز ولا الخطة
+  IF 'ref_code' = ANY (use) THEN J := wb_unify_put(J, 'wb_items', jsonb_build_object('id', p_from), '{"ref_code":null,"ref_code_batch":null}', 'ref_code'); END IF;
+  IF 'planner' = ANY (use) THEN J := wb_unify_put(J, 'wb_items', jsonb_build_object('id', p_from), '{"planner_project_id":null}', 'planner'); END IF;
   /* 4: قيم الباقي */
   FOREACH k IN ARRAY ARRAY['name', 'description'] LOOP IF k = ANY (use) THEN J := wb_unify_put(J, 'wb_items', jsonb_build_object('id', p_into), st -> k, k); END IF; END LOOP;
   final := CASE WHEN 'responsible' = ANY (use) THEN st -> 'responsible' ->> 'responsible_id' ELSE b.responsible_id END;
@@ -482,7 +529,7 @@ END $$;
 
 CREATE OR REPLACE FUNCTION public.wb_unify_undo(p_from text, p_run uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp SET "TimeZone" TO 'UTC' SET lock_timeout TO '5s' AS $$
-DECLARE r wb_unify; e jsonb; row_ jsonb; keep boolean; held text[]; stuck text[] := '{}'; kept jsonb := '{}'; m text; n int;
+DECLARE r wb_unify; e jsonb; row_ jsonb; was jsonb; keep boolean; held text[]; kept jsonb := '{}'; m text; n int; con text; w wb_items; s wb_items;
 BEGIN
   PERFORM wb_unify_owner();
   SELECT * INTO r FROM wb_unify WHERE id = p_run AND a = p_from;
@@ -491,9 +538,8 @@ BEGIN
     SELECT * INTO r FROM wb_unify WHERE id = p_run FOR UPDATE NOWAIT;
   END IF;
   IF r.state IS DISTINCT FROM 'done' THEN RAISE EXCEPTION 'تراجعت عنه من قبل. حدّث الصفحة' USING HINT = 'stale'; END IF;
-  SELECT i.name INTO m FROM wb_unify u JOIN wb_items i ON i.id = u.a WHERE u.state = 'done' AND u.seq > r.seq
-    AND (u.b = r.b OR u.brand_b = r.brand_b OR EXISTS (SELECT 1 FROM jsonb_array_elements(r.cells) c WHERE c ->> 't' = 'wb_items' AND c -> 'k' ->> 'id' = u.a)) ORDER BY u.seq DESC LIMIT 1;
-  IF FOUND THEN RAISE EXCEPTION 'وُحّد «%» بعد ذلك. تراجع عن الأحدث أولاً', m; END IF;
+  m := wb_unify_later(r);
+  IF m IS NOT NULL THEN RAISE EXCEPTION 'وُحّد «%» بعد ذلك. تراجع عن الأحدث أولاً', m; END IF;
   IF NOT EXISTS (SELECT 1 FROM wb_items WHERE id = r.b AND deleted_at IS NULL AND is_active) THEN RAISE EXCEPTION 'لم يعد السجل الموحد موجوداً'; END IF;
   /* قرار لاحق يصحّح قراراً منقولاً: سلسلته كلها تبقى */
   WITH RECURSIVE mv AS (SELECT d.id, d.supersedes_id FROM wb_decisions d WHERE d.id IN (SELECT c -> 'k' ->> 'id' FROM jsonb_array_elements(r.cells) c WHERE c ->> 't' = 'wb_decisions')),
@@ -508,21 +554,45 @@ BEGIN
     END IF;
     EXECUTE format('SELECT to_jsonb(t) FROM public.%1$I t WHERE %2$s', e ->> 't', (SELECT string_agg(format('t.%1$I = (jsonb_populate_record(NULL::public.%2$I, $1)).%1$I', c, e ->> 't'), ' AND ') FROM jsonb_object_keys(e -> 'k') c)) INTO row_ USING e -> 'k';
     keep := row_ IS NULL OR EXISTS (SELECT 1 FROM jsonb_each(e -> 'now') c WHERE row_ -> c.key IS DISTINCT FROM c.value) OR (e ->> 't' = 'wb_decisions' AND e -> 'k' ->> 'id' = ANY (held))
-      OR (e ->> 't' = 'wb_project_phases' AND (EXISTS (SELECT 1 FROM wb_card_reqs q WHERE q.phase_id = e -> 'k' ->> 'id') OR EXISTS (SELECT 1 FROM wb_card_updates q WHERE q.gate_id = e -> 'k' ->> 'id')));
+      OR (e ->> 't' = 'wb_project_phases' AND (EXISTS (SELECT 1 FROM wb_card_reqs q WHERE q.phase_id = e -> 'k' ->> 'id') OR EXISTS (SELECT 1 FROM wb_card_updates q WHERE q.gate_id = e -> 'k' ->> 'id')))
+      OR wb_unify_dead(e -> 'was', e -> 'now');
+    was := e -> 'was';
+    IF was ->> 'phase_id' IS NOT NULL AND NOT EXISTS (SELECT 1 FROM wb_project_phases q WHERE q.id = was ->> 'phase_id') THEN was := was || '{"phase_id":null}'; END IF;      -- حُذفت مرحلتها: تعود المهمة بلا مرحلة
     IF NOT keep THEN
       BEGIN
-        keep := wb_unify_put('[]', e ->> 't', e -> 'k', e -> 'was', '') = '[]' AND e -> 'was' <> e -> 'now';
+        keep := wb_unify_put('[]', e ->> 't', e -> 'k', was, '') = '[]' AND was <> e -> 'now';
       EXCEPTION
-        WHEN unique_violation THEN RAISE EXCEPTION 'استُعمل «%» في عمل آخر بعد التوحيد. غيّره ثم أعد', coalesce(CASE WHEN e ->> 't' = 'wb_items' THEN coalesce(e -> 'was' ->> 'ref_code', wb_unify_name('entity', coalesce(e -> 'was' ->> 'entity_id', row_ ->> 'entity_id'))) END, row_ ->> 'name', '');
+        WHEN unique_violation THEN      -- يُسمّى ما منعه حقاً، لا أول قيمة في الخلية
+          GET STACKED DIAGNOSTICS con = CONSTRAINT_NAME;
+          IF con = 'uq_wb_items_brand_entity' THEN row_ := row_ || was;
+            SELECT format('للبراند «%s» عمل آخر لهذه الجهة: «%s». غيّر أحدهما ثم أعد', wb_unify_name('brand', i.brand_id), i.name) INTO m FROM wb_items i WHERE i.brand_id = row_ ->> 'brand_id' AND i.entity_id = row_ ->> 'entity_id' AND i.is_active AND i.id <> row_ ->> 'id' ORDER BY i.id COLLATE "C" LIMIT 1;
+            RAISE EXCEPTION '%', m;
+          ELSIF con = 'wb_items_one_brand_card' THEN RAISE EXCEPTION 'للبراند «%» بطاقة أخرى في الخطة. غيّر أحدهما ثم أعد', wb_unify_name('brand', was ->> 'brand_id'); END IF;
+          RAISE EXCEPTION 'استُعمل «%» في عمل آخر بعد التوحيد. غيّره ثم أعد', coalesce(was ->> 'ref_code', was ->> 'planner_project_id', row_ ->> 'name', '');
         WHEN check_violation OR exclusion_violation OR foreign_key_violation THEN keep := true;      -- قيمة لم تعد مقبولة: تبقى كما هي وتُعدّ
       END;
     END IF;
-    IF keep THEN
-      kept := jsonb_set(kept, ARRAY[e ->> 'w'], to_jsonb(coalesce((kept ->> (e ->> 'w'))::int, 0) + 1));
-      IF e ->> 't' = 'wb_project_phases' THEN stuck := stuck || (e -> 'k' ->> 'id'); END IF;
-    END IF;
+    IF keep THEN kept := jsonb_set(kept, ARRAY[e ->> 'w'], to_jsonb(coalesce((kept ->> (e ->> 'w'))::int, 0) + 1)); END IF;
   END LOOP;
-  IF stuck <> '{}' THEN UPDATE wb_tasks SET phase_id = NULL WHERE link_level = 'item' AND link_id = r.a AND phase_id = ANY (stuck); END IF;
+  /* مهمة ومرحلتها افترقتا بالتراجع: المهمة على عملها بلا مرحلة ليست له */
+  UPDATE wb_tasks t SET phase_id = NULL WHERE t.link_level = 'item' AND t.link_id IN (r.a, r.b) AND t.phase_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM wb_project_phases p WHERE p.id = t.phase_id AND p.item_id = t.link_id)
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(r.cells) c WHERE (c ->> 't', c -> 'k' ->> 'id') IN (('wb_tasks', t.id), ('wb_project_phases', t.phase_id)));
+  GET DIAGNOSTICS n = ROW_COUNT; IF n > 0 THEN kept := kept || jsonb_build_object('task_phases', n); END IF;
+  /* مكان القديم كما هو الآن. فإن حُذف ما فوقه وهو مخفي أخذ مكان السجل الباقي، ولا يعود إلى محذوف */
+  SELECT * INTO w FROM wb_items WHERE id = r.a; row_ := jsonb_build_object('parent_item_id', w.parent_item_id, 'parent_id', w.parent_id, 'portfolio_override_id', w.portfolio_override_id);
+  SELECT jsonb_object_agg(c.key, CASE WHEN wb_unify_dead(jsonb_build_object(c.key, c.value), '{}') THEN 'null' ELSE c.value END) INTO was FROM jsonb_each(row_) c;
+  IF was <> row_ THEN
+    w := jsonb_populate_record(w, was);
+    IF wb_resolve_home(w) ->> 'portfolio' IS NULL THEN
+      SELECT * INTO s FROM wb_items WHERE id = r.b;
+      SELECT jsonb_object_agg(c.key, CASE WHEN c.value = to_jsonb(r.a) OR (c.key = 'parent_item_id' AND w.entity_type = 'منتج') OR wb_unify_dead(jsonb_build_object(c.key, c.value), '{}') THEN 'null' ELSE c.value END) INTO was
+        FROM jsonb_each(jsonb_build_object('parent_item_id', s.parent_item_id, 'parent_id', s.parent_id, 'portfolio_override_id', s.portfolio_override_id)) c;
+      w := jsonb_populate_record(w, was);
+      IF wb_resolve_home(w) ->> 'portfolio' IS NULL THEN w.portfolio_override_id := wb_resolve_home(s) ->> 'portfolio'; END IF;
+    END IF;
+    UPDATE wb_items SET parent_item_id = w.parent_item_id, parent_id = w.parent_id, portfolio_override_id = w.portfolio_override_id WHERE id = r.a;
+    kept := jsonb_set(kept, '{place}', to_jsonb(coalesce((kept ->> 'place')::int, 0) + 1));
+  END IF;
   UPDATE wb_unify SET state = 'undone', undone_by = auth.uid(), undone_at = now() WHERE id = r.id;
   RETURN jsonb_build_object('ok', true, 'kept', (SELECT coalesce(jsonb_agg(jsonb_build_object('what', c.key, 'n', c.value) ORDER BY c.key COLLATE "C"), '[]') FROM jsonb_each(kept) c))
     || CASE WHEN r.note ? 'restored' THEN jsonb_build_object('note', format('جاء التوحيد من نسخة احتياطية، فلا نعرف ما نُقل. يبقى «%s» مؤرشفاً وتستطيع استعادته', wb_unify_name('item', r.a))) ELSE '{}' END;
@@ -565,10 +635,12 @@ EXCEPTION WHEN lock_not_available THEN RAISE EXCEPTION 'المنصة مشغول�
 END $$;
 
 -- ─── 8) الحراسة ───
+/* اسم العمل لمن يقرأ المنصة ويرى مكانه. والحساب بلا دور يكتب إشارة فيُرفض، ولا يُقال له الاسم */
+CREATE OR REPLACE FUNCTION public.wb_unify_shown(w public.wb_items) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT CASE WHEN wb_can_read() AND wb_home_allowed(w, false) THEN w.name ELSE 'سجل لا تصل إليه' END $$;
 /* النص لمن يعدّل أو يحذف سجلاً موحّداً أو باقياً، أو null. ولا يسمّي سجلاً لا يراه السائل */
 CREATE OR REPLACE FUNCTION public.wb_unify_said(p_what text, p_id text) RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE o text; w wb_items; n text; d text;
-  see CONSTANT text := 'سجل لا تصل إليه';
+DECLARE o text; w wb_items; n text; d text; see CONSTANT text := 'سجل لا تصل إليه';
 BEGIN
   IF p_what = 'wb_brands' THEN
     SELECT CASE WHEN wb_can_read() THEN b.name END, CASE WHEN wb_can_read() THEN s.name END, b.unified_into INTO n, d, o FROM wb_brands b LEFT JOIN wb_brands s ON s.id = b.unified_into WHERE b.id = p_id;
@@ -578,15 +650,15 @@ BEGIN
   END IF;
   IF p_what = 'wb_concepts' THEN
     SELECT * INTO w FROM wb_items i WHERE i.parent_id = p_id AND (i.unified_into IS NOT NULL OR EXISTS (SELECT 1 FROM wb_items s WHERE s.unified_into = i.id)) ORDER BY i.id LIMIT 1;
-    RETURN CASE WHEN FOUND THEN format('فيه عمل موحّد: «%s». تراجع عن التوحيد قبل الحذف', CASE WHEN wb_home_allowed(w, false) THEN w.name ELSE see END) END;
+    RETURN CASE WHEN FOUND THEN format('فيه عمل موحّد: «%s». تراجع عن التوحيد قبل الحذف', wb_unify_shown(w)) END;
   END IF;
   SELECT * INTO w FROM wb_items WHERE id = p_id;
   IF w.unified_into IS NOT NULL THEN
-    n := CASE WHEN wb_home_allowed(w, false) THEN w.name ELSE see END; SELECT * INTO w FROM wb_items WHERE id = w.unified_into;
-    RETURN format('وُحّد «%s» في «%s». تراجع عن التوحيد أولاً', n, CASE WHEN wb_home_allowed(w, false) THEN w.name ELSE see END);
+    n := wb_unify_shown(w); SELECT * INTO w FROM wb_items WHERE id = w.unified_into;
+    RETURN format('وُحّد «%s» في «%s». تراجع عن التوحيد أولاً', n, wb_unify_shown(w));
   END IF;
   SELECT * INTO w FROM wb_items WHERE unified_into = p_id ORDER BY id LIMIT 1;
-  RETURN CASE WHEN FOUND THEN format('وُحّد فيه «%s». تراجع عن التوحيد قبل الحذف', CASE WHEN wb_home_allowed(w, false) THEN w.name ELSE see END) END;
+  RETURN CASE WHEN FOUND THEN format('وُحّد فيه «%s». تراجع عن التوحيد قبل الحذف', wb_unify_shown(w)) END;
 END $$;
 /* ليست SECURITY DEFINER عمداً: current_user يفرّق بين الواجهة ودوال القاعدة */
 CREATE OR REPLACE FUNCTION public.wb_unify_guard() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
@@ -599,9 +671,9 @@ BEGIN
   IF NOT client THEN RETURN NEW; END IF;
   IF TG_TABLE_NAME <> 'wb_concepts' THEN
     IF TG_OP = 'INSERT' THEN NEW.unified_into := NULL; RETURN NEW; END IF;
-    IF OLD.unified_into IS NOT NULL THEN      -- دمج جهتين يكتب الجهة على المؤرشف أيضاً، فهي وحدها تمر
+    IF OLD.unified_into IS NOT NULL THEN      -- دمج جهتين ونقل ما فوقه (منتج أو مفهوم أو محفظة) يكتبان عليه مع أهله: الجهة والمكان وحدهما يمران، فيعود «تراجع» إلى مكان حي
       SELECT array_agg(n.key) INTO ks FROM jsonb_each(to_jsonb(NEW)) n WHERE n.key <> 'updated_at' AND n.value IS DISTINCT FROM to_jsonb(OLD) -> n.key;
-      IF ks IS NOT NULL AND (ks <> '{entity_id}' OR TG_TABLE_NAME <> 'wb_items') THEN RAISE EXCEPTION '%', wb_unify_said(TG_TABLE_NAME, OLD.id) USING HINT = 'unified'; END IF;
+      IF ks IS NOT NULL AND (NOT ks <@ '{entity_id,parent_id,parent_item_id,portfolio_override_id}' OR TG_TABLE_NAME <> 'wb_items') THEN RAISE EXCEPTION '%', wb_unify_said(TG_TABLE_NAME, OLD.id) USING HINT = 'unified'; END IF;
       RETURN NEW;
     END IF;
     IF NEW.unified_into IS NOT NULL THEN RAISE EXCEPTION 'التوحيد من زره وحده' USING HINT = 'unified'; END IF;
@@ -635,9 +707,9 @@ BEGIN
       CONTINUE WHEN here;
     END IF;
     IF TG_ARGV[0] = 'refuse' THEN
-      IF brand THEN RAISE EXCEPTION 'وُحّد «%» في «%». افتح السجل الموحد', wb_unify_name('brand', id_), wb_unify_name('brand', dst) USING HINT = 'unified'; END IF;
-      SELECT * INTO w FROM wb_items WHERE id = id_; c := CASE WHEN wb_home_allowed(w, false) THEN w.name ELSE 'سجل لا تصل إليه' END; SELECT * INTO w FROM wb_items WHERE id = dst;
-      RAISE EXCEPTION 'وُحّد «%» في «%». افتح السجل الموحد', c, CASE WHEN wb_home_allowed(w, false) THEN w.name ELSE 'سجل لا تصل إليه' END USING HINT = 'unified';
+      IF brand THEN RAISE EXCEPTION 'وُحّد «%» في «%». افتح السجل الموحد', CASE WHEN wb_can_read() THEN wb_unify_name('brand', id_) ELSE 'سجل لا تصل إليه' END, CASE WHEN wb_can_read() THEN wb_unify_name('brand', dst) ELSE 'سجل لا تصل إليه' END USING HINT = 'unified'; END IF;
+      SELECT * INTO w FROM wb_items WHERE id = id_; c := wb_unify_shown(w); SELECT * INTO w FROM wb_items WHERE id = dst;
+      RAISE EXCEPTION 'وُحّد «%» في «%». افتح السجل الموحد', c, wb_unify_shown(w) USING HINT = 'unified';
     END IF;
     NEW := jsonb_populate_record(NEW, jsonb_build_object(c, dst));
     IF TG_TABLE_NAME = 'wb_tasks' AND n ->> 'phase_id' IS NOT NULL AND NOT EXISTS (SELECT 1 FROM wb_project_phases p WHERE p.id = n ->> 'phase_id' AND p.item_id = dst) THEN NEW := jsonb_populate_record(NEW, '{"phase_id":null}'); END IF;
@@ -719,7 +791,10 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'البطاقة غير موجودة'; END IF;
   SELECT count(*), count(*) FILTER (WHERE item_id = p_item) INTO here, mine FROM wb_card_reqs WHERE id = ANY (ids);
   IF here > 0 THEN
-    IF here = cardinality(ids) AND mine = here THEN RETURN jsonb_build_object('kind', 'req_add', 'item', p_item, 'ids', to_jsonb(ids)); END IF;
+    IF here = cardinality(ids) AND mine = here AND NOT EXISTS (      -- هو نفسه كما أُرسل. وتعديل بعد رد ضائع لا يُبتلع صامتاً
+      SELECT 1 FROM jsonb_array_elements(p_rows) x JOIN wb_card_reqs r ON r.id = x ->> 'id' LEFT JOIN wb_councils k ON k.id = r.council_id
+       WHERE r.deleted_at IS NOT NULL OR (r.kind, r.title, r.phase_id, r.council_id, r.offer_on) IS DISTINCT FROM (x ->> 'kind', wb_card_text(x ->> 'title', 80, 'العنوان'), nullif(x ->> 'gate', ''), nullif(x ->> 'council', ''), nullif(x ->> 'offer', '')::date)
+          OR r.needed::int IS DISTINCT FROM nullif(nullif(x ->> 'needed', '')::int, CASE WHEN r.needed IS NULL THEN coalesce(k.seat_count, 6) END)) THEN RETURN jsonb_build_object('kind', 'req_add', 'item', p_item, 'ids', to_jsonb(ids)); END IF;
     RAISE EXCEPTION '%', stale USING HINT = 'stale';
   END IF;
   PERFORM 1 FROM wb_project_phases WHERE item_id = p_item AND id IN (SELECT x ->> 'gate' FROM jsonb_array_elements(p_rows) x) ORDER BY id FOR KEY SHARE;
@@ -795,7 +870,7 @@ END $$;
 /* «غيّر الموعد»: اليوم المؤكد يعود إلى صاحب البطاقة بسبب يعرفه. الأقفال: البوابة ثم المطلوب ثم السطر، كما في wb_card_dates */
 CREATE OR REPLACE FUNCTION public.wb_card_reopen(p_req text, p_entry text, p_offer date)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE q wb_card_reqs; q2 wb_card_reqs; g wb_project_phases; e wb_card_entries; moved boolean := false; stale CONSTANT text := 'تغيّر المطلوب. حدّث الصفحة'; today date := (now() AT TIME ZONE 'Asia/Riyadh')::date;
+DECLARE q wb_card_reqs; q2 wb_card_reqs; g wb_project_phases; e wb_card_entries; memo jsonb; moved boolean := false; stale CONSTANT text := 'تغيّر المطلوب. حدّث الصفحة'; today date := (now() AT TIME ZONE 'Asia/Riyadh')::date;
 BEGIN
   SELECT * INTO q FROM wb_card_reqs WHERE id = p_req AND kind = 'dates' AND deleted_at IS NULL;
   IF q.id IS NULL THEN RAISE EXCEPTION 'المطلوب غير موجود'; END IF;
@@ -806,18 +881,28 @@ BEGIN
   SELECT * INTO q2 FROM wb_card_reqs WHERE id = q.id FOR UPDATE;
   SELECT * INTO e FROM wb_card_entries WHERE id = p_entry AND req_id = q.id FOR UPDATE;
   IF q2.id IS NULL OR q2.deleted_at IS NOT NULL OR (q2.item_id, q2.kind) IS DISTINCT FROM (q.item_id, q.kind) OR q2.phase_id IS DISTINCT FROM q.phase_id OR e.state IS DISTINCT FROM 'confirmed' THEN RAISE EXCEPTION '%', stale USING HINT = 'stale'; END IF;
+  SELECT jsonb_build_object('orig_start', m.orig_start, 'orig_end', m.orig_end, 'since', m.since) INTO memo FROM wb_card_gate_memo m WHERE m.phase_id = g.id;      -- تراجع آخر قد يمحو الذاكرة قبل تراجع هذا
   IF g.id IS NOT NULL THEN moved := wb_card_gate_again(g.id, e.id); SELECT * INTO g FROM wb_project_phases WHERE id = g.id; END IF;
   UPDATE wb_card_entries SET state = 'returned', reason = 'تغيّر الموعد. اختر من جديد', decided_by = auth.uid(), decided_at = now() WHERE id = e.id;
   UPDATE wb_card_reqs SET offer_on = p_offer WHERE id = q.id;
   RETURN jsonb_build_object('gate', CASE WHEN g.id IS NULL THEN NULL WHEN moved THEN 'moved' ELSE 'kept' END, 'gate_on', g.end_date,
-    'undo', jsonb_build_object('kind', 'reopen', 'req', q.id, 'entry', e.id, 'decided_at', e.decided_at, 'offer', p_offer, 'offer_was', q2.offer_on));
+    'undo', jsonb_build_object('kind', 'reopen', 'req', q.id, 'entry', e.id, 'decided_at', e.decided_at, 'offer', p_offer, 'offer_was', q2.offer_on, 'memo', memo));
 END $$;
 
 CREATE OR REPLACE FUNCTION public.wb_card_undo(p jsonb)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE q wb_card_reqs; g text; e wb_card_entries; ids text[];
+DECLARE q wb_card_reqs; g text; e wb_card_entries; ids text[]; k wb_asks;
 BEGIN
-  IF coalesce(p ->> 'kind', '') NOT IN ('req_add', 'req_remove', 'reopen') THEN PERFORM wb_card_undo_119(p); RETURN; END IF;
+  IF coalesce(p ->> 'kind', '') NOT IN ('req_add', 'req_remove', 'reopen', 'ask_reply') THEN PERFORM wb_card_undo_119(p); RETURN; END IF;
+  IF p ->> 'kind' = 'ask_reply' THEN
+    SELECT * INTO k FROM wb_asks WHERE id = p ->> 'ask';
+    IF k.id IS NULL THEN RAISE EXCEPTION 'الطلب غير موجود'; END IF;
+    PERFORM wb_card_gate(k.item_id);
+    UPDATE wb_asks SET reply = wb_card_text(p ->> 'reply', 300, 'الرد'), reply_by = CASE WHEN p ->> 'reply' IS NULL THEN NULL ELSE auth.uid() END, reply_at = CASE WHEN p ->> 'reply' IS NULL THEN NULL ELSE least(coalesce((p ->> 'reply_at')::timestamptz, now()), now()) END
+     WHERE id = k.id AND reply_by = auth.uid() AND reply = p ->> 'said';
+    IF NOT FOUND THEN RAISE EXCEPTION 'تغيّر الرد بعدك'; END IF;
+    RETURN;
+  END IF;
   IF p ->> 'kind' = 'req_add' THEN
     PERFORM wb_card_gate(p ->> 'item');
     SELECT array_agg(z.id) INTO ids FROM (SELECT r.id FROM wb_card_reqs r WHERE r.item_id = p ->> 'item' AND p -> 'ids' ? r.id AND r.deleted_at IS NULL ORDER BY r.id FOR UPDATE) z;
@@ -844,25 +929,45 @@ BEGIN
      OR EXISTS (SELECT 1 FROM wb_card_entries x WHERE x.req_id = q.id AND x.id <> e.id AND (x.state IN ('proposed', 'confirmed') OR x.created_at > e.decided_at)) THEN RAISE EXCEPTION 'تغيّر الموعد بعد فعلك'; END IF;
   UPDATE wb_card_entries SET state = 'confirmed', reason = NULL, decided_at = least(coalesce((p ->> 'decided_at')::timestamptz, now()), now()) WHERE id = e.id;
   UPDATE wb_card_reqs SET offer_on = nullif(p ->> 'offer_was', '')::date WHERE id = q.id AND offer_on IS NOT DISTINCT FROM nullif(p ->> 'offer', '')::date;
+  IF jsonb_typeof(p -> 'memo') = 'object' THEN      -- تراجع آخر أعاد البوابة إلى أصلها ومحا ذاكرتها: تُكتب من جديد إن كانت على الأصل نفسه
+    INSERT INTO wb_card_gate_memo (phase_id, orig_start, orig_end, set_start, set_end, since)
+      SELECT x.id, x.start_date, x.end_date, x.start_date, x.end_date, least((p -> 'memo' ->> 'since')::timestamptz, (SELECT y.decided_at FROM wb_card_entries y WHERE y.id = e.id)) FROM wb_project_phases x
+       WHERE x.id = g AND x.end_date IS NOT NULL AND x.status IS DISTINCT FROM 'completed' AND (x.start_date, x.end_date) IS NOT DISTINCT FROM ((p -> 'memo' ->> 'orig_start')::date, (p -> 'memo' ->> 'orig_end')::date) ON CONFLICT (phase_id) DO NOTHING;
+  END IF;
   IF g IS NOT NULL THEN PERFORM wb_card_gate_again(g, NULL); END IF;
 END $$;
 
--- ─── 11) «اطلب تعديلاً»: على السطر الذي يكتبه الإرسال نفسه. الملفوفتان نصّهما في v6_119 ───
+-- ─── 11) «اطلب تعديلاً»: في جدوله، من الإرسال نفسه. الملفوفتان نصّهما في v6_119 ───
+/* رد المكتب على طلب: لصاحبه وحده. ولا يُكتب فوق رد زميل لم يره */
+CREATE OR REPLACE FUNCTION public.wb_card_ask_reply(p_ask text, p_text text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE k wb_asks; said text := wb_card_text(p_text, 300, 'الرد');
+BEGIN
+  SELECT * INTO k FROM wb_asks WHERE id = p_ask;
+  IF k.id IS NULL THEN RAISE EXCEPTION 'الطلب غير موجود'; END IF;
+  PERFORM wb_card_gate(k.item_id);
+  IF said IS NULL THEN RAISE EXCEPTION 'اكتب الرد' USING HINT = 'invalid'; END IF;
+  SELECT * INTO k FROM wb_asks WHERE id = p_ask FOR UPDATE;
+  IF k.reply IS NOT NULL AND k.reply_by IS DISTINCT FROM auth.uid() THEN RAISE EXCEPTION 'رد زميلك على هذا الطلب. حدّث الصفحة' USING HINT = 'stale'; END IF;
+  UPDATE wb_asks SET reply = said, reply_by = auth.uid(), reply_at = now() WHERE id = k.id;
+  RETURN jsonb_build_object('kind', 'ask_reply', 'ask', k.id, 'said', said, 'reply', k.reply, 'reply_at', k.reply_at);
+END $$;
 CREATE OR REPLACE FUNCTION public.wb_card_write(p_item text, p_person text, p_channel text, p_card jsonb, p_key uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE v_ask text := CASE WHEN p_channel = 'link' THEN wb_card_text(p_card ->> 'ask', 300, 'الطلب') END; r jsonb;
+DECLARE v_ask text := CASE WHEN p_channel = 'link' THEN wb_card_text(p_card ->> 'ask', 300, 'الطلب') END; r jsonb := '[]';
 BEGIN
-  r := wb_card_write_119(p_item, p_person, p_channel, p_card - 'ask', p_key);
-  IF v_ask IS NOT NULL THEN UPDATE wb_card_updates SET ask = v_ask WHERE send_key = p_key AND item_id = p_item; END IF;
+  IF v_ask IS NULL OR p_card - 'ask' - 'id' <> '{}' THEN r := wb_card_write_119(p_item, p_person, p_channel, p_card - 'ask', p_key); END IF;      -- طلب وحده ليس تحديث الأسبوع، فلا سطر «لا جديد»
+  IF v_ask IS NOT NULL AND NOT EXISTS (SELECT 1 FROM wb_asks q WHERE q.item_id = p_item AND q.person_id = p_person AND q.text = v_ask AND q.reply IS NULL) THEN      -- ضاع الرد فأُعيد: طلب واحد ينتظر
+    INSERT INTO wb_asks (item_id, person_id, channel, send_key, text) VALUES (p_item, p_person, 'link', p_key, v_ask) ON CONFLICT (send_key, item_id) DO NOTHING;
+  END IF;
   RETURN r;
 END $$;
-/* asks: طلباته هو وحده، أحدث خمسة. وmine_at بلا ما هو طلب وحده، فالطلب ليس تحديث الأسبوع */
+/* asks: طلباته هو وحده برد كل منها، أحدث خمسة. ولا تظهر في updates */
 CREATE OR REPLACE FUNCTION public.wb_card_view(p_person text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT coalesce(jsonb_agg(c.x || jsonb_build_object(
-    'mine_at', (SELECT max(m.at) FROM wb_card_updates m WHERE m.item_id = c.x ->> 'id' AND m.person_id = p_person AND NOT (m.nothing AND m.ask IS NOT NULL)),
-    'asks', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('at', u.at, 'key', u.send_key, 'text', u.ask, 'reply', u.reply, 'reply_at', u.reply_at)) ORDER BY u.at DESC, u.id), '[]')
-               FROM (SELECT * FROM wb_card_updates y WHERE y.item_id = c.x ->> 'id' AND y.person_id = p_person AND y.channel = 'link' AND y.ask IS NOT NULL ORDER BY y.at DESC, y.id LIMIT 5) u)
+    'asks', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('at', u.at, 'key', u.send_key, 'text', u.text, 'reply', u.reply, 'reply_at', u.reply_at)) ORDER BY u.at DESC, u.id), '[]')
+               FROM (SELECT * FROM wb_asks y WHERE y.item_id = c.x ->> 'id' AND y.person_id = p_person AND y.channel = 'link' ORDER BY y.at DESC, y.id LIMIT 5) u)
     ) ORDER BY c.o), '[]')
   FROM jsonb_array_elements(wb_card_view_119(p_person)) WITH ORDINALITY c(x, o);      -- 'head' و'offer' من هناك كما هما: تحقق v6_119 يبحث عنهما وعن 'key' في هذا النص
 $$;
@@ -870,12 +975,12 @@ $$;
 -- ─── 12) الصلاحيات ───
 DO $$ DECLARE f regprocedure; BEGIN
   FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND (p.proname LIKE 'wb\_unify\_%' OR p.proname IN ('wb_card_write', 'wb_card_view', 'wb_card_undo', 'wb_card_write_119', 'wb_card_view_119', 'wb_card_undo_119',
-      'wb_card_req_add', 'wb_card_req_remove', 'wb_card_removed', 'wb_card_reopen', 'wb_card_gate_again')) LOOP
+      'wb_card_req_add', 'wb_card_req_remove', 'wb_card_removed', 'wb_card_reopen', 'wb_card_gate_again', 'wb_card_ask_reply')) LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM public, anon, authenticated, service_role', f);
   END LOOP;
 END $$;
 GRANT EXECUTE ON FUNCTION public.wb_unify_state(), public.wb_unify_preview(text, text, jsonb), public.wb_unify_do(text, text, jsonb, jsonb, text), public.wb_unify_undo(text, uuid), public.wb_unify_not(text, text, boolean), public.wb_unify_mark(jsonb),
-  public.wb_card_undo(jsonb), public.wb_card_req_add(text, jsonb), public.wb_card_req_remove(text, jsonb), public.wb_card_removed(text), public.wb_card_reopen(text, text, date) TO authenticated;
+  public.wb_card_undo(jsonb), public.wb_card_req_add(text, jsonb), public.wb_card_req_remove(text, jsonb), public.wb_card_removed(text), public.wb_card_reopen(text, text, date), public.wb_card_ask_reply(text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.wb_unify_said(text, text) TO authenticated, service_role;      -- نص الحراسة: يستدعيه زناد يعمل بصلاحية الكاتب، ولا يسمّي ما لا يراه
 
 NOTIFY pgrst, 'reload schema';
@@ -883,26 +988,30 @@ COMMIT;
 
 -- التحقق: صف واحد، وكل خانة true (وهو نفسه docs/sql/v6_120_verify.sql)
 SELECT
-  (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND (table_name, column_name) IN (('wb_items','unified_into'),('wb_brands','unified_into'),('wb_card_updates','ask'))) = 3 AS columns_ok,
+  (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND (table_name, column_name) IN (('wb_items','unified_into'),('wb_brands','unified_into'))) = 2 AS columns_ok,
   (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.wb_unify'::regclass)
     AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'wb_unify')
     AND NOT has_table_privilege('anon', 'public.wb_unify', 'SELECT,INSERT,UPDATE,DELETE') AND NOT has_table_privilege('authenticated', 'public.wb_unify', 'SELECT,INSERT,UPDATE,DELETE')
     AND NOT has_table_privilege('service_role', 'public.wb_unify', 'SELECT,INSERT,UPDATE,DELETE')
     AND NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'wb_unify')
     AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.wb_unify'::regclass AND tgname = 'wb_audit_trg') AS unify_closed,
+  (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.wb_asks'::regclass)
+    AND (SELECT count(*) = 2 AND bool_and((cmd = 'SELECT' AND position('wb_card_can(item_id, true)' IN qual) > 0) OR (cmd = 'INSERT' AND position('owner' IN with_check) > 0)) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'wb_asks')
+    AND NOT has_table_privilege('anon', 'public.wb_asks', 'SELECT,INSERT,UPDATE,DELETE') AND has_table_privilege('authenticated', 'public.wb_asks', 'SELECT') AND NOT has_table_privilege('authenticated', 'public.wb_asks', 'UPDATE,DELETE')
+    AND (NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime' AND NOT puballtables) OR EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'wb_asks')) AS asks_ok,
   (SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('wb_items_unified', 'wb_brands_unified', 'wb_unify_done', 'wb_unify_not')) = 4 AS indexes_ok,
   (SELECT bool_and(has_function_privilege('authenticated', f, 'EXECUTE') AND NOT has_function_privilege('anon', f, 'EXECUTE') AND NOT has_function_privilege('service_role', f, 'EXECUTE')) FROM unnest(ARRAY[
      'public.wb_unify_state()', 'public.wb_unify_preview(text,text,jsonb)', 'public.wb_unify_do(text,text,jsonb,jsonb,text)', 'public.wb_unify_undo(text,uuid)', 'public.wb_unify_not(text,text,boolean)', 'public.wb_unify_mark(jsonb)',
-     'public.wb_card_undo(jsonb)', 'public.wb_card_req_add(text,jsonb)', 'public.wb_card_req_remove(text,jsonb)', 'public.wb_card_removed(text)', 'public.wb_card_reopen(text,text,date)']) f)
+     'public.wb_card_undo(jsonb)', 'public.wb_card_req_add(text,jsonb)', 'public.wb_card_req_remove(text,jsonb)', 'public.wb_card_removed(text)', 'public.wb_card_reopen(text,text,date)', 'public.wb_card_ask_reply(text,text)']) f)
     AND (SELECT NOT bool_or(has_function_privilege(r, f, 'EXECUTE')) FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) r, unnest(ARRAY[
      'public.wb_unify_plan(text,text,jsonb)', 'public.wb_unify_put(jsonb,text,jsonb,jsonb,text,text[])', 'public.wb_unify_lock(text,text,boolean,boolean,public.wb_unify)', 'public.wb_unify_name(text,text)', 'public.wb_unify_money(text)',
-     'public.wb_unify_who(jsonb)', 'public.wb_unify_third(text,text,text,text)', 'public.wb_unify_place(public.wb_items)', 'public.wb_unify_ref()', 'public.wb_unify_guard()',
+     'public.wb_unify_who(jsonb)', 'public.wb_unify_third(text,text,text,text)', 'public.wb_unify_place(public.wb_items)', 'public.wb_unify_ref()', 'public.wb_unify_guard()', 'public.wb_unify_shown(public.wb_items)', 'public.wb_unify_later(public.wb_unify)', 'public.wb_unify_dead(jsonb,jsonb)',
      'public.wb_card_write(text,text,text,jsonb,uuid)', 'public.wb_card_view(text)', 'public.wb_card_write_119(text,text,text,jsonb,uuid)', 'public.wb_card_view_119(text)', 'public.wb_card_undo_119(jsonb)', 'public.wb_card_gate_again(text,text)']) f) AS functions_ok,
   (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled <> 'D' AND tgname = 'aa_wb_unify_guard') = 3
     AND (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled <> 'D' AND tgname = 'aa_wb_unify_ref') = 15 AS guards_ok,
   position('wb.unify_ctx' IN pg_get_functiondef('public.wb_decisions_stamp()'::regprocedure)) > 0 AND NOT (SELECT prosecdef FROM pg_proc WHERE oid = 'public.wb_decisions_stamp()'::regprocedure) AS decisions_ok,
-  position('''asks''' IN pg_get_functiondef('public.wb_card_view(text)'::regprocedure)) > 0 AND position('v_ask' IN pg_get_functiondef('public.wb_card_write(text,text,text,jsonb,uuid)'::regprocedure)) > 0
-    AND position('req_add' IN pg_get_functiondef('public.wb_card_undo(jsonb)'::regprocedure)) > 0 AS wrappers_ok,
+  position('''asks''' IN pg_get_functiondef('public.wb_card_view(text)'::regprocedure)) > 0 AND position('wb_asks' IN pg_get_functiondef('public.wb_card_write(text,text,text,jsonb,uuid)'::regprocedure)) > 0
+    AND position('ask_reply' IN pg_get_functiondef('public.wb_card_undo(jsonb)'::regprocedure)) > 0 AS wrappers_ok,
   NOT EXISTS (SELECT 1 FROM public.wb_items i WHERE i.unified_into IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.wb_items p WHERE p.id = i.unified_into AND p.unified_into IS NULL))
     AND NOT EXISTS (SELECT 1 FROM public.wb_brands i WHERE i.unified_into IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.wb_brands p WHERE p.id = i.unified_into AND p.unified_into IS NULL))
     AND NOT EXISTS (SELECT 1 FROM public.wb_unify u LEFT JOIN public.wb_items i ON i.id = u.a WHERE u.state = 'done' AND i.unified_into IS DISTINCT FROM u.b) AS pairs_ok;

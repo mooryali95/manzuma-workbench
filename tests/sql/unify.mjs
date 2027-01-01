@@ -10,12 +10,12 @@ const BREAKS = {
   answers: ["IF FOUND THEN RAISE EXCEPTION 'اختر قيمة «%»', m; END IF;", ''],
   unknown: ["IF EXISTS (SELECT 1 FROM jsonb_object_keys(pick) q(key) WHERE NOT asks", "IF false AND EXISTS (SELECT 1 FROM jsonb_object_keys(pick) q(key) WHERE NOT asks"],
   owner: ["IF public.wb_current_role() IS DISTINCT FROM 'owner' THEN RAISE EXCEPTION 'التوحيد للمالك وحده'", "IF false THEN RAISE EXCEPTION 'التوحيد للمالك وحده'"],
-  guard: ["IF ks IS NOT NULL AND (ks <> '{entity_id}' OR TG_TABLE_NAME <> 'wb_items') THEN", 'IF false THEN'],
+  guard: ["IF ks IS NOT NULL AND (NOT ks <@ '{entity_id,parent_id,parent_item_id,portfolio_override_id}' OR TG_TABLE_NAME <> 'wb_items') THEN", 'IF false THEN'],
   guard_set: ["IF NEW.unified_into IS NOT NULL THEN RAISE EXCEPTION 'التوحيد من زره وحده'", "IF false THEN RAISE EXCEPTION 'التوحيد من زره وحده'"],
   guard_trash: ["IF TG_OP = 'UPDATE' AND NEW.deleted_at IS NOT NULL AND OLD.deleted_at IS NULL THEN", 'IF false THEN'],
   guard_delete: ["m := wb_unify_said(TG_TABLE_NAME, OLD.id); IF m IS NOT NULL THEN RAISE EXCEPTION '%', m USING ERRCODE = '23503', HINT = 'unified'; END IF;", ''],
   still: ["keep := row_ IS NULL OR EXISTS (SELECT 1 FROM jsonb_each(e -> 'now') c WHERE row_ -> c.key IS DISTINCT FROM c.value)", 'keep := row_ IS NULL'],
-  order: ["IF FOUND THEN RAISE EXCEPTION 'وُحّد «%» بعد ذلك. تراجع عن الأحدث أولاً', m; END IF;", ''],
+  order: ["IF m IS NOT NULL THEN RAISE EXCEPTION 'وُحّد «%» بعد ذلك. تراجع عن الأحدث أولاً', m; END IF;", ''],
   chain: ["OR (e ->> 't' = 'wb_decisions' AND e -> 'k' ->> 'id' = ANY (held))", ''],
   used_phase: ["EXISTS (SELECT 1 FROM wb_card_reqs q WHERE q.phase_id = e -> 'k' ->> 'id')", 'false'],
   stamp: ["IF coalesce(current_setting('wb.unify_ctx', true), '') <> '1' OR current_user IN ('authenticated', 'anon') THEN", "IF coalesce(current_setting('wb.unify_ctx', true), '') <> '1' THEN"],
@@ -29,7 +29,17 @@ const BREAKS = {
   ref_here: ['CONTINUE WHEN here;', ''],
   lock_first: ['BEFORE INSERT OR UPDATE OF %s ON public.%I FOR EACH ROW EXECUTE FUNCTION public.wb_unify_ref', 'BEFORE INSERT ON public.%2$I FOR EACH ROW EXECUTE FUNCTION public.wb_unify_ref'],
   rule: ['"plan_lane","plan_lane_batch",', '"plan_lane",'],
-  hidden_name: ["CASE WHEN wb_home_allowed(w, false) THEN w.name ELSE see END) END;\nEND $$;", "w.name) END;\nEND $$;"],
+  hidden_name: ['SELECT CASE WHEN wb_can_read() AND wb_home_allowed(w, false) THEN w.name', 'SELECT CASE WHEN wb_can_read() THEN w.name'], no_role: ['SELECT CASE WHEN wb_can_read() AND wb_home_allowed(w, false) THEN w.name', 'SELECT CASE WHEN wb_home_allowed(w, false) THEN w.name'],
+  brand_name: ["افتح السجل الموحد', CASE WHEN wb_can_read() THEN wb_unify_name('brand', id_) ELSE 'سجل لا تصل إليه' END", "افتح السجل الموحد', wb_unify_name('brand', id_)"],
+  guard_place: ["'{entity_id,parent_id,parent_item_id,portfolio_override_id}' OR TG_TABLE_NAME", "'{entity_id}' OR TG_TABLE_NAME"],
+  trash_concept: ['WHERE c.deleted_at IS NOT NULL GROUP BY', 'WHERE false GROUP BY'],
+  one_cell: [`'{"brand_id":null}', 'brand');`, `jsonb_build_object('brand_id', NULL, 'ref_code', CASE WHEN 'ref_code' = ANY (use) THEN NULL ELSE a.ref_code END), 'brand');`],
+  dead: ["OR wb_unify_dead(e -> 'was', e -> 'now');", ';'],
+  later_brand: [" OR c -> 'was' ->> 'brand_id' = u.brand_a)", ')'],
+  clash_name: ["IF con = 'uq_wb_items_brand_entity' THEN", 'IF false THEN'],
+  lost_phase: ["IF was ->> 'phase_id' IS NOT NULL AND NOT EXISTS", "IF false AND NOT EXISTS"],
+  split_phase: ["AND NOT EXISTS (SELECT 1 FROM wb_project_phases p WHERE p.id = t.phase_id AND p.item_id = t.link_id)\n", 'AND false\n'],
+  dead_place: ['  IF was <> row_ THEN', '  IF false THEN'],
 };
 const SQL = broken120(BREAKS), only = (process.env.UNIFY_ONLY || '').split(',').filter(Boolean);
 let bad = 0;      // كل الأجزاء تُفحص، ثم يفشل إن فشل واحد
@@ -48,9 +58,9 @@ if (!only.length || only.includes('S1')) {
   assert.equal(SQL120.slice(SQL120.lastIndexOf('SELECT\n  (SELECT count(*)')).trim(), VERIFY120.slice(VERIFY120.indexOf('SELECT\n')).trim(), 'جدول التحقق في الترحيل هو ملف التحقق نفسه');
   const def = await T.val(`select pg_get_functiondef('wb_decisions_stamp()'::regprocedure)`); assert.match(def, /unify_ctx/);
   await T.db.exec(ROLLBACK120); await T.verify('بعد تراجع v6_120'); assert.doesNotMatch(await T.val(`select pg_get_functiondef('wb_decisions_stamp()'::regprocedure)`), /unify_ctx/);
-  assert.equal(await T.val(`select count(*)::int from pg_proc where proname like 'wb\\_unify%' or proname like 'wb\\_card\\_%\\_119'`), 0);
+  assert.equal(await T.val(`select to_regclass('wb_asks')::text`), null); assert.equal(await T.val(`select count(*)::int from pg_proc where proname like 'wb\\_unify%' or proname like 'wb\\_card\\_%\\_119'`), 0);
   await no(T.db.exec(ROLLBACK120), /غير مطبّق/); await T.db.exec('rollback');
-  await T.db.exec(SQL); await all('بعد تراجع وإعادة'); await T.db.exec(ROLLBACK120); await T.db.exec(ROLLBACK); await T.db.close(); ok('S1 التطبيق والتكرار والتراجع، وتحقق v6_119 معه');
+  await T.db.exec(SQL); await all('بعد تراجع وإعادة'); await T.db.exec(`insert into wb_items(id,name,entity_type,parent_id,card_type) values('kx','بطاقة','مشروع','ca','project'); insert into wb_asks(item_id,send_key,text) values('kx','${ME(1)}','نص طلب')`); await T.db.exec(ROLLBACK120); await T.verify('والجدول باقٍ'); assert.equal(await T.val('select text from wb_asks'), 'نص طلب', 'كلام الناس لا يُمحى'); await T.db.exec(SQL); await all('وإعادة بعده'); assert.equal(await T.val('select count(*)::int from wb_asks'), 1); await T.db.exec('delete from wb_asks'); await T.db.exec(ROLLBACK120); await T.db.exec(ROLLBACK); await T.db.close(); ok('S1 التطبيق والتكرار والتراجع، وتحقق v6_119 معه');
 }
 await build(SQL);
 
@@ -156,7 +166,7 @@ await part('S10', async (T) => {
   const r = await T.unify({ phases: true }, 'old');
   await T.db.exec(`update wb_items set name='اسم جديد' where id='plan'; update wb_tasks set link_id='zz' where id='k2'; delete from wb_tasks where id='k4'; insert into wb_tasks(id,owner_id,title,link_level,link_id) values('new','${ME(1)}','جديدة','item','plan'); update wb_tasks set title='عنوان جديد' where id='k1';
     insert into wb_decisions(id,item_id,council_id,outcome,supersedes_id) values('d3','plan','a2','تصحيح لاحق','d2'); insert into wb_card_reqs(id,item_id,kind,title,phase_id) values('q9','plan','text','يستعمل المرحلة','ph1')`);
-  const u = await T.back(r.run); assert.deepEqual(u, { ok: true, kept: [{ what: 'decisions', n: 2 }, { what: 'name', n: 1 }, { what: 'phases', n: 1 }, { what: 'tasks', n: 2 }] });
+  const u = await T.back(r.run); assert.deepEqual(u, { ok: true, kept: [{ what: 'decisions', n: 2 }, { what: 'name', n: 1 }, { what: 'phases', n: 1 }, { what: 'task_phases', n: 1 }, { what: 'tasks', n: 2 }] });
   const b = await T.all(); assert.deepEqual([b.wb_items.plan.name, b.wb_items.plan.responsible_id, b.wb_tasks.k2.link_id, b.wb_tasks.k1.link_id, b.wb_tasks.k1.title, b.wb_tasks.k1.phase_id, b.wb_tasks.new.link_id, b.wb_decisions.d1.item_id, b.wb_decisions.d2.item_id, b.wb_project_phases.ph1.item_id, b.wb_project_phases.ph2.item_id, b.wb_items.old.status, b.wb_items.old.unified_into, b.wb_finance_links.old.status],
     ['اسم جديد', 'r2', 'zz', 'old', 'عنوان جديد', null, 'plan', 'plan', 'plan', 'plan', 'old', 'active', null, 'linked']);
 });
@@ -172,6 +182,46 @@ await part('S11 براندان في براند واحد، ومفتاح أُخذ'
   const r = await T.unify({}); await T.db.exec(`insert into wb_items(id,name,entity_type,parent_id,ref_code) values('tk','أخذ الرمز','مبادرة','ca','free')`); await T.db.exec(`update wb_items set ref_code=null where id='plan'; update wb_items set ref_code='OLD-1' where id='tk'`); await no(T.back(r.run), /استُعمل «OLD-1» في عمل آخر بعد التوحيد/);
 });
 
+/* ─── ما حُذف أو دُمج أو وُحّد بين التوحيد والتراجع ─── */
+const kept = (u) => Object.fromEntries(u.kept.map(k => [k.what, k.n]));
+await part('S11ب براند حُذف نهائياً: الرمز يعود', async (T) => {
+  const r = await T.unify({}); await T.db.exec(`delete from wb_items where id='bw'; update wb_councils set brand_id=null where brand_id='bs'; update wb_brands set deleted_at=now()-interval '100 days' where id='bs'`); await T.as(0, 'select wb_purge_trash()'); assert.equal(await T.row('wb_brands', 'bs'), undefined);
+  assert.deepEqual(kept(await T.back(r.run)), { brand: 1 }); assert.deepEqual([(await T.row('wb_items', 'old')).ref_code, (await T.row('wb_items', 'plan')).ref_code, (await T.row('wb_items', 'old')).brand_id], ['OLD-1', null, null]);
+});
+await part('S11ج مجلس دُمج وجهة وفرد حُذفا', async (T) => {
+  await T.db.exec(`update wb_items set follow_council_id='a' where id='old'; update wb_items set entity_id='e3' where id='plan'`); const r = await T.unify({}, 'old'); await T.as(1, `select wb_merge_councils('a2','a')`); await T.db.exec(`update wb_entities set deleted_at=now() where id='e3'; update wb_individuals set deleted_at=now() where id='r2'`);
+  const k = kept(await T.back(r.run)), p = await T.row('wb_items', 'plan'); assert.deepEqual([p.follow_council_id, p.entity_id, p.responsible_id, (await T.row('wb_tasks', 'kp')).follow_council_id], ['a', 'e1', 'r1', 'a']); assert.deepEqual([k.follow, k.entity, k.responsible, k.tasks >= 1], [1, 1, 1, true]);
+  assert.deepEqual([(await T.row('wb_items', 'plan')).name, (await T.row('wb_items', 'old')).status], ['ملكة الباحث · الخطة', 'active'], 'والباقي كله عاد');
+});
+await part('S11د عمل جديد للبراند والجهة', async (T) => {
+  const r = await T.unify({}); await T.db.exec(`insert into wb_items(id,name,entity_type,parent_id,brand_id,entity_id) values('nw','عمل جديد','مبادرة','ca','bs','e1')`); await no(T.back(r.run), /للبراند «براند قديم» عمل آخر لهذه الجهة: «عمل جديد». غيّر أحدهما ثم أعد/); await T.db.exec(`update wb_items set entity_id=null where id='nw'`); assert.deepEqual((await T.back(r.run)).kept, []);
+});
+await part('S11هـ براند وُحّد بعد توحيد لم يمسه', async (T) => {
+  await T.db.exec(`insert into wb_items(id,name,entity_type,parent_id,card_type,brand_id,sort_order) values('card3','بطاقة 3','مبادرة','ca','project','bp',1)`); const a = await T.all(), r1 = await T.unify({}), r2 = await T.unify({ brand: true }, 'plan', {}, 'bw', 'card3');
+  assert.deepEqual((await T.call('wb_unify_state', 1)).done.map(d => [d.from, d.later]), [['old', true], ['bw', false]]); await no(T.back(r1.run), /وُحّد «عمل آخر للبراند القديم» بعد ذلك. تراجع عن الأحدث أولاً/); await T.back(r2.run, 'bw'); assert.deepEqual((await T.back(r1.run)).kept, []); assert.deepEqual(clean(T.diff(a, await T.all())), []);
+});
+await part('S11و مهمة ومرحلتها افترقتا', async (T) => {
+  let r = await T.unify({ phases: true }); await T.db.exec(`update wb_tasks set phase_id='gp' where id='k4'; insert into wb_tasks(id,owner_id,title,link_level,link_id,phase_id) values('n1','${ME(1)}','جديدة على مرحلة منقولة','item','plan','ph2')`);
+  assert.deepEqual(kept(await T.back(r.run)), { task_phases: 2 }); assert.deepEqual([(await T.row('wb_tasks', 'k4')).link_id, (await T.row('wb_tasks', 'k4')).phase_id, (await T.row('wb_tasks', 'n1')).link_id, (await T.row('wb_tasks', 'n1')).phase_id, (await T.row('wb_tasks', 'k1')).phase_id], ['old', null, 'plan', null, 'ph1']);
+  await T.db.exec(`delete from wb_tasks where id='n1'`); r = await T.unify({}); await T.db.exec(`delete from wb_project_phases where id='ph1'`); await T.back(r.run); assert.deepEqual([(await T.row('wb_tasks', 'k1')).link_id, (await T.row('wb_tasks', 'k1')).phase_id], ['old', null], 'حُذفت مرحلتها: المهمة تعود');
+});
+await part('S11ز مفهوم في المحذوفات', async (T) => {
+  await T.db.exec(`update wb_concepts set deleted_at=now() where id='ca'`); assert.match((await T.preview()).stop[0], /^مفهوم «.*» في المحذوفات. استعده أو انقل العمل أولاً$/); await no(T.unify({}), /في المحذوفات/); await T.db.exec(`update wb_concepts set deleted_at=null where id='ca'; update wb_concepts set deleted_at=now() where id='cc'`); assert.match((await T.preview()).stop[0], /^مفهوم «مفهوم ج»/);
+});
+/* نُقل ما فوق المخفي وهو مخفي: يمر مع أهله، والتراجع إلى المكان الحي */
+await part('S11ح نقل المنتج والمفهوم وحذف المحفظة', async (T) => {
+  const X = (s) => T.as(1, s), at = async () => { const w = await T.row('wb_items', 'old'); return [w.parent_item_id, w.parent_id, w.portfolio_override_id]; }, home = () => T.val(`select wb_resolve_home(i)->>'portfolio' from wb_items i where id='old'`);
+  await T.db.exec(`insert into wb_items(id,name,entity_type,parent_id) values('px','منتج','منتج','ca'); insert into wb_concepts(id,name,portfolio_id,council_id) values('cn','مفهوم جديد','pc','a2'); update wb_items set parent_item_id='px',parent_id='ca',portfolio_override_id='pa' where id='old'`);
+  let r = await T.unify({}); await X(`update wb_items set parent_id='cn',portfolio_override_id='pc' where id='px'`); await X(`update wb_items set parent_id='cn',portfolio_override_id='pc' where id='old'`); await no(X(`update wb_items set parent_id='ca',name='س' where id='old'`), /unified/); await no(X(`update wb_brands set org_id='ob' where id='bs'`).then(async () => { if ((await T.row('wb_brands', 'bs')).unified_into == null) throw new Error('unified: ليس موحّداً هنا'); }), /unified/);
+  await X(`update wb_portfolios set deleted_at=now() where id='pa'`); assert.deepEqual((await T.back(r.run)).kept, []); assert.deepEqual(await at(), ['px', 'cn', 'pc'], 'المكان الحي الجديد'); await T.db.exec(`update wb_portfolios set deleted_at=null where id='pa'`);
+  /* ما فوقه صار في المحذوفات ولم يُنقل معه: مكان السجل الباقي */
+  r = await T.unify({}); await T.db.exec(`update wb_items set deleted_at=now() where id='px'; update wb_items set parent_id=null,portfolio_override_id=null where id='old'`); assert.deepEqual(kept(await T.back(r.run)), { place: 1 }); assert.deepEqual(await at(), [null, 'cc', null]); assert.equal(await home(), 'pc');
+  /* والجزء الميت وحده يُمحى إن بقي له مكان */
+  await T.db.exec(`update wb_items set parent_item_id='px',parent_id='ca' where id='old'`); r = await T.unify({}); assert.deepEqual(kept(await T.back(r.run)), { place: 1 }); assert.deepEqual(await at(), [null, 'ca', null]);
+  /* والباقي كان تحت القديم: لا يصير القديم تحت نفسه */
+  await T.db.exec(`insert into wb_items(id,name,entity_type,parent_id) values('po','منتج قديم','منتج','ca'); update wb_items set parent_item_id='po',parent_id=null where id='card2'`); r = await T.unify({}, 'plan', {}, 'po', 'card2'); await T.db.exec(`alter table wb_concepts disable trigger aa_wb_unify_guard; update wb_concepts set deleted_at=now() where id='ca'; alter table wb_concepts enable trigger aa_wb_unify_guard`); await T.back(r.run, 'po'); const po = await T.row('wb_items', 'po'); assert.notEqual(po.parent_item_id, 'po'); assert.notEqual(po.parent_id, 'ca');
+});
+
 /* ─── S12 الحراسة ─── */
 await part('S12', async (T) => {
   await T.as(1, `insert into wb_items(id,name,entity_type,parent_id,unified_into) values('n1','جديد','مبادرة','ca','plan')`); assert.equal((await T.row('wb_items', 'n1')).unified_into, null);
@@ -185,6 +235,10 @@ await part('S12', async (T) => {
   /* لا يسمّي ما لا يراه السائل */
   await T.db.exec(`update wb_portfolios set council_id='b' where id='pc'; update wb_concepts set council_id='b' where id='cc'`); assert.equal(await T.as(2, `select wb_unify_said('wb_items','old')`), 'وُحّد «ملكة الباحث» في «سجل لا تصل إليه». تراجع عن التوحيد أولاً'); assert.match(await T.as(2, `select wb_unify_said('wb_concepts','cc')`), /سجل لا تصل إليه/);
   await T.db.exec(`update wb_portfolios set council_id='b' where id='pa'; update wb_concepts set council_id='b' where id='ca'`); assert.equal(await T.as(2, `select wb_unify_said('wb_items','plan')`), 'وُحّد فيه «سجل لا تصل إليه». تراجع عن التوحيد قبل الحذف');
+  /* حساب بلا دور: لا اسم براند ولا عمل من رسالة الرفض */
+  for (const n of [6, 9]) for (const q of [`insert into wb_brand_orgs(id,brand_id,org_id) values('zz${n}','bs','ob')`, `insert into wb_items(id,name,entity_type,parent_item_id) values('zz${n}','س','مبادرة','old')`, `select wb_unify_said('wb_items','old')`, `select wb_unify_said('wb_items','plan')`, `select wb_unify_said('wb_brands','bs')`, `select wb_unify_said('wb_concepts','ca')`])
+    { const said = await T.as(n, q).then(S => String(S), (e) => e.message); assert.ok(!/ملكة|براند قديم|براند الخطة/.test(said), `${n}: ${said}`); }
+  await no(T.as(2, `insert into wb_brand_orgs(id,brand_id,org_id) values('zz2','bs','ob')`), /وُحّد «براند قديم» في «براند الخطة»/);
   /* التفريغ الليلي يتم ويفرّغ غيرهما */
   await T.db.exec(`update wb_items set deleted_at=now()-interval '400 days' where id='old'; update wb_entities set deleted_at=now()-interval '400 days' where id='e3'`);
   await T.as(0, 'select wb_purge_trash()'); assert.ok(await T.row('wb_items', 'old')); assert.equal(await T.row('wb_entities', 'e3'), undefined); await T.db.exec(`update wb_items set deleted_at=null where id='old'`);
@@ -285,5 +339,17 @@ await part('المرآة S5 وS10 وS11', async (T) => twin(T, [['do', { ...one,
   ['undo', one, [`update wb_items set name='اسم جديد' where id='plan'; update wb_tasks set link_id='zz' where id='k2'; delete from wb_tasks where id='k4'; insert into wb_decisions(id,item_id,council_id,outcome,supersedes_id) values('d3','plan','a2','تصحيح لاحق','d2'); insert into wb_card_reqs(id,item_id,kind,title,phase_id) values('q9','plan','text','يستعمل المرحلة','ph1')`, (s) => {
     [...s.initiatives, ...s.projects].find(i => i.id === 'plan').name = 'اسم جديد'; s.tasks.find(t => t.id === 'k2').link_id = 'zz'; s.tasks = s.tasks.filter(t => t.id !== 'k4');
     s.decisions.push({ id: 'd3', item_id: 'plan', council_id: 'a2', outcome: 'تصحيح لاحق', supersedes_id: 'd2' }); s.card_reqs.push({ id: 'q9', item_id: 'plan', kind: 'text', title: 'يستعمل المرحلة', phase_id: 'ph1' }); }]], ['undo', one]]));
+/* ما حُذف أو دُمج بين التوحيد والتراجع: الجواب نفسه والصفوف نفسها */
+const W = (s, id) => [...s.products, ...s.initiatives, ...s.projects].find(i => i.id === id), sql = (q, f) => [q, f], dropBrand = (s) => { s.brands.find(b => b.id === 'bs').deleted_at = 'x'; };
+await part('المرآة: براند وجهة وفرد ومجلس ماتوا', async (T) => twin(T, [['do', { ...one, all: 'old' }, sql(`update wb_items set follow_council_id='a' where id='old'; update wb_items set entity_id='e3' where id='plan'`, (s) => { W(s, 'old').follow_council_id = 'a'; W(s, 'plan').entity_id = 'e3'; })],
+  ['undo', one, sql(`update wb_brands set deleted_at=now() where id='bs'; update wb_councils set deleted_at=now() where id='a2'; update wb_entities set deleted_at=now() where id='e3'; update wb_individuals set deleted_at=now() where id='r2'`, (s) => { dropBrand(s); for (const [t, id] of [['councils', 'a2'], ['entities', 'e3'], ['individuals', 'r2']]) s[t].find(x => x.id === id).deleted_at = 'x'; })]]));
+await part('المرآة: رمز وجهة أُخذا، ومرحلة افترقت', async (T) => twin(T, [['do', { ...one, p_opts: { phases: true }, all: 'plan' }],
+  ['undo', one, sql(`insert into wb_items(id,name,entity_type,parent_id,brand_id,entity_id) values('nw','عمل جديد','مبادرة','ca','bs','e1')`, (s) => s.initiatives.push({ id: 'nw', name: 'عمل جديد', entity_type: 'مبادرة', parent_id: 'ca', brand_id: 'bs', entity_id: 'e1', orbit_importance: 2, team_ids: [], tags: [], status: 'active', is_active: true }))],
+  ['undo', one, sql(`update wb_items set entity_id=null where id='nw'; update wb_items set ref_code=null where id='plan'; update wb_items set ref_code='old-1' where id='nw'`, (s) => { Object.assign(W(s, 'nw'), { entity_id: null, ref_code: 'old-1' }); W(s, 'plan').ref_code = null; })],
+  ['undo', one, sql(`update wb_items set ref_code=null where id='nw'; update wb_items set ref_code='OLD-1' where id='plan'; update wb_tasks set phase_id='gp' where id='k4'; delete from wb_project_phases where id='ph1'`, (s) => { W(s, 'nw').ref_code = null; W(s, 'plan').ref_code = 'OLD-1'; s.tasks.find(t => t.id === 'k4').phase_id = 'gp'; s.project_phases = s.project_phases.filter(p => p.id !== 'ph1'); s.tasks.find(t => t.id === 'k1').phase_id = null; })]]));
+await part('المرآة: توحيد أحدث للبراند، ومفهوم في المحذوفات', async (T) => twin(T, [['do', one, sql(`insert into wb_items(id,name,entity_type,parent_id,card_type,brand_id,sort_order) values('card3','بطاقة 3','مبادرة','ca','project','bp',1)`, (s) => s.initiatives.push({ id: 'card3', name: 'بطاقة 3', entity_type: 'مبادرة', parent_id: 'ca', card_type: 'project', brand_id: 'bp', orbit_importance: 2, team_ids: [], tags: [], status: 'active', is_active: true }))],
+  ['do', { p_from: 'bw', p_into: 'card3', p_opts: { brand: true }, all: 'plan' }], ['undo', one], ['undo', { p_from: 'bw', p_into: 'card3' }], ['undo', one], ['do', one, sql(`update wb_concepts set deleted_at=now() where id='cc'`, (s) => { s.concepts.find(c => c.id === 'cc').deleted_at = 'x'; })]]));
+await part('المرآة: مكان مات وهو مخفي', async (T) => twin(T, [['do', one, sql(`insert into wb_items(id,name,entity_type,parent_id) values('px','منتج','منتج','ca'); update wb_items set parent_item_id='px' where id='old'`, (s) => { s.products.push({ id: 'px', name: 'منتج', entity_type: 'منتج', parent_id: 'ca', orbit_importance: 2, team_ids: [], tags: [], status: 'active', is_active: true }); W(s, 'old').parent_item_id = 'px'; })],
+  ['undo', one, sql(`update wb_items set deleted_at=now() where id='px'; update wb_items set parent_id=null where id='old'`, (s) => { W(s, 'px').deleted_at = 'x'; W(s, 'old').parent_id = null; })], ['do', one, sql(`update wb_items set parent_item_id='px',parent_id='ca' where id='old'`, (s) => Object.assign(W(s, 'old'), { parent_item_id: 'px', parent_id: 'ca' }))], ['undo', one]]));
 await part('المرآة: متابعة الخطة تتغيّر', async (T) => twin(T, [['do', { ...one, all: 'old' }, [`update wb_items set follow_council_id='a' where id='old'`, (s) => { s.projects.find(i => i.id === 'old').follow_council_id = 'a'; }]], ['undo', one]]));
 console.log(bad ? `unify: فشل ${bad}` : 'unify: تم'); process.exit(bad ? 1 : 0);

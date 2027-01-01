@@ -1,6 +1,6 @@
 -- تراجع v6_120 (قبل تراجع v6_119 إن أُريد). يعيد دوال v6_119 وختم القرار كما كانت، ويحذف دوال التوحيد وحراسته.
 -- يرفض ما دام توحيد قائماً: تراجع عنه من المنصة أولاً، وإلا بقي عمل مؤرشف لا يعرف أحد أين ذهب ما تحته.
--- ما أُضيف أو أُزيل من البطاقات يبقى كما هو. و«طلب تعديل» يبقى عموده إن كُتب فيه شيء. وإعادة v6_120 بعده تعمل.
+-- ما أُضيف أو أُزيل من البطاقات يبقى كما هو. و«طلب تعديل» يبقى جدوله (wb_asks) إن كُتب فيه شيء. وإعادة v6_120 بعده تعمل.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL search_path = public, extensions;
@@ -12,7 +12,7 @@ DO $$ DECLARE n int; BEGIN
 END $$;
 DO $$ DECLARE t record; f regprocedure; BEGIN
   FOR t IN SELECT tgname, tgrelid::regclass AS r FROM pg_trigger WHERE NOT tgisinternal AND tgname IN ('aa_wb_unify_guard', 'aa_wb_unify_ref') LOOP EXECUTE format('DROP TRIGGER %I ON %s', t.tgname, t.r); END LOOP;
-  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND (p.proname LIKE 'wb\_unify\_%' OR p.proname IN ('wb_card_req_add', 'wb_card_req_remove', 'wb_card_removed', 'wb_card_reopen', 'wb_card_gate_again', 'wb_card_write', 'wb_card_view', 'wb_card_undo')) LOOP
+  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND (p.proname LIKE 'wb\_unify\_%' OR p.proname IN ('wb_card_req_add', 'wb_card_req_remove', 'wb_card_removed', 'wb_card_reopen', 'wb_card_gate_again', 'wb_card_ask_reply', 'wb_card_write', 'wb_card_view', 'wb_card_undo')) LOOP
     EXECUTE format('DROP FUNCTION %s', f); END LOOP;
 END $$;
 DROP TABLE public.wb_unify;      -- لم يبقَ فيه إلا ما تُراجع عنه و«ليسا واحداً»
@@ -25,8 +25,9 @@ DROP INDEX IF EXISTS public.wb_items_unified, public.wb_brands_unified;
 ALTER TABLE public.wb_items DROP COLUMN IF EXISTS unified_into;
 ALTER TABLE public.wb_brands DROP COLUMN IF EXISTS unified_into;
 DO $$ BEGIN      -- كلام الناس لا يُمحى
-  IF EXISTS (SELECT 1 FROM public.wb_card_updates WHERE ask IS NOT NULL) THEN RAISE NOTICE 'بقي عمود ask: فيه طلبات تعديل';
-  ELSE ALTER TABLE public.wb_card_updates DROP CONSTRAINT IF EXISTS wb_card_updates_ask_chk, DROP COLUMN IF EXISTS ask; END IF;
+  LOCK TABLE public.wb_asks IN ACCESS EXCLUSIVE MODE;
+  IF EXISTS (SELECT 1 FROM public.wb_asks) THEN RAISE NOTICE 'بقي جدول wb_asks: فيه طلبات تعديل';      -- وسياسته من v6_118، فتبقى صحيحة
+  ELSE DROP TABLE public.wb_asks; END IF;
 END $$;
 
 -- ختم القرار كما في v6_62

@@ -13,7 +13,7 @@ Part H lists what the builders must still check. SQL files named without a folde
 6. **Late writes are never lost on a hidden record.** The server either sends them to the unified record or refuses them clearly.
 7. **Nothing is automatic.** The platform only asks «هل هما عمل واحد؟».
 8. **Head editor:** changing values uses the existing `wb_card_edit` (works with v6_119 alone). Adding, removing, reopening a confirmed day and the link holder's request need v6_120.
-9. **Link request:** one nullable column `ask` on `wb_card_updates`, on the row the send already writes. The office answers with the existing reply. The edge function passes the request body through unchanged (supabase/functions/card/index.ts:43-50), so it is not redeployed.
+9. **Link request:** its own small table `wb_asks` (item, person, send key, text, reply), one row per request with its own reply (changed after review: on `wb_card_updates` a reply to a blocker closed the request, and the reply reached the card's other people). The edge function passes the request body through unchanged (supabase/functions/card/index.ts:43-50), so it is not redeployed.
 
 ### Names
 Do not use `merged_into` (the log treats any row holding that key as a move, v6_114:185), nor a new table named `wb_card_*` (M119's closing check counts policies and published tables LIKE `wb_card_%`), nor an overload of `wb_card_members/return/dates/undo/decide/edit` (the same check counts exactly 6). Do not reuse `plan-unify` (js/plan-unify-model.js already means "one plan page"). New JS files are `work-merge-*`.
@@ -129,11 +129,13 @@ Reads the run `FOR UPDATE`, requires `state='done'` and `id = p_run` (else «ت�
 
 - An entry goes back only if all its columns still equal `now`. Otherwise it stays and is counted in `kept`.
 - A moved row that was later deleted or moved elsewhere stays there and is counted. Edits to its other columns are never touched. Anything added to P afterwards stays on P.
-- A phase that a card requirement or a gate report now uses stays on P and is counted. A task that returns without its phase gets an empty `phase_id`.
+- A phase that a card requirement or a gate report now uses stays on P and is counted. A task that returns without its phase, or stays while its phase returns, gets an empty `phase_id` and is counted (`task_phases`).
+- A `was` value that points to a client, person, council, workshop, brand, concept or work that was deleted, merged or unified since is not written back (`wb_unify_dead`). The cell stays and is counted. S gives up its brand, its code and its planner link in three separate cells, so a dead brand does not hold the other two.
+- S returns to the place it has now. What is dead in that place is cleared; if no portfolio is left it takes P's place, counted as `place`.
 - Decisions: if a later decision on P supersedes a moved one, all moved decisions of that chain stay and are counted.
 - S gets back its previous status and batch, including "already archived".
 
-**Newest first.** Undo is refused when a later `done` run has the same survivor, the same survivor brand, or an old work whose row this run changed: «وُحّد «…» بعد ذلك. تراجع عن الأحدث أولاً». Comparing single cells is not enough here: two runs can write the same cell, and the second undo would then leave a wrong value.
+**Newest first.** Undo is refused when a later `done` run has the same survivor, the same survivor brand, an old work whose row this run changed, or an old brand or parent that this run must point back to: «وُحّد «…» بعد ذلك. تراجع عن الأحدث أولاً». Comparing single cells is not enough here: two runs can write the same cell, and the second undo would then leave a wrong value.
 
 Other refusals: a value would break uniqueness «استُعمل «…» في عمل آخر بعد التوحيد. غيّره ثم أعد»; the survivor is gone «لم يعد السجل الموحد موجوداً» (the guard of A6 makes this unreachable, so it is one line and nothing more).
 No time limit and no same-user limit. Sets `state='undone'`; the row and journal stay.
@@ -146,7 +148,7 @@ No time limit and no same-user limit. Sets `state='undone'`; the row and journal
 | When | On | For | Rule |
 |---|---|---|---|
 | INSERT | works, brands | clients | `unified_into := NULL` |
-| UPDATE of a unified row | works, brands | clients | refused, except when only `entity_id` changes: merging two clients rewrites it on archived works too (js/resources-model.js:184-185) and would stop halfway |
+| UPDATE of a unified row | works, brands | clients | refused, except on works when only `entity_id`, `parent_id`, `parent_item_id` or `portfolio_override_id` change: merging two clients, moving a product or concept and deleting a portfolio with its move write them on archived works too and would stop halfway. The place columns are not in the journal, so undo leaves S in its current place |
 | `deleted_at` set on a survivor | works, brands | clients | refused |
 | `deleted_at` set on a concept that holds a unified work or a survivor | `wb_concepts` | clients | refused. A concept's hard delete removes its works by cascade (supabase/schema.sql:60) |
 | DELETE of a unified row or a survivor | works, brands | **everyone**, also cascades | refused, with SQLSTATE 23503 |
@@ -369,7 +371,7 @@ Any difference refuses the whole restore, names the records, writes nothing:
 
 **Into an empty or other database** the old rows are not live, so they go in as archived rows with their phases. The last step calls `wb_unify_mark` with the pairs from the backup. It accepts a pair only when the old row is archived and the survivor is live; it sets `unified_into` and records a `done` run with an empty journal and `{"restored":true}`. A brand pair is attached to a work pair whose survivor carries that brand. So old links redirect and nothing can revive an emptied record. Undo of such a run only removes the label: «جاء التوحيد من نسخة احتياطية، فلا نعرف ما نُقل. يبقى «…» مؤرشفاً وتستطيع استعادته». Pairs not accepted are named in the report.
 
-**Without v6_120**: `unified_into` and `wb_card_updates.ask` are removed from what is sent, as `before119` does for v6_119 values (js/data/realtime-tables.js:55-79), and the report counts both. Otherwise `card_updates` would fail on an unknown column and `card_entries`, which comes after it, would not be restored.
+**Without v6_120**: `unified_into` and `wb_asks` are removed from what is sent, as `before119` does for v6_119 values (js/data/realtime-tables.js:55-79), and the report counts both. Otherwise `card_updates` would fail on an unknown column and `card_entries`, which comes after it, would not be restored.
 
 Journals and «ليسا واحداً» are not in the backup. docs/UNIFY.md says so.
 
@@ -459,11 +461,11 @@ Saving «جارٍ الحفظ…»; `stale` → re-read, keep what was typed, mar
 The office still sees «وافق عليه قبل تغيير المقترح» on an outdated answer (js/cards-model.js:144-148). «اختر هذا اليوم» on it asks first: «وافق على هذا اليوم قبل أن يتغيّر المقترح، وقد سُئل من جديد. تختاره؟». Interface only; see Part G.
 
 ## B4. «اطلب تعديلاً» from the link
-**Storage:** `ALTER TABLE wb_card_updates ADD COLUMN ask text CHECK (ask IS NULL OR char_length(ask) <= 300)`. The request sits on the row the same send writes, whether that row also carries an update or not. One row, one key, one reply.
+**Storage:** table `wb_asks` (`id`, `item_id`, `person_id`, `channel`, `send_key`, `at`, `text` ≤ 300, `reply` ≤ 300, `reply_by`, `reply_at`; unique `(send_key, item_id)`). Read: `wb_card_can(item_id, true)`. Written by functions only, except the owner's insert for a restore. Live. Not named `wb_card_…`: the frozen verify of v6_118 and v6_119 counts that prefix.
 
-**`wb_card_write` wrapper:** read `ask` only when the channel is `link`; clean it with `wb_card_text(…, 300, 'الطلب')`, which refuses phones and emails. Call `_119` with the card minus `ask`, then set `ask` on the row with this `(send_key, item_id)` (unique, M118:95). A card with only a request gets the existing `nothing = true` row (M119:225-229). A repeated send is recognised by its key before any write (M118:462-482).
+**`wb_card_write` wrapper:** read `ask` only when the channel is `link`; clean it with `wb_card_text(…, 300, 'الطلب')`, which refuses phones and emails. Call `_119` with the card minus `ask`, unless the card holds only the request: then no update row is written at all. Insert the request unless the key was used or the same person has the same text waiting. **`wb_card_ask_reply(p_ask, p_text)`** is the office's reply; `wb_card_undo` handles `ask_reply`.
 
-**`wb_card_view` wrapper:** for each card, `mine_at` skips rows that are only a request (`nothing AND ask IS NOT NULL`), since a request is not the weekly update; and `asks` = this person's own requests, newest 5, `{at, key, text, reply, reply_at}`. Nobody else's. No amounts, no contacts.
+**`wb_card_view` wrapper:** for each card, `asks` = this person's own requests, newest 5, `{at, key, text, reply, reply_at}`. Nobody else's, and never in `updates`. No amounts, no contacts.
 
 **Link page** (js/card.js, js/card-draw.js, js/card-store.js, js/card-rules.js). Shown only when the card has an `asks` key; without this check a request sent to v6_119 would be saved as "nothing" and hidden.
 - Under the head: «في رأس البطاقة خطأ؟ اطلب تعديله» → «ما الذي يحتاج تعديلاً؟», hint «مثل: غيّر الموعد، أو أضف مجلساً. المكتب هو من يغيّره», button «أرسل الطلب». A device-saved note like the others; it also goes with «أرسل» and «أرسل كل ما لم يُرسل», and appears in «لم يصل إلى المكتب» if refused.
@@ -501,7 +503,7 @@ Safe to run twice. If v6_119 is ever run again after it, v6_120 must be run agai
 
 `docs/sql/v6_120_verify.sql`, read only: columns; `wb_unify` has RLS, no policy, no grant to anon, authenticated or service_role, no publication, no log trigger; grants of each function; internal functions closed to all; 3 guard and 15 reference triggers enabled; `wb_decisions_stamp` holds the exception and its trigger is enabled; wrappers and `_119` copies exist; every `unified_into` has a `done` run, an archived row, and a survivor that is not itself unified. It must leave v6_119's own check true as well.
 
-`docs/sql/v6_120_rollback.sql`: refuses while any run is `done` («تراجع عن التوحيد من المنصة أولاً، ثم أعد»). Then drops triggers and functions, restores the v6_62 body of `wb_decisions_stamp`, renames `_119` back, drops `wb_unify` and `unified_into`. It **keeps** the column `ask` if any request exists, and says so. Requirements added meanwhile are ordinary rows and stay. Roll back v6_120 before v6_119.
+`docs/sql/v6_120_rollback.sql`: refuses while any run is `done` («تراجع عن التوحيد من المنصة أولاً، ثم أعد»). Then drops triggers and functions, restores the v6_62 body of `wb_decisions_stamp`, renames `_119` back, drops `wb_unify` and `unified_into`. It **keeps** the table `wb_asks` if any request exists, and says so. Requirements added meanwhile are ordinary rows and stay. Roll back v6_120 before v6_119.
 
 Repo checks: extend the reasons of the existing `ALLOWLIST` entries in scripts/check-sql-defs.mjs for `wb_card_write`, `wb_card_view`, `wb_card_undo` (20-24) and `wb_decisions_stamp` (37); regenerate docs/SQL_CURRENT_DEFS.md; no entry in `applied.lock.json` until the owner has applied it.
 

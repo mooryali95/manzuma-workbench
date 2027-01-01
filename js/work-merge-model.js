@@ -112,7 +112,7 @@ export function suggestions(full, { not = [], later = {}, today = '' } = {}) {
 /* مفاتيح ما ينتقل وما يبقى بعد «تراجع»: من الخادم ومن المرآة */
 const NOUN = { children: ['عمل تحته', 'عملان تحته', 'أعمال تحته', 'عملاً تحته'], works: 'work', tasks: 'task', decisions: 'decision', risks: 'risk', phases: 'phase', links: ['رابط', 'رابطان', 'روابط', 'رابطاً'],
   members: ['عضو في الفريق', 'عضوان في الفريق', 'أعضاء في الفريق', 'عضواً في الفريق'], grants: ['صلاحية', 'صلاحيتان', 'صلاحيات', 'صلاحية'], targets: ['مستهدف', 'مستهدفان', 'مستهدفات', 'مستهدفاً'],
-  meetings: ['اجتماع', 'اجتماعان', 'اجتماعات', 'اجتماعاً'], councils: 'council', brand_orgs: ['علاقة بكيان', 'علاقتان بكيانات', 'علاقات بكيانات', 'علاقة بكيان'], brand_stages: ['مرحلة في رحلة البراند', 'مرحلتان في رحلة البراند', 'مراحل في رحلة البراند', 'مرحلة في رحلة البراند'] };
+  meetings: ['اجتماع', 'اجتماعان', 'اجتماعات', 'اجتماعاً'], councils: 'council', task_phases: ['مهمة بلا مرحلتها', 'مهمتان بلا مرحلتيهما', 'مهام بلا مراحلها', 'مهمة بلا مرحلتها'], brand_orgs: ['علاقة بكيان', 'علاقتان بكيانات', 'علاقات بكيانات', 'علاقة بكيان'], brand_stages: ['مرحلة في رحلة البراند', 'مرحلتان في رحلة البراند', 'مراحل في رحلة البراند', 'مرحلة في رحلة البراند'] };
 export const FIELD_LABEL = { name: 'الاسم', description: 'الوصف', responsible: 'المسؤول', team: 'الفريق المساند', entity: 'الجهة', client: 'حالة العميل والنوع', stage: 'المرحلة في المدار', decision: 'القرار المطلوب', bot: 'ربط ClickUp', planner: 'خطة المخطِّط',
   follow: 'المجلس المتابع', tags: 'الوسوم', ref_code: 'الرمز', workshop: 'الورشة', brand: 'البراند', place: 'المكان', finance: 'المالية', state: 'الحالة', type: 'النوع', importance: 'الأهمية',
   brand_name: 'اسم البراند', brand_owner: 'مالك البراند', brand_vision: 'رؤية البراند', brand_audience: 'جمهور البراند', brand_promise: 'وعد البراند', brand_planner: 'خطة البراند' };
@@ -155,5 +155,5 @@ export function keptText(kept) {
 export function unifiedInto(full, id, done) {
   const runs = [...(done || [])].sort((a, b) => S(b.at).localeCompare(S(a.at))), all = works(full);
   const later = (d) => runs.slice(0, runs.indexOf(d)).some(x => same(x.into, d.into) || same(x.brand_into, d.brand_into));
-  return runs.filter(d => same(d.into, id)).map(d => ({ from: S(d.from), name: S(all.find(r => same(r.id, d.from))?.name), at: d.at, run: d.run, newest: !later(d) }));
+  return runs.filter(d => same(d.into, id)).map(d => ({ from: S(d.from), name: S(all.find(r => same(r.id, d.from))?.name), at: d.at, run: d.run, newest: !(d.later ?? later(d)) }));
 }

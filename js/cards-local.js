@@ -401,8 +401,8 @@ const gateOfReq = (s, q) => (s.project_phases || []).find(p => same(p.id, q.phas
 function reopen(s, a, c) {
   const q = s.card_reqs.find(r => same(r.id, a.p_req) && r.kind === 'dates' && !r.deleted_at) || deny('المطلوب غير موجود');
   gate(s, q.item_id, c);
-  const on = offerDay(a.p_offer), e = s.card_entries.find(x => same(x.id, a.p_entry) && same(x.req_id, q.id) && x.state === 'confirmed') || deny(STALE), g = gateOfReq(s, q);
-  const phase = gateAgain(s, g, e.id), undo = { kind: 'reopen', req: S(q.id), entry: S(e.id), decided_at: e.decided_at, offer: on, offer_was: nn(q.offer_on) };
+  const on = offerDay(a.p_offer), e = s.card_entries.find(x => same(x.id, a.p_entry) && same(x.req_id, q.id) && x.state === 'confirmed') || deny(STALE), g = gateOfReq(s, q), m = g && memos(s)[g.id];
+  const phase = gateAgain(s, g, e.id), undo = { kind: 'reopen', req: S(q.id), entry: S(e.id), decided_at: e.decided_at, offer: on, offer_was: nn(q.offer_on), memo: m ? { orig_start: nn(m.orig_start), orig_end: m.orig_end, since: m.since } : null };
   Object.assign(e, { state: 'returned', reason: REOPENED, decided_by: c.me, decided_at: now() }); q.offer_on = on;
   return { result: { gate: !g ? null : phase ? 'moved' : 'kept', gate_on: nn(phase ? phase.patch.end_date : g?.end_date), undo }, phase: phase || undefined };
 }
@@ -442,7 +442,9 @@ function undoHead(s, p, c) {
   if (q.deleted_at || e?.state !== 'returned' || e.decided_by !== c.me || !recent(e.decided_at) || s.card_entries.some(x => x !== e && same(x.req_id, q.id) && (['proposed', 'confirmed'].includes(x.state) || S(x.created_at) > S(e.decided_at)))) deny('تغيّر الموعد بعد فعلك');
   Object.assign(e, { state: 'confirmed', reason: null, decided_at: p.decided_at && p.decided_at < now() ? p.decided_at : now() });
   if (nn(q.offer_on) === nn(p.offer)) q.offer_on = nn(p.offer_was);
-  return { result: null, phase: gateAgain(s, gateOfReq(s, q)) || undefined };
+  const g = gateOfReq(s, q), m = p.memo;   /* تراجع آخر أعاد البوابة إلى أصلها ومحا ذاكرتها: تُكتب من جديد إن كانت على الأصل نفسه */
+  if (m && g?.end_date && g.status !== 'completed' && !memos(s)[g.id] && nn(g.start_date) === nn(m.orig_start) && g.end_date === m.orig_end) memos(s)[g.id] = { orig_start: nn(g.start_date), orig_end: g.end_date, set_start: nn(g.start_date), set_end: g.end_date, since: m.since < e.decided_at ? m.since : e.decided_at };
+  return { result: null, phase: gateAgain(s, g) || undefined };
 }
 
 /* ترتيب المقاعد الشاغرة كما في القاعدة: صفة السطر نفسها، ثم صفة أخرى، ثم بلا صفة */
