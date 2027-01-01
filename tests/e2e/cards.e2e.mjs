@@ -716,7 +716,9 @@ const ANSWERS = (() => { const d = structuredClone(FIXTURE);
 steps.A = async () => {
   for (const [w, touch] of [[1280, false], [390, true]]) {
     TAG = `(A ${w})`; const { page, ctx } = await open({ data: ANSWERS, w, touch }), m = req(page, 'r1'), dt = req(page, 'r2'), pl = req(page, 'a1'), dc = req(page, 'a3'), said = (l) => text(l), entry = async (id) => (await LS(page)).card_entries.find(e => e.id === id);
-    const snap = async (name, l) => { if (SHOTS) { await l.scrollIntoViewIfNeeded(); await page.mouse.move(0, 0); await l.screenshot({ path: join(SHOTS, `${name}-${w}.png`) }); } };
+    const snap = async (name, l) => { if (SHOTS) { await l.scrollIntoViewIfNeeded(); await page.mouse.move(0, 0); await bare(true); await l.screenshot({ path: join(SHOTS, `${name}-${w}.png`) }); await bare(false); } };
+    /* الصورة بلا شريط الجوال ولا رسالة فوقها */
+    const bare = (on) => SHOTS && page.evaluate(o => { document.querySelector('#shot-css')?.remove(); if (o) document.head.append(Object.assign(document.createElement('style'), { id: 'shot-css', textContent: 'nav, .toast, [class*=toast]{ visibility:hidden !important; } .plc-main *{ caret-color:transparent; }' })); }, on);
     /* الفعل بجانب نصه: في صفه نفسه على الشاشة الواسعة، وتحته مباشرة داخل صفه على الجوال */
     const beside = () => page.evaluate(() => [...document.querySelectorAll('[data-card="w1"] .plc-ent:not(.plc-wait) > .plc-acts')].filter(a => a.getBoundingClientRect().width).filter(a => { const r = a.getBoundingClientRect(), x = a.parentElement.querySelector('.plc-ent-t').getBoundingClientRect(); return innerWidth > 700 ? r.top > x.bottom || r.bottom < x.top || r.right > x.left + 1 || x.left - r.right > 24 : r.top - x.bottom > 12; }).length);
     const clipped = () => page.evaluate(() => [...document.querySelectorAll('[data-card="w1"] *')].filter(e => e.children.length === 0 && e.textContent.trim() && e.clientWidth && (e.scrollWidth > e.clientWidth + 1) && !['INPUT', 'SELECT', 'TEXTAREA', 'OPTION'].includes(e.tagName)).map(e => e.textContent.trim().slice(0, 40)));
@@ -735,7 +737,7 @@ steps.A = async () => {
     /* التأكيد والإعادة */
     check((await said(pl)).includes('7:00 مساءً · القاعة الكبرى، الرياض') && (await said(req(page, 'a2'))).includes('يجهّزها: مكتب المشروع · جاهزة 25 يناير') && (await said(dc)).includes('اعتُمد · 8 يناير · بالإجماع'), 'الوقت والمكان، والوثائق، والقرار', await said(dc));
     check(await pl.locator('[data-a="ok"]').innerText() === 'تأكيد' && await pl.locator('[data-a="back"]').innerText() === 'أعده بسبب', 'الزران بجانبه'); await snap('place', pl); await snap('docs', req(page, 'a2')); await snap('decision', dc);
-    if (SHOTS) { const a = await pl.boundingBox(), b = await dc.boundingBox(), y = await page.evaluate(() => scrollY); await page.screenshot({ path: join(SHOTS, `answers-${w}.png`), fullPage: true, clip: { x: Math.min(a.x, b.x) - 8, y: a.y + y - 8, width: a.width + 16, height: b.y + b.height - a.y + 16 } }); }
+    if (SHOTS) { await bare(true); const a = await pl.boundingBox(), b = await dc.boundingBox(), y = await page.evaluate(() => scrollY); await page.screenshot({ path: join(SHOTS, `answers-${w}.png`), fullPage: true, clip: { x: Math.min(a.x, b.x) - 8, y: a.y + y - 8, width: a.width + 16, height: b.y + b.height - a.y + 16 } }); await bare(false); }
     await pl.locator('[data-a="ok"]').click(); await page.waitForTimeout(700); check((await said(pl)).includes('أكّده المكتب') && await pl.locator('[data-a="ok"]').count() === 0, 'بعد «تأكيد»: «أكّده المكتب»', await said(pl)); await undo(page); check(await pl.locator('[data-a="ok"]').count() === 1, 'و«تراجع» يعيده');
     await dc.locator('[data-a="back"]').click(); await reason(page, 'أرفق المحضر'); check((await said(dc)).includes('أعاده المكتب: أرفق المحضر'), '«أعده بسبب» والسبب ظاهر', await said(dc)); await undo(page); check(!(await said(dc)).includes('أعاده المكتب'), 'و«تراجع» عنها');
     /* تغيّر وقته وحده ونحن هنا: يُرفض بنصه */
@@ -762,6 +764,9 @@ steps.A = async () => {
     await ctx.close();
   }
   TAG = '(A)'; const past = structuredClone(ANSWERS); past.card_reqs.find(r => r.id === 'r2').offer_on = '2027-01-05'; const o = await open({ data: past }); check((await text(req(o.page, 'r2'))).includes('اليوم المقترح مضى'), 'مقترح مضى يومه: يُقال'); await o.ctx.close();
+  const none = structuredClone(ANSWERS); none.card_entries = none.card_entries.filter(e => e.req_id !== 'r2'); const n = await open({ data: none, w: 320, touch: true }), np = n.page; check(await overflow(np) <= 0, '320px: لا تمرير أفقي');
+  await card(np, 'w1').locator('[data-a="form"]').click(); const nf = np.locator('[data-form="w1"]'); await nf.locator('[data-a="f-offer"]').click(); await np.waitForTimeout(300); check(await nf.locator('[data-r="r2"][data-f="on"]').inputValue() === '2027-02-10' && await nf.locator('[data-a="f-offer"]').count() === 0 && await overflow(np) <= 0, '«المقترح مناسب» يملأ يومه، بضغطة على 320px');
+  await nf.locator('[type=submit]').click(); await np.waitForTimeout(900); const ne = (await LS(np)).card_entries.find(e => e.req_id === 'r2'); check(ne?.value_on === '2027-02-10' && ne.offer_seen === '2027-02-10' && (await text(req(np, 'r2'))).includes('وافق على المقترح'), 'ويُحفظ موافقةً على المقترح', J(ne)); await n.ctx.close();
   const lead = await open({ data: ANSWERS, mode: 'lead' }); check(await lead.page.locator('[data-a="ok"]:visible, [data-a="back"]:visible, [data-a="ok-all"]:visible').count() === 0 && (await text(req(lead.page, 'a1'))).includes('القاعة الكبرى'), '«القيادة» تقرأ بلا أفعال'); await lead.ctx.close();
 };
 steps.B = async () => {
