@@ -1,13 +1,16 @@
 /* v6_119 «مواعيد البوابات»: تأكيد الأيام وتراجعها بأي ترتيب، بين مطلوبات تشترك في بوابة، مقابل نموذج مستقل؛ وذاكرة ما أُكّد بـv6_118 من السجل.
    CARD_SEEDS=عدد البذور (8) وCARD_STEPS=خطواتها (130). وCARD_BREAK=اسم كسر يفسد القاعدة قصداً ليثبت أن الفحص يكشفه (القائمة أدناه). أسماء مخترعة وحدها. */
 import assert from 'node:assert/strict';
-import { cardDb, ok, no, SQL119, ROLLBACK } from './fixtures/card-db.mjs';
+import { cardDb, ok, no, broken, ROLLBACK } from './fixtures/card-db.mjs';
 const T = await cardDb();
 const { db, q, val, day, dates, undo, gate, verify } = T;
 const SEEDS = +process.env.CARD_SEEDS || 8, STEPS = +process.env.CARD_STEPS || 130;
 
 /* كسور القاعدة: كل واحد يبدّل سطراً في الترحيل، ولا بد أن يفشل به هذا الفحص */
 const BREAKS = {
+  'foreign': ['r.phase_id = g.id AND r.item_id = g.item_id AND r.kind = \'dates\' AND r.deleted_at IS NULL AND x.decided_at', 'r.phase_id = g.id AND r.kind = \'dates\' AND r.deleted_at IS NULL AND x.decided_at'],
+  'offer-now': ['coalesce(m.orig_end, g.end_date) AS e', 'g.end_date AS e'],
+  'offer-deleted': ['(m.phase_id IS NOT NULL OR NOT EXISTS', '(true OR NOT EXISTS'],
   'race': ['m.since := least(m.since, now());', ''],
   'undo-p': ['SET start_date = b.s, end_date = b.e, updated_at = now() WHERE id = g.id;', "SET start_date = (p ->> 'start')::date, end_date = (p ->> 'end')::date, updated_at = now() WHERE id = g.id;"],
   'latest': ['SELECT max(x.value_on) FILTER (WHERE x.id IS DISTINCT FROM p_but) AS d', 'SELECT min(x.value_on) FILTER (WHERE x.id IS DISTINCT FROM p_but) AS d'],
@@ -27,9 +30,7 @@ const BREAKS = {
   'fill-any': ['IF NOT FOUND THEN t := a.at; EXIT; END IF;', "IF NOT FOUND THEN IF a.o ? 'start_date' THEN v_s := (a.o ->> 'start_date')::date; END IF; IF a.o ? 'end_date' THEN v_e := (a.o ->> 'end_date')::date; END IF; lim := a.id; CONTINUE; END IF;"],
   'fill-kept': ['THEN v_s := m.orig_start; v_e := m.orig_end; t := m.since; EXIT; END IF;', 'THEN EXIT; END IF;'],
 };
-if (process.env.CARD_BREAK === 'list') { console.log(Object.keys(BREAKS).join(' ')); process.exit(0); }
-let SQL = SQL119;
-if (process.env.CARD_BREAK) { const [a, b] = BREAKS[process.env.CARD_BREAK]; assert.ok(SQL.split(a).length === 2, 'الكسر لا يجد سطره مرة واحدة'); SQL = SQL.replace(a, () => b); }
+const SQL = broken(BREAKS);
 
 await db.exec(`insert into wb_items(id,name,entity_type,parent_id,card_type) values('gk','بطاقة البوابات','مشروع','ca','project')`);
 let n = 0;
@@ -56,8 +57,24 @@ const h4a = await pick('h4a', '2030-03-18'), h4b = await pick('h4b', '2030-03-25
 await make('h5', '2030-03-01', '2030-03-31', ['h5a']); await pick('h5a', '2030-03-18'); await plan('h5', '2030-04-01', '2030-04-30');   /* ثم عُدّلت الخطة */
 await make('h6', '2030-03-31', '2030-03-31', ['h6a'], true); const h6a = await pick('h6a', '2030-03-09');  /* معلم: يومه واحد */
 await make('h7', '2030-03-01', '2030-03-31', ['h7a', 'h7b']); const h7a = await pick('h7a', '2030-03-18'); await plan('h7', '2030-03-02', '2030-03-29'); const h7b = await pick('h7b', '2030-03-21');
-const H = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7'], before = JSON.stringify(await Promise.all(H.map(at)));
+/* اليوم المقترح من موعد الخطة لا من يوم مجلس آخر (A2)، ومطلوب من بطاقة أخرى يشير إلى بوابتها (A1) */
+await make('o1', '2030-01-01', '2030-01-31', ['o1a', 'o1b']); await pick('o1a', '2030-01-14');
+await make('o2', '2030-01-05', '2030-01-25', ['o2a', 'o2b']); await pick('o2a', '2030-01-14');
+await make('o3', '2030-01-01', '2030-01-31', ['o3a', 'o3b']); await pick('o3a', '2030-01-14'); await db.exec(`update wb_card_reqs set deleted_at=now() where id='o3a'`);
+await make('o4', '2030-01-05', '2030-01-25', ['o4a']);
+await db.exec(`insert into wb_items(id,name,entity_type,parent_id,card_type) values('gx','بطاقة أخرى','مشروع','ca','project')`);
+/* مطلوب في البطاقة الأخرى معلّق على بوابة ليست بوابتها، ويومه مؤكد بلا بوابة */
+const foreign = async (r, g, on) => { await db.query(`insert into wb_card_reqs(id,item_id,kind,title,phase_id) values($1,'gx','dates',$1,$2)`, [r, g]); const id = 'e' + ++n; await db.query(`insert into wb_card_entries(id,req_id,item_id,channel,state,value_on) values($1,$2,'gx','office','proposed',$3)`, [id, r, on]); const x = await dates(r, await T.days(r), id); assert.equal(x.why, 'no_gate'); return x; };
+await make('x1', '2030-03-01', '2030-03-31', ['x1a']); await plan('x1', '2030-03-01', '2030-03-27'); await foreign('fx1', 'x1', '2030-03-27');
+await db.exec(`insert into wb_card_reqs(id,item_id,kind,title,phase_id) values('fxm','gx','members','أعضاء','x1')`);
+const H = ['o1', 'o2', 'o3', 'o4', 'x1', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7'], before = JSON.stringify(await Promise.all(H.map(at)));
 await db.exec(SQL); await verify(); assert.equal(JSON.stringify(await Promise.all(H.map(at))), before, 'الترحيل لا ينقل بوابة');
+{
+  const off = Object.fromEntries((await q(`select id, offer_on::text o from wb_card_reqs where id like 'o%' or id in ('x1a','fx1')`)).map(x => [x.id, x.o]));
+  assert.deepEqual(off, { o1a: null, o1b: null, o2a: null, o2b: '2030-01-25', o3a: null, o3b: null, o4a: '2030-01-25', x1a: '2030-03-27', fx1: null });
+  assert.equal(await memo('x1'), undefined, 'يوم بطاقة أخرى لا يصنع ذاكرة'); assert.deepEqual(await q(`select distinct phase_id from wb_card_reqs where item_id='gx' and import_batch='v6_119'`), [{ phase_id: null }]);
+  ok('اليوم المقترح من الخطة لا من يوم أكّده مجلس آخر، ومطلوب من بطاقة أخرى لا يدخل في الملء');
+}
 const orig = async (id) => { const m = await memo(id); return m && [m.os, m.oe, m.since === '-infinity']; };
 assert.deepEqual(await orig('h1'), ['2030-03-01', '2030-03-31', true]); assert.deepEqual(await orig('h2'), ['2030-03-01', '2030-03-15', true]); assert.deepEqual(await orig('h3'), ['2030-03-01', '2030-03-12', false]);
 assert.deepEqual(await orig('h4'), ['2030-03-01', '2030-03-31', true]); assert.equal(await orig('h5'), undefined); assert.deepEqual(await orig('h6'), ['2030-03-31', '2030-03-31', true]); assert.deepEqual(await orig('h7'), ['2030-03-02', '2030-03-29', false]);
@@ -69,6 +86,14 @@ ok('ذاكرة ما أُكّد بـv6_118: الأصل من السجل، وتعد
   await undo(h4a.undo); assert.deepEqual(await at('h4'), ['2030-03-01', '2030-03-22']); await undo(h4c.undo); assert.deepEqual(await at('h4'), ['2030-03-01', '2030-03-31']);
   await undo(h6a.undo); assert.deepEqual(await at('h6'), ['2030-03-31', '2030-03-31']); await undo(h7a.undo); assert.deepEqual(await at('h7'), ['2030-03-02', '2030-03-21']); await undo(h7b.undo); assert.deepEqual(await at('h7'), ['2030-03-02', '2030-03-29']);
   ok('والتراجع بعد الترحيل يعيد المواعيد الأصلية بأي ترتيب');
+}
+
+/* ═══ 1ب) بطاقة لا تحرّك بوابة بطاقة أخرى (A1)، ومطلوب حُذف بعد تأكيده ═══ */
+{
+  await make('x2', '2030-05-01', '2030-05-31', ['x2a']); const a = await pick('x2a', '2030-05-10'); await foreign('fx2', 'x2', '2030-05-27'); await undo(a.undo); assert.deepEqual(await at('x2'), ['2030-05-01', '2030-05-31']);
+  const b = await pick('x2a', '2030-05-11'); assert.equal(b.gate_on, '2030-05-11'); assert.deepEqual(await at('x2'), ['2030-05-01', '2030-05-11']); await undo(b.undo); assert.deepEqual(await at('x2'), ['2030-05-01', '2030-05-31']);
+  await make('x3', '2030-05-01', '2030-05-31', ['x3a', 'x3b']); await pick('x3a', '2030-05-25'); await db.exec(`update wb_card_reqs set deleted_at=now() where id='x3a'`); const c = await pick('x3b', '2030-05-10'); assert.equal(c.gate_on, '2030-05-10');
+  await undo(c.undo); assert.deepEqual(await at('x3'), ['2030-05-01', '2030-05-31'], 'اليوم الذي حُذف مطلوبه لا يُحسب، فالموعد الأصلي يعود'); assert.equal(await memo('x3'), undefined); ok('يوم بطاقة أخرى لا يحرّك البوابة، ومطلوب محذوف لا يُحسب');
 }
 
 /* ═══ 2) يوم أبكر بعد يوم هو نهاية البوابة، على v6_119 نفسه ═══ */

@@ -439,7 +439,8 @@ BEGIN
   SELECT * INTO q FROM wb_card_reqs WHERE id = p_req AND kind = 'members' AND deleted_at IS NULL;
   IF q.id IS NULL OR jsonb_typeof(p_rows) IS DISTINCT FROM 'array' OR jsonb_array_length(p_rows) > 40 THEN RETURN wb_card_members_118(p_req, p_rows); END IF;
   PERFORM wb_card_gate(q.item_id);
-  PERFORM 1 FROM wb_councils WHERE id = q.council_id FOR UPDATE;      -- المجلس ثم السطور، كما في v6_118
+  PERFORM 1 FROM wb_councils WHERE id = q.council_id FOR UPDATE;      -- المجلس كما في v6_118، ثم المطلوب ثم السطور كما في الكتابة، فلا يتشابك إرسال وتأكيد
+  PERFORM 1 FROM wb_card_reqs WHERE id = q.id FOR UPDATE;
   PERFORM 1 FROM wb_card_entries WHERE req_id = q.id AND id IN (SELECT x ->> 'entry' FROM jsonb_array_elements(p_rows) x) ORDER BY id FOR UPDATE;
   SELECT coalesce(array_agg(z.o::int), '{}') INTO gone FROM jsonb_array_elements(p_rows) WITH ORDINALITY z(x, o) JOIN wb_card_entries e ON e.id = z.x ->> 'entry' AND e.req_id = q.id
    WHERE (z.x ? 'org' AND nullif(z.x ->> 'org', '') IS DISTINCT FROM e.org) OR (z.x ? 'stage' AND nullif(z.x ->> 'stage', '') IS DISTINCT FROM e.stage);
@@ -482,6 +483,8 @@ BEGIN
     IF n <> cardinality(ids) THEN RAISE EXCEPTION 'تغيّر السطر بعد فعلك'; END IF;      -- كلها أو لا شيء
     RETURN;
   END IF;
+  IF p ->> 'kind' = 'members' AND jsonb_typeof(p -> 'rows') = 'array' THEN      -- المطلوب قبل السطور هنا أيضاً
+    PERFORM 1 FROM wb_card_reqs WHERE id IN (SELECT x.req_id FROM wb_card_entries x JOIN jsonb_array_elements(p -> 'rows') y ON y ->> 'entry' = x.id) ORDER BY id FOR UPDATE; END IF;
   IF p ->> 'kind' IS DISTINCT FROM 'dates' THEN PERFORM wb_card_undo_118(p); RETURN; END IF;
 
   SELECT * INTO q FROM wb_card_reqs WHERE id = p ->> 'req' AND kind = 'dates' AND deleted_at IS NULL;
