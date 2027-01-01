@@ -134,7 +134,7 @@ function ready(store) {
 }
 
 /* ═══ غلاف النافذة: حبس التركيز وEsc وعودة التركيز، كمعالج التخرّج ═══ */
-export function shell(cls, label, { busy = () => false } = {}) {
+export function shell(cls, label, { busy = () => false, dirty = null } = {}) {
   const prev = document.activeElement, back = document.createElement('div'), m = document.createElement('div');
   back.className = 'backdrop'; back.dataset.open = 'true';
   m.className = `modal ${cls}`; m.dataset.open = 'true'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', label);
@@ -154,7 +154,7 @@ export function shell(cls, label, { busy = () => false } = {}) {
   };
   document.addEventListener('keydown', key); back.addEventListener('click', ask);
   document.body.append(back, m);
-  guardEdit(m, { close: ask });
+  guardEdit(m, { close: ask, dirty });
   return { m, close, ask };
 }
 
@@ -196,8 +196,16 @@ function sideHtml(full, id, head) {
 export function openMergeDialog(store, router, { from, into, plans = [], redraw = () => {}, byHand = false } = {}) {
   if (!ready(store)) return;
   const full = () => store.full;
-  const st = { step: plans.length > 1 ? 0 : 1, from: S(from), into: S(into), opts: { brand: false, phases: false }, pick: {}, p: null, state: 'loading', err: '', retry: null, note: '', miss: null, open: new Set() };
-  const { m, close, ask } = shell('wm-modal', 'wm-h', { busy: () => st.state === 'saving' });
+  const st = { step: plans.length > 1 ? 0 : 1, from: S(from), into: S(into), opts: { brand: false, phases: false }, pick: {}, p: null, state: 'loading', err: '', retry: null, note: '', miss: null, open: new Set(), leave: null, seen: false };
+  const fresh = { pick: () => ({}), opts: () => ({ brand: false, phases: false }) }, kept = new Map();   /* kept: أجوبة كل عمل من أعمال الخطة إن رجع إلى غيره */
+  const chosen = () => Object.keys(st.pick).length > 0 || st.opts.brand || st.opts.phases || [...kept.values()].some(k => Object.keys(k.pick).length || k.opts.brand || k.opts.phases);
+  /* ما اختاره لا يضيع بضغطة خارج النافذة */
+  const { m, close, ask } = shell('wm-modal', 'wm-h', { dirty: chosen, busy: () => {
+    if (st.state === 'saving') return true;
+    if (st.leave) { st.leave = null; render('keep'); return true; }
+    if (chosen()) { st.leave = {}; render('leave'); return true; }
+    return false;
+  } });
   let turn = 0;
   const said = () => byHand && (seen.data?.not || []).some(p => pairKey(...p) === pairKey(st.from, st.into));
 
@@ -206,10 +214,10 @@ export function openMergeDialog(store, router, { from, into, plans = [], redraw 
     const my = ++turn, was = st.p; st.state = 'loading'; st.err = ''; render();
     let r; try { r = await preview(store, st.from, st.into, { ...st.opts }); } catch (e) { r = { error: S(e?.message || e) }; }
     if (my !== turn || !m.isConnected) return false;
-    if (!r || r.error) { st.state = 'error'; st.err = S(r?.error) || 'تعذّرت قراءة العملين'; st.retry = () => load(why); render('err'); return false; }
+    if (!r || r.error) { st.seen = false; st.state = 'error'; st.err = S(r?.error) || 'تعذّرت قراءة العملين'; st.retry = () => load(why); render('err'); return false; }
     const all = (p) => [...(p?.ask || []), ...(p?.brand?.ask || [])], old = new Map(all(was).map(a => [a.key, a]));
     for (const k of Object.keys(st.pick)) { const a = all(r).find(x => x.key === k), b = old.get(k); if (a && b && (a.old !== b.old || a.plan !== b.plan)) delete st.pick[k]; }
-    st.p = r; st.state = 'ready'; st.note = why; if (why) st.step = needsAnswers(r) ? 2 : 3;
+    st.p = r; st.seen = true; st.state = 'ready'; st.note = why; if (why) st.step = needsAnswers(r) ? 2 : 3;
     render(why ? 'note' : 'keep'); return true;
   }
   const asks = () => [...(st.p?.ask || []), ...(st.opts.brand ? st.p?.brand?.ask || [] : [])];
@@ -247,15 +255,15 @@ export function openMergeDialog(store, router, { from, into, plans = [], redraw 
     const mine = asks().filter(a => st.pick[a.key]);
     return `<ul class="wm-plan" data-wm-plan-lines>${rows.map(line).join('')}${mine.length ? `<li data-wm-l="pick"><b>اخترت</b><span>${mine.map(a => `${esc(a.label)}: ${esc(clip(a[st.pick[a.key]]))}`).join('<br>')}</span></li>` : ''}</ul>
       ${list(L.warn).map(t => `<p class="wm-note" data-wm-l="warn">${esc(t)}</p>`).join('')}
-      <p class="wm-soft">«تراجع» يعيد العملين كما كانا في أي وقت.</p>`;
+      <p class="wm-soft">تستطيع التراجع في أي وقت، وما تغيّره بعد التوحيد يبقى كما غيّرته.</p>`;
   }
   const clip = (t) => (S(t).length > 60 ? S(t).slice(0, 60) + '…' : S(t) || 'فارغ');
   function foot() {
-    const wait = st.state !== 'ready', stop = st.p?.stop?.length, dis = wait ? ' disabled' : '';
+    const wait = st.state !== 'ready', stop = st.p?.stop?.length, dis = wait ? ' disabled' : '', back = `<button class="btn" type="button" data-wm-back${st.state === 'loading' || st.state === 'saving' ? ' disabled' : ''}>رجوع</button>`;
     if (st.step === 0) return '<button class="btn" type="button" data-wm-x>إلغاء</button>';
-    if (st.step === 1) return `${stop ? '' : `<button class="btn primary" type="button" data-wm-yes${dis}>نعم، وحّدهما</button>`}<button class="btn" type="button" data-wm-no${st.state === 'loading' ? ' disabled' : ''}>ليسا واحداً</button><button class="btn ghost" type="button" data-wm-later>لاحقاً</button>`;
-    if (st.step === 2) return `<button class="btn primary" type="button" data-wm-next${dis}>التالي</button><button class="btn" type="button" data-wm-back${dis}>رجوع</button><button class="btn ghost" type="button" data-wm-x>إلغاء</button>`;
-    return `<button class="btn primary" type="button" data-wm-go${dis}>${st.state === 'saving' ? 'جارٍ التوحيد…' : 'وحّدهما'}</button><button class="btn" type="button" data-wm-back${dis}>رجوع</button><button class="btn ghost" type="button" data-wm-x${st.state === 'saving' ? ' disabled' : ''}>إلغاء</button>`;
+    if (st.step === 1) return `${stop ? '' : `<button class="btn primary" type="button" data-wm-yes${dis}>نعم، وحّدهما</button>`}<button class="btn" type="button" data-wm-no${st.state === 'loading' ? ' disabled' : ''}>ليسا واحداً</button><button class="btn ghost" type="button" data-wm-later>لاحقاً</button>${plans.length > 1 ? back.replace(' disabled', '') : ''}`;
+    if (st.step === 2) return `<button class="btn primary" type="button" data-wm-next${dis}>التالي</button>${back}<button class="btn ghost" type="button" data-wm-x>إلغاء</button>`;
+    return `<button class="btn primary" type="button" data-wm-go${dis}>${st.state === 'saving' ? 'جارٍ التوحيد…' : 'وحّدهما'}</button>${back}<button class="btn ghost" type="button" data-wm-x${st.state === 'saving' ? ' disabled' : ''}>إلغاء</button>`;
   }
   /* to: أين يذهب التركيز بعد الرسم. keep: يبقى على ما كان عليه */
   function render(to = 'head') {
@@ -263,10 +271,11 @@ export function openMergeDialog(store, router, { from, into, plans = [], redraw 
     m.dataset.wmStep = String(st.step); m.toggleAttribute('aria-busy', st.state === 'loading' || st.state === 'saving'); if (m.hasAttribute('aria-busy')) m.setAttribute('aria-busy', 'true');
     m.innerHTML = `<div class="modal-head"><div><h3 id="wm-h" tabindex="-1">${TITLE[st.step]}</h3>${stepNo() ? `<small class="wm-step">${stepNo()}</small>` : ''}</div><button class="btn sm ghost" type="button" data-wm-x aria-label="إغلاق"${st.state === 'saving' ? ' disabled' : ''}>✕</button></div>
       <div class="modal-body"${st.step === 3 ? ' tabindex="0" role="region" aria-labelledby="wm-h"' : ''}>${st.note ? `<p class="wm-note" role="status" tabindex="-1" data-wm-note>${esc(st.note)}</p>` : ''}${body()}</div>
-      ${st.state === 'loading' && st.step ? '<p class="wm-state" role="status">نقرأ العملين…</p>' : st.state === 'error' ? `<div class="wm-state is-err" role="alert" tabindex="-1" data-wm-err><span>${esc(st.err)}</span><button type="button" class="btn sm" data-wm-again>أعد المحاولة</button></div>` : ''}
+      ${st.leave ? '<div class="wm-state ch-leave" role="alert"><span>ما اخترته لم يُحفظ بعد.</span><span class="ch-acts"><button type="button" class="btn sm" data-wm-stay>تابع</button><button type="button" class="btn sm ghost" data-wm-leave>اتركه</button></span></div>' : ''}
+      ${st.leave ? '' : st.state === 'loading' && st.step ? '<p class="wm-state" role="status">نقرأ العملين…</p>' : st.state === 'error' ? `<div class="wm-state is-err" role="alert" tabindex="-1" data-wm-err><span>${esc(st.err)}</span><button type="button" class="btn sm" data-wm-again>أعد المحاولة</button></div>` : ''}
       <div class="modal-foot wm-foot">${foot()}</div>`;
     const same = step === m.dataset.wmStep, box = m.querySelector('.modal-body'); if (same) box.scrollTop = top;
-    const t = to === 'miss' ? m.querySelector('.is-miss input') : to === 'note' ? m.querySelector('[data-wm-note]') : to === 'err' ? m.querySelector('[data-wm-again]') : same && at ? m.querySelector(at) : null;
+    const t = to === 'miss' ? m.querySelector('.is-miss input') : to === 'note' ? m.querySelector('[data-wm-note]') : to === 'leave' ? m.querySelector('[data-wm-stay]') : to === 'err' ? m.querySelector('[data-wm-again]') : same && at ? m.querySelector(at) : null;
     const el = t || m.querySelector('#wm-h'); el?.focus({ preventScroll: !t || to === 'keep' }); if (to === 'miss') el?.closest('fieldset')?.scrollIntoView({ block: 'nearest' });
   }
 
@@ -281,15 +290,24 @@ export function openMergeDialog(store, router, { from, into, plans = [], redraw 
   }
   m.addEventListener('click', async (e) => {
     const b = e.target.closest('button, a'); if (!b) return; const d = b.dataset;
-    if (b.matches('a[href]')) return close();
+    if (b.matches('a[href]')) { if (st.state === 'saving' || chosen()) { e.preventDefault(); ask(); if (st.leave) st.leave.to = b.getAttribute('href'); } else close(); return; }
     if ('wmX' in d) return ask();
-    if (d.wmPlan) { st.into = d.wmPlan; st.step = 1; return load(); }
+    if ('wmStay' in d) { st.leave = null; return render(); }
+    if ('wmLeave' in d) { const to = st.leave?.to; close(); if (to) location.hash = to; return; }
+    st.leave = null;
+    if (d.wmPlan) { const k = kept.get(d.wmPlan); kept.delete(d.wmPlan); st.into = d.wmPlan; st.pick = k?.pick || fresh.pick(); st.opts = k?.opts || fresh.opts(); st.p = k?.p || null; st.miss = null; st.note = ''; st.step = 1; return load(); }
     if ('wmAgain' in d) return st.retry?.();
     if (d.wmFull) { st.open.add(d.wmFull); return render('keep'); }
     if (m.dataset.modeLock) return;
     if ('wmYes' in d) { st.step = needsAnswers(st.p) ? 2 : 3; return render(); }
-    if ('wmBack' in d) { st.note = ''; st.step = st.step === 3 && needsAnswers(st.p) ? 2 : 1; return render(); }
-    if ('wmLater' in d) { later(pairKey(st.from, st.into)); close(); toastInfo('نذكّرك به بعد أسبوع على هذا الجهاز'); return done(); }
+    if ('wmBack' in d) {
+      st.note = ''; st.err = ''; st.retry = null; st.miss = null;
+      if (st.step === 1) { turn++; kept.set(st.into, { pick: st.pick, opts: st.opts, p: st.p }); st.pick = fresh.pick(); st.opts = fresh.opts(); st.p = null; st.step = 0; st.state = 'ready'; return render(); }
+      st.step = st.step === 3 && needsAnswers(st.p) ? 2 : 1;
+      if (!st.seen) return load();   /* المعاينة نفسها لم تُقرأ */
+      st.state = 'ready'; return render();
+    }
+    if ('wmLater' in d) { for (const id of plans.length > 1 ? plans : [st.into]) later(pairKey(st.from, id)); close(); toastInfo('نذكّرك به بعد أسبوع على هذا الجهاز'); return done(); }
     if ('wmNo' in d) { b.disabled = true; const r = await notSame(store, st.from, st.into, true, async () => { await reread(store); redraw(); }); if (r?.error || r?.busy || r === false) { st.state = 'error'; st.err = S(r?.error) || 'لم يُحفظ'; st.retry = () => load(); return render('err'); } await reread(store); close(); return done(); }
     if ('wmNext' in d) { const k = answersReady(activeAsk(), picks()); if (k) { st.miss = k; return render('miss'); } st.miss = null; st.note = ''; st.step = 3; return render(); }
     if ('wmGo' in d) return save();

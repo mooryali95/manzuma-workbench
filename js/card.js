@@ -5,7 +5,7 @@
  */
 import { SUPABASE } from '../config.js';
 import { riyadhToday } from './dates.js';
-import { VIEWS, altMissing, barBox, blockNow, calmView, dayHint, errorField, fid, firstTab, guideBox, infoOf, namesOf, otherOf, plan, planOf, stateChip, stepsBox, updateLines, weekOnly } from './card-draw.js';
+import { VIEWS, altMissing, askLabel, barBox, blockNow, calmView, dayHint, errorField, fid, firstTab, goneDay, guideBox, infoOf, namesOf, otherOf, plan, planOf, stateChip, stepsBox, updateLines, weekOnly } from './card-draw.js';
 import { LIMITS, cardError, cleanText, draftError, kindOf, membersInfo, newDraft, planNext, reqRows, rowError } from './card-rules.js';
 import { createStore } from './card-store.js';
 import { printer } from './card-print.js';
@@ -83,6 +83,7 @@ function paint({ all = false } = {}) {
   if (X.view.v === 'list') { put($('bar'), barBox(X, null)); return; }
   const c = X.view.v === 'card' && here(); if (!c) return;
   const now = planOf(X, c), g = typing() && now.reason === 'bad' ? { ...now, reason: 'fill', label: now.title } : now;   /* نصف كلمة ليست خطأ: لا يُقال قبل أن يترك الحقل */
+  const ask = $('o-sendask'); if (ask && ask.textContent !== askLabel(X, c.id)) ask.textContent = askLabel(X, c.id);
   put($('bar'), barBox(X, g)); put($('steps'), stepsBox(X, g)); if (all || !typing()) put($('guide'), guideBox(X, g));
   for (const s of g.secs) { put(root.querySelector(`[data-state="${CSS.escape(s.key)}"]`), stateChip(s)); if (s.key === 'members') for (const r of s.reqs) { const m = membersInfo(r, reqRows(r, { entries: g.rows })), el = root.querySelector(`[data-count="${CSS.escape(r.id)}"] bdi`); if (el) el.textContent = Math.min(m.have, m.needed); } }
 }
@@ -128,6 +129,7 @@ function openNext(c, r, id = '') {
 function errorOf(c) {
   const rows = store.rows(c.id);
   for (const r of c.reqs) if (altMissing(X, r, rows)) return { req: r.id, id: '', alt: true, text: rowError(r, { on: '' }, X.today) };
+  for (const r of c.reqs) { const e = goneDay(X, r, rows); if (e) return { req: r.id, id: e.id, text: rowError(r, { on: '' }, X.today) }; }
   return cardError(c, rows, store.upd(c.id), X.today);
 }
 function showError(c, e) {
