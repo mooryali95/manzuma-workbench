@@ -1,8 +1,8 @@
-/* عقد البطاقات: المرآة المحلية (js/cards-local.js) تجيب كما تجيب دوال القاعدة نفسها (PGlite)، على v6_119 وعلى v6_118 وحدها.
+/* عقد البطاقات: المرآة المحلية (js/cards-local.js) تجيب كما تجيب دوال القاعدة نفسها (PGlite)، على v6_120 وعلى v6_119 وعلى v6_118 وحدها.
    كل خطوة تُنفَّذ هنا وهناك بالجسم نفسه الذي يبنيه المكتب (wireDraft وcardBody) أو مخزن صفحة الجوال (begin)، ثم يُقارن: الجواب أو نص الرفض، والجداول، والعرض (1.3 بلا mine وrole وkey).
    PGLITE_ROOT=… node tests/sql/card-contract.mjs . أسماء مخترعة وحدها. */
 import assert from 'node:assert/strict';
-import { cardDb, ok, U, SQL119 } from './fixtures/card-db.mjs';
+import { cardDb, ok, U, SQL119, text as file } from './fixtures/card-db.mjs';
 import { canOk, cardView, daysPanel, daysSeen, decideRows, memberSeen, membersPanel, wireDraft } from '../../js/cards-model.js';
 import { phaseDoneOn, runCard } from '../../js/cards-local.js';
 import { cardBody, newDraft, wireRow } from '../../js/card-rules.js';
@@ -13,9 +13,10 @@ const ENTRY = ['id', 'req_id', 'item_id', 'person_id', 'channel', 'state', 'name
 const UPDATE = ['item_id', 'person_id', 'channel', 'nothing', 'done', 'next', 'no_blocker', 'blocker', 'blocker_with', 'gate_id', 'gate_name', 'evidence', 'gate_state', 'gate_reason', 'reply', 'send_key'];
 const VIEW_ENTRY = ['id', 'state', 'name', 'title', 'stage', 'org', 'time', 'choice', 'offer', 'ok', 'seat', 'on', 'text', 'reason'];
 
-async function twin(v119) {
-  const T = await cardDb(), { db, q, as, day, today } = T, opts = { answers: v119 }, ids = new Map();
-  if (v119) await db.exec(SQL119);
+const SQL120 = await file('supabase/migrations/v6_120_unify_head.sql');
+async function twin(v119, v120 = false) {
+  const T = await cardDb(), { db, q, as, day, today } = T, opts = { answers: v119, head: v120 }, ids = new Map();
+  if (v119) await db.exec(SQL119); if (v120) await db.exec(SQL120);
   await db.exec(`insert into wb_individuals(id,name_ar) values('mgr','مسؤول أ'),('help','شريك أ'),('own','مالك البراند'),('sit','جالس أ'),('old0','اسم موجود');
     insert into wb_brands(id,name,org_id,owner_individual_id) values('b1','براند أ','oa','own');
     insert into wb_councils(id,name_ar,org_id,seat_count) values('c3','مجلس ثلاثة','oa',3),('c6','مجلس ستة','oa',6);
@@ -32,13 +33,13 @@ async function twin(v119) {
 
   /* المرآة تبدأ من صفوف القاعدة نفسها: التواريخ نص YYYY-MM-DD كما يعيدها الخادم */
   const rows = async (t, more = '') => (await q(`select to_jsonb(x) j from ${t} x ${more}`)).map(r => r.j);
-  let s; const load = async () => { const items = await rows('wb_items'); s = { features: { cards: true, cardAnswers: v119, councilSeats: true }, projects: items.filter(i => i.card_type), products: [], initiatives: [], concepts: await rows('wb_concepts'), orgs: await rows('wb_orgs'),
+  let s; const load = async () => { const items = await rows('wb_items'); s = { features: { cards: true, cardAnswers: v119, unify: v120, councilSeats: true }, projects: items.filter(i => i.card_type), products: [], initiatives: [], concepts: await rows('wb_concepts'), orgs: await rows('wb_orgs'),
     brands: await rows('wb_brands'), councils: await rows('wb_councils'), portfolios: await rows('wb_portfolios'), individuals: await rows('wb_individuals'), council_seats: await rows('wb_council_seats'), project_phases: await rows('wb_project_phases'), resource_orgs: await rows('wb_resource_orgs'),
     card_people: await rows('wb_card_people'), card_reqs: await rows('wb_card_reqs'), card_entries: await rows('wb_card_entries'), card_updates: await rows('wb_card_updates'), card_links: [] }; }; await load();
 
   const ctx = (u) => ({ me: ME(u), owner: u === 1, write: () => u <= 2, see: () => u <= 2 });
   const mapped = (x) => JSON.parse(JSON.stringify(x ?? null, (k, v) => (typeof v === 'string' && ids.has(v) ? ids.get(v) : v)));   /* معرّف أنشأته القاعدة ← الذي أنشأته المرآة */
-  const ARGS = { office_send: ['p_item', 'p_person', 'p_key', 'p_card'], decide: ['p_rows', 'p_reason'], edit: ['p_item', 'p_patch', 'p_seen'], undo: ['p'], dates: ['p_req', 'p_seen', 'p_pick', 'p_reason'], members: ['p_req', 'p_rows'], return: ['p_entry', 'p_reason', 'p_seen', ...(v119 ? ['p_seen_more'] : [])], review: ['p_update', 'p_action', 'p_text'] };
+  const ARGS = { office_send: ['p_item', 'p_person', 'p_key', 'p_card'], decide: ['p_rows', 'p_reason'], edit: ['p_item', 'p_patch', 'p_seen'], undo: ['p'], dates: ['p_req', 'p_seen', 'p_pick', 'p_reason'], members: ['p_req', 'p_rows'], return: ['p_entry', 'p_reason', 'p_seen', ...(v119 ? ['p_seen_more'] : [])], review: ['p_update', 'p_action', 'p_text'], req_add: ['p_item', 'p_rows'], req_remove: ['p_req', 'p_seen'], removed: ['p_item'], reopen: ['p_req', 'p_entry', 'p_offer'] };
   const local = (fn, a, u) => { const t = structuredClone(s), r = runCard(t, fn, a, ctx(u), opts);
     if (r.phase) { const i = t.project_phases.findIndex(g => g.id === r.phase.id), was = t.project_phases[i]; t.project_phases[i] = phaseDoneOn(t, was, { ...was, ...r.phase.patch }, ME(u)); }
     s = t; return r.result ?? null; };
@@ -55,7 +56,7 @@ async function twin(v119) {
     await pairUp();
     const entry = (e) => ({ ...pick(e, [...ENTRY, ...(v119 ? ENTRY119 : [])]), on: d10(e.value_on), ...(v119 ? { offer: d10(e.offer_seen), ok: !!e.ok_at } : {}) });
     assert.deepEqual(byId(s.card_entries.map(entry)), byId(mapped((await rows('wb_card_entries')).map(entry))), msg + ': السطور');
-    const req = (r) => ({ ...pick(r, ['id', 'needed', 'council_id']), closed: !!r.closed_at, offer: d10(r.offer_on) }); assert.deepEqual(byId(s.card_reqs.map(req)), byId((await rows('wb_card_reqs')).map(req)), msg + ': المطلوبات');
+    const req = (r) => ({ ...pick(r, ['id', 'needed', 'council_id']), closed: !!r.closed_at, offer: d10(r.offer_on), gone: !!r.deleted_at }); assert.deepEqual(byId(s.card_reqs.map(req)), byId((await rows('wb_card_reqs')).map(req)), msg + ': المطلوبات');
     const gate = (g) => ({ id: g.id, status: g.status, progress: Number(g.progress || 0), s: d10(g.start_date), e: d10(g.end_date), done: d10(g.done_on), rep: d10(g.reported_on) }); assert.deepEqual(byId(s.project_phases.map(gate)), byId((await rows('wb_project_phases')).map(gate)), msg + ': البوابات');
     const recs = (u) => [...(u.recs || [])].sort((a, b) => a.req.localeCompare(b.req)), up = (u) => ({ ...pick(u, [...UPDATE, ...(v119 ? ['blocker_from'] : [])]), on: d10(u.gate_on), since: d10(u.gate_since), recs: recs(u) }); assert.deepEqual(byId(s.card_updates.map(up), 'send_key'), byId(mapped((await rows('wb_card_updates')).map(up)), 'send_key'), msg + ': التحديثات');
     const seat = (x) => ({ council: x.council_id, no: Number(x.seat_no), title: x.title || null, who: x.individual_id || null, status: x.status }), full = (l) => l.filter(x => !x.deleted_at && (x.individual_id || x.title)).map(seat).sort((a, b) => S(a.council).localeCompare(S(b.council)) || a.no - b.no); assert.deepEqual(full(s.council_seats), full(mapped(await rows('wb_council_seats'))), msg + ': المقاعد');
@@ -81,7 +82,7 @@ async function twin(v119) {
     const inText = (r) => r.no ?? r.got?.error ?? null;
     if (why) { assert.equal(inText(real), why, msg + ': نص القاعدة'); assert.equal(inText(mine), why, msg + ': نص المرآة'); } else { assert.equal(inText(real), null, msg + ': رُفض في القاعدة'); assert.equal(inText(mine), null, msg + ': رُفض في المرآة'); }
     await pairUp();
-    const norm = (r) => JSON.parse(JSON.stringify(r.got || null), (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? strip(v) : v)); assert.deepEqual(norm(mine), norm({ got: mapped(real.got) }), msg + ': الجواب');
+    const norm = (r) => JSON.parse(JSON.stringify(r.got || null), (k, v) => (k === 'decided_at' ? undefined : v && typeof v === 'object' && !Array.isArray(v) ? strip(v) : v)); assert.deepEqual(norm(mine), norm({ got: mapped(real.got) }), msg + ': الجواب');
     await same(msg); return mine.got;
   }
   let key = 700000;
@@ -94,8 +95,8 @@ async function twin(v119) {
 
 const STALE = 'تغيّر المطلوب. حدّث الصفحة', AFTER = 'تغيّر السطر بعد فعلك', MOVED = 'تغيّرت البوابة بعد فعلك، فلا يمكن التراجع من هنا';
 
-async function run(v119) {
-  const T = await twin(v119), { step, send, form, view, req, day, today } = T, tag = v119 ? 'v6_119' : 'v6_118 وحدها', say = (m) => ok(`${tag}: ${m}`), N = (k) => U(k + (v119 ? 0 : 5000));
+async function run(v119, v120 = false) {
+  const T = await twin(v119, v120), { step, send, form, view, req, day, today } = T, tag = v119 ? 'v6_119' : 'v6_118 وحدها', say = (m) => ok(`${tag}: ${m}`), N = (k) => U(k + (v119 ? 0 : 5000));
   const S_ = (id, r, o) => ({ id, req: r, ...o }), ent = (id) => T.s.card_entries.find(e => e.id === id);
   await T.same('البداية');
 
@@ -270,5 +271,30 @@ async function fromPhone(T, N) {
 }
 const say118 = () => ok('v6_118 وحدها: ما ترسله صفحة الجوال من مخزنها');
 
-await run(true); await run(false);
-ok('المرآة المحلية = القاعدة، على v6_119 وعلى v6_118 وحدها');
+/* v6_120: أضف وأزل وأعد وغيّر الموعد، بأجوبتها ورفضها وتراجعها، وذاكرة البوابة معها */
+async function head(T, N) {
+  const { step, day, view, req } = T, ids = [N(9001), N(9002), N(9003), N(9004)], add = (msg, rows, o) => step(msg, 'req_add', { p_item: 'k2', p_rows: rows }, o), seen = (id, card) => { const r = T.s.card_reqs.find(x => x.id === id); return { title: r.title, offer_on: r.offer_on, needed: r.needed, council_id: r.council_id, phase_id: r.phase_id, entries: T.s.card_entries.filter(e => e.req_id === id && e.state !== 'withdrawn').map(e => e.id) }; };
+  const two = [{ id: ids[0], kind: 'members', title: 'أعضاء مجلس الثلاثة', council: 'c3', needed: 3, gate: 'gw' }, { id: ids[1], kind: 'dates', title: 'موعد المجلس', offer: '2030-05-20', gate: 'gw' }], u = await add('اثنان معاً', two); await add('النداء المكرر', two);
+  for (const [msg, rows, why] of [['بعضها موجود', [two[0], { id: ids[2], kind: 'docs', title: 'وثائق' }], STALE], ['بوابة بطاقة أخرى', [{ id: ids[2], kind: 'docs', title: 'وثائق', gate: 'gp' }], 'هذه البوابة لم تعد في البطاقة. حدّث الصفحة'], ['المجلس مكرر', [{ id: ids[2], kind: 'members', title: 'قائمة ثانية', council: 'c3' }], 'لهذا المجلس قائمة في البطاقة'],
+    ['عنوان مكرر', [{ id: ids[2], kind: 'docs', title: 'موعد المجلس' }], 'في البطاقة «موعد المجلس» من قبل'], ['عنوان قصير', [{ id: ids[2], kind: 'docs', title: 'و' }], 'اكتب العنوان'], ['يوم مضى', [{ id: ids[2], kind: 'dates', title: 'يوم', offer: day(-1) }], 'اليوم المقترح مضى. اختر يوماً قادماً'],
+    ['سنة بعيدة', [{ id: ids[2], kind: 'dates', title: 'يوم', offer: '2036-01-01' }], 'راجع سنة اليوم المقترح'], ['مقاعد أكثر', [{ id: ids[2], kind: 'members', title: 'قائمة', needed: 31 }], 'عدد المقاعد بين 1 و30'], ['نوع غير معروف', [{ id: ids[2], kind: 'tick', title: 'علامة' }], 'نوع المطلوب غير معروف'], ['خمسة', Array.from({ length: 5 }, (_, i) => ({ id: N(9100 + i), kind: 'docs', title: 'وثيقة ' + i })), STALE]]) await add(msg, rows, { why });
+  await step('تراجع الإضافة', 'undo', { p: u }); await step('ومرتين', 'undo', { p: u }, { why: 'لا شيء للتراجع عنه' }); await step('وتعود من «ما أُزيل»', 'undo', { p: { kind: 'req_remove', req: ids[0] } }); await step('والثاني', 'undo', { p: { kind: 'req_remove', req: ids[1] } });
+  await T.send('اسم في القائمة الجديدة', { entries: [{ req: ids[0], id: N(9201), name: 'اسم جديد تماماً' }] }, { person: 'help', item: 'k2' }); await step('كُتب فيه', 'undo', { p: u }, { why: 'كُتب فيه بعد إضافته، فلم نُزله' });
+  await step('شاشة قديمة', 'req_remove', { p_req: ids[0], p_seen: { ...seen(ids[0]), entries: [] } }, { why: STALE }); const gone = await step('إزالة وفيها سطر', 'req_remove', { p_req: ids[0], p_seen: seen(ids[0]) }); await step('ليست على البطاقة', 'req_remove', { p_req: ids[0], p_seen: seen(ids[0]) }, { why: 'المطلوب غير موجود' });
+  await add('المجلس في قائمة أخرى', [{ id: ids[3], kind: 'members', title: 'قائمة بديلة', council: 'c3' }]); await step('فلا تعود الأولى', 'undo', { p: gone }, { why: 'لهذا المجلس قائمة في البطاقة' }); await step('تُزال البديلة', 'req_remove', { p_req: ids[3], p_seen: seen(ids[3]) }); await step('وتعود الأولى', 'undo', { p: gone });
+  /* «غيّر الموعد»: البوابة من أيام المجالس الباقية، ثم تراجع */
+  await T.send('يوم لكل موعد', { entries: [{ req: ids[1], id: N(9301), on: '2030-05-20' }, { req: 'w2', id: N(9302), on: '2030-05-25' }] }, { person: 'help', item: 'k2' });
+  const chosen = async (q) => step('اختيار يوم ' + q, 'dates', { p_req: q, p_seen: daysSeen(daysPanel(view('k2'), req(q, 'k2'), '')), p_pick: daysPanel(view('k2'), req(q, 'k2'), '').options[0].id, p_reason: 'لم يُختر' });
+  await chosen(ids[1]); await chosen('w2'); await step('لا يُزال وفيه يوم', 'req_remove', { p_req: ids[1], p_seen: seen(ids[1]) }, { why: 'اختير يوم لهذا الموعد. غيّر الموعد أولاً، ثم أزله' });
+  const open = (q, e, offer = null, o) => step('غيّر الموعد ' + q, 'reopen', { p_req: q, p_entry: e, p_offer: offer }, o); await open('w2', N(9302), day(-1), { why: 'اليوم المقترح مضى. اختر يوماً قادماً' }); await open('w2', N(9301), null, { why: STALE });
+  const a = await open('w2', N(9302), '2030-05-28'), b = await open(ids[1], N(9301)); await step('تراجع الثاني', 'undo', { p: b.undo }); await step('وتراجع الأول', 'undo', { p: a.undo }); await step('ومرتين', 'undo', { p: a.undo }, { why: 'تغيّر الموعد بعد فعلك' });
+  const c = await open('w2', N(9302)); await T.send('أجاب من جديد', { entries: [{ req: 'w2', id: N(9303), on: '2030-05-29' }] }, { person: 'help', item: 'k2' }); await step('بعد جواب جديد', 'undo', { p: c.undo }, { why: 'تغيّر الموعد بعد فعلك' });
+  /* البوابة بيد غيرنا أو مغلقة: تبقى */
+  await T.set(`update wb_project_phases set end_date='2030-05-30' where id='gw'`, (s) => { s.project_phases.find(g => g.id === 'gw').end_date = '2030-05-30'; }); const d = await open(ids[1], N(9301)); assert.equal(d.gate, 'kept'); await step('وتراجعه', 'undo', { p: d.undo });
+  await T.set(`update wb_project_phases set status='completed',progress=100 where id='gw'`, (s) => { Object.assign(s.project_phases.find(g => g.id === 'gw'), { status: 'completed', progress: 100, done_on: T.today }); }); const z = await open(ids[1], N(9301)); assert.equal(z.gate, 'kept'); await step('وتراجعه', 'undo', { p: z.undo });
+  ok('v6_120: أضف وأزل وأعد وغيّر الموعد');
+}
+
+if (!process.env.CARD_ONLY120) { await run(true); await run(false); }
+await run(true, true); { const T = await twin(true, true); await head(T, (n) => `77777777-0000-4000-8000-${String(n).padStart(12, '0')}`); }
+ok('المرآة المحلية = القاعدة، على v6_120 وعلى v6_119 وعلى v6_118 وحدها');

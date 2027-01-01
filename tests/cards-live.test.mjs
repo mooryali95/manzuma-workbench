@@ -228,4 +228,5 @@ test('كل ما في المحوّلات مصنّف: القراءات بأسما�
   const reads = names.filter(n => !isWrite(n)).sort();
   assert.deepEqual(reads.filter(n => /^(save|set|create|add|remove|delete|update|move|link|unlink|approve|reject|send|import|record|merge|purge|start|sync|invoke|propose|revoke)/.test(n)), []);
   assert.ok(isWrite('cardCall', ['review']) && !isWrite('cardCall', ['links_state']) && !isWrite('cardCall', ['ties']));
+  assert.ok(isWrite('unifyCall', ['do']) && !isWrite('unifyCall', ['state']) && !isWrite('unifyCall', ['preview']) && !isWrite('cardCall', ['removed']));   /* v6_120 */
 });

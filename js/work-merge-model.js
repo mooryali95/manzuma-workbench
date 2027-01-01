@@ -62,6 +62,12 @@ export function unifyClash(now, backup) {
 export const clashText = (list) => list.map(x => (x.why === 'older' ? `هذه النسخة أقدم من توحيد «${x.name}» في «${x.into}». تراجع عن التوحيد، ثم استعد النسخة`
   : `أُخذت هذه النسخة و«${x.name}» موحّد في «${x.into}». وحّدهما من جديد أو استعمل نسخة أخرى`)).join(' · ');
 
+/* ما يمر إلى الاستعادة بعد اتفاق الأزواج: old القديم القائم هنا فلا يُكتب فوقه، وpairs ما يُوسم بعدها، وleft ما لا توحيد في قاعدته بعد */
+export function unifyRestore(now, backup) {
+  const pairs = ['work', 'brand'].flatMap(kind => { const here = new Set(rowsOf(now, kind).map(r => S(r.id))); return [...pairsOf(backup, kind)].map(([from, into]) => ({ kind, from, into, here: here.has(from), name: S(rowsOf(backup, kind).find(r => same(r.id, from))?.name) })); });
+  return { old: pairs.filter(p => p.here).map(p => p.from), pairs: unifyOn(now) ? pairs.filter(p => !p.here) : [], left: unifyOn(now) ? [] : pairs.filter(p => !p.here) };
+}
+
 /* ─── «هل هما عمل واحد؟» ─── */
 const head = (name) => S(name).split(' · ')[0];
 /* 3 الاسم نفسه · 2 كلمات الأقصر كلها في الأطول وهما كلمتان فأكثر · 0 لا */
