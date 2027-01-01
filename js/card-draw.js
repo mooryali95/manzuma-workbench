@@ -32,7 +32,7 @@ function field(X, req, slot, f, label, value, { type = 'text', hint = '', placeh
 }
 /* خطأ لا حقل له (اختيار لم يُضغط، أو مجموع السطور) */
 const loose = (X, req) => X.err && X.err.req === req.id && !X.err.at ? `<p class="bad" role="alert" tabindex="-1" id="e-${a(req.id)}">${t(X.err.text)}</p>` : '';
-const chipOf = (e) => e.local ? ['device', 'محفوظ في جهازك'] : e.state === 'returned' ? ['back', 'أُعيد إليك'] : e.state === 'confirmed' ? ['ok', SEAT_WORDS[e.seat] === 'مثبت' ? 'مثبت' : 'أكّده المكتب'] : ['office', 'عند المكتب'];
+const chipOf = (e) => e.local ? ['device', 'محفوظ في جهازك'] : e.state === 'returned' ? e.mine === false ? ['empty', 'أُعيد إلى من سجّله'] : ['back', 'أُعيد إليك'] : e.state === 'confirmed' ? ['ok', SEAT_WORDS[e.seat] === 'مثبت' ? 'مثبت' : 'أكّده المكتب'] : ['office', 'عند المكتب'];
 const chip = ([key, text]) => `<span class="st st-${key}">${t(text)}</span>`;
 const why = (e) => e.state === 'returned' && e.reason && !e.local ? `<p class="why"><b>أُعيد بسبب:</b> ${t(e.reason)}</p>` : '';
 
@@ -47,6 +47,10 @@ const single = (draw) => (X, card, req, rows) => {
   if (o) return `${why(o)}<div class="other"><p>سجّله غيرك: <b>${t(said(o))}</b></p>${req.kind === 'tick' ? '' : link('mine', 'عدّله', { req: req.id }, 'عدّل ' + req.title)}</div>`;
   return (v ? why(v) : '') + draw(X, card, req, v || {}) + loose(X, req);
 };
+/* علامة أعادها المكتب ولم يلمسها: ليست «تم» حتى يضغطها */
+export const undone = (e) => e.state === 'returned' && !e.local;
+/* «لم يُقرَّر بعد» من أسبوع سابق: تُسأل من جديد، فتُرسم بلا ضغط */
+export const stillWaiting = (X, card, v) => v?.choice === 'waiting' && !v.local && v.state !== 'returned' && !updatedThisWeek(card.mine_at, X.today);
 const TEXT = single((X, card, req, v) => field(X, req, '', 'text', 'النص أو الرابط', v.text || '', { type: 'area' }));
 const DRAW = {
   text: TEXT,
@@ -54,11 +58,11 @@ const DRAW = {
   place: single((X, card, req, v) => field(X, req, '', 'time', 'الوقت', v.time || '', { placeholder: 'مثل 7:00 مساءً', maxlength: LIMITS.time }) + field(X, req, '', 'text', 'المكان', v.text || '', { placeholder: 'القاعة والمدينة' })),
   docs: single((X, card, req, v) => field(X, req, '', 'text', 'من يجهّزها', v.text || '', { placeholder: 'اسم الشخص أو الإدارة' }) + field(X, req, '', 'on', 'جاهزة في <small>(اختياري)</small>', v.on || '', { type: 'date', min: X.today, max: '2035-12-31' })),
   date: single((X, card, req, v) => field(X, req, '', 'on', 'في أي يوم تم؟', v.on || '', { type: 'date', max: X.today })),
-  tick: single((X, card, req, v) => `<button type="button" class="tick" id="${a(fid(req.id, '', 'tick'))}" data-do="tick" data-req="${a(req.id)}" aria-pressed="${!!v.id}"><i aria-hidden="true"></i><span>${v.id ? 'تم' : 'اضغط إن تم'}</span></button>`),
+  tick: single((X, card, req, v) => `<button type="button" class="tick" id="${a(fid(req.id, '', 'tick'))}" data-do="tick" data-req="${a(req.id)}" aria-pressed="${!!v.id && !undone(v)}"><i aria-hidden="true"></i><span>${v.id && !undone(v) ? 'تم' : 'اضغط إن تم'}</span></button>`),
   decision: single((X, card, req, v) => {
     if (!('offer' in req)) return field(X, req, '', 'text', 'ما القرار؟', v.text || '', { type: 'area' });
     const old = (req.entries || []).filter(e => e.mine !== false && !e.choice && e.text && e.state !== 'withdrawn').at(-1);
-    return `${old ? `<p class="soft">كتبت: <b dir="auto">${t(old.text)}</b></p>` : ''}${opts('choice', v.choice || '', Object.entries(CHOICES), 'ما القرار؟', { req: req.id })}
+    return `${old ? `<p class="soft">كتبت: <b dir="auto">${t(old.text)}</b></p>` : ''}${opts('choice', stillWaiting(X, card, v) ? '' : v.choice || '', Object.entries({ ...CHOICES, ...(stillWaiting(X, card, v) ? { waiting: 'لا يزال لم يُقرَّر' } : {}) }), 'ما القرار؟', { req: req.id })}
       ${['accepted', 'declined'].includes(v.choice) ? field(X, req, '', 'on', 'يوم القرار', v.on || '', { type: 'date', min: '2026-01-01', max: X.today }) : ''}${v.choice ? field(X, req, '', 'text', 'ملاحظة <small>(اختياري)</small>', v.choice ? v.text || '' : '') : ''}`;
   }),
 };
@@ -72,11 +76,11 @@ function drawDates(X, card, req, rows) {
   const all = liveDays(req, rows), live = all.filter(e => !staleDay(req, e)), back = all.filter(e => staleDay(req, e)), moved = movedDay(req) && !live.some(e => e.local), others = reqRows(req, { entries: rows }).filter(e => e.mine === false && e.state === 'proposed');
   const theirs = others.length ? `<p class="quiet">اقترح غيرك: ${others.map(e => `<b>${t(full(e.on))}</b>${e.text ? ` · ${t(e.text)}` : ''}`).join('، ')}</p>` : '', reason = back.length ? `<p class="why"><b>أُعيد بسبب:</b> ${t(back[0].reason)}</p>${back.some(e => e.on) ? `<p class="quiet">كان جوابك: ${back.map(e => t(full(e.on))).join('، ')}</p>` : ''}` : '';
   if (req.offer && live.length < 2) {
-    const v = live[0], ok = v && !moved && v.on === req.offer, alt = !ok && (X.ui.alt[req.id] || (v && !moved && v.on !== req.offer)), slot = v?.id || back[0]?.id || seat(X, req, rows, 1)[0];
+    const v = live[0], ok = v && !moved && v.on === req.offer, alt = X.ui.alt[req.id] || (v && !moved && !ok), slot = v?.id || back[0]?.id || seat(X, req, rows, 1)[0];
     return `${reason}${moved ? `<p class="why"><b>تغيّر اليوم المقترح. اختر من جديد</b><br>جوابك السابق: ${t(full(v.on))}</p>` : ''}
-      <div class="days" role="group" aria-label="اليوم"><button type="button" class="pick" id="o-accept-${a(req.id)}" data-do="accept" data-req="${a(req.id)}" data-slot="${a(slot)}" aria-pressed="${!!ok}"><i aria-hidden="true"></i><span><b>المقترح مناسب</b><small>${t(dayText(req.offer, { weekday: true }))}</small></span></button>
+      <div class="days" role="group" aria-label="اليوم"><button type="button" class="pick" id="o-accept-${a(req.id)}" data-do="accept" data-req="${a(req.id)}" data-slot="${a(slot)}" aria-pressed="${!!ok && !alt}"><i aria-hidden="true"></i><span><b>المقترح مناسب</b><small>${t(dayText(req.offer, { weekday: true }))}</small></span></button>
       <button type="button" class="pick" id="o-alt-${a(req.id)}" data-do="alt" data-req="${a(req.id)}" data-slot="${a(slot)}" aria-pressed="${!!alt}"><i aria-hidden="true"></i><span><b>البديل</b><small>أقترح يوماً آخر</small></span></button></div>
-      ${alt ? field(X, req, slot, 'on', 'اليوم البديل', v?.on || '', { type: 'date', min: X.today, max: '2035-12-31' }) : ''}${theirs}${loose(X, req)}`;
+      ${alt ? field(X, req, slot, 'on', 'اليوم البديل', v && v.on !== req.offer ? v.on : '', { type: 'date', min: X.today, max: '2035-12-31' }) : ''}${theirs}${loose(X, req)}`;
   }
   const month = g ? gateWhen(g, card.reqs) : '', shown = seat(X, req, rows, Math.max(live.length ? 0 : 1, X.ui.extra[req.id] || 0), live.map(e => e.id)).slice(0, LIMITS.days);
   return `${reason}<p class="hint">${req.offer ? `المقترح ${t(full(req.offer))}. ` : ''}اقترح يوماً إلى ثلاثة${month ? ` في ${t(month)}` : ''}، والمكتب يختار.</p>
@@ -86,6 +90,8 @@ function drawDates(X, card, req, rows) {
 /* سطور فارغة بمعرّف ثابت: يكتب فيها فتصير سطراً في مكانها، بلا إعادة رسم ولا قفز. keep: ما فيه كتابة */
 function seat(X, req, rows, blanks, keep = []) {
   const order = (X.ui.order[req.id] ??= []), busy = new Set([...(req.entries || []).map(e => e.id), ...Object.entries(rows).filter(([, e]) => e.req === req.id).map(([id]) => id)]);
+  const was = (X.ui.was[req.id] ??= new Set()); for (const e of req.entries || []) was.add(e.id);
+  for (let i = order.length - 1; i >= 0; i--) if (!busy.has(order[i]) && was.has(order[i])) order.splice(i, 1);   /* سطر سُحب عند المكتب: معرّفه لا يُكتب به ثانية */
   for (const id of keep) if (!order.includes(id)) order.push(id);
   while (order.filter(id => !busy.has(id)).length < blanks) order.push(X.uuid());
   const free = order.filter(id => !busy.has(id)).slice(0, blanks);
@@ -104,8 +110,10 @@ export function namesOf(X, req, rows) {
 function drawNames(X, card, req, rows) {
   const { people, m, list, gone, all } = namesOf(X, req, rows), new119 = 'offer' in req, by = people && m.filled - all.filter(e => e.state === 'confirmed').length;
   const answers = Object.entries(ANSWERS).filter(([k]) => new119 || k !== 'declined');
-  const row = (e, i) => {
-    const n = `<span class="seat" aria-hidden="true">${i + 1}</span>`, open = X.ui.open[req.id] === e.id, free = e.mine !== false, fixed = e.state === 'confirmed', label = people ? `المقعد ${i + 1}` : `السطر ${i + 1}`;
+  /* المقاعد تُرقَّم بما يشغلها: سطر أُعيد إلى غيره لا رقم له */
+  let taken = 0; const at = new Map(list.map(e => [e.id, e.mine === false && e.state === 'returned' ? 0 : ++taken]));
+  const row = (e) => {
+    const i = at.get(e.id) - 1, n = `<span class="seat" aria-hidden="true">${i + 1 || ''}</span>`, open = X.ui.open[req.id] === e.id, free = e.mine !== false, fixed = e.state === 'confirmed', label = people ? `المقعد ${i + 1}` : `السطر ${i + 1}`;
     if (!open || !free || (fixed && !people)) {
       if (e.blank) return `<li class="nm blank"><button type="button" class="fold" id="r-${a(e.id)}" data-do="open" data-req="${a(req.id)}" data-slot="${a(e.id)}" aria-expanded="false">${n}<span class="nt"><span class="ph">اكتب الاسم</span></span></button></li>`;
       const sub = people ? [e.org, ANSWERS[e.stage]].filter(Boolean) : [e.text].filter(Boolean);
@@ -118,7 +126,7 @@ function drawNames(X, card, req, rows) {
       <div class="acts">${btn('next', list.some(x => x.blank && x.id !== e.id) ? 'التالي' : 'تم', { cls: 'line small', data: { req: req.id, slot: e.id } })}${e.blank || fixed ? '' : link('drop', 'احذف', { req: req.id, slot: e.id }, 'احذف ' + (e.name || label))}</div></li>`;
   };
   const extra = people && m.have > m.needed, shut = Object.values(rows).find(x => x.req === req.id && 'closed' in x)?.closed ?? !!req.closed;
-  return `<ol class="names">${list.map(row).join('')}</ol>${by > 0 ? `<p class="soft">مقاعد عيّنها المكتب: <b><bdi>${by}</bdi></b></p>` : ''}
+  return `<ol class="names">${list.map(e => row(e)).join('')}</ol>${by > 0 ? `<p class="soft">مقاعد عيّنها المكتب: <b><bdi>${by}</bdi></b></p>` : ''}
     ${gone.map(e => `<div class="gone"><span>حذفت «${t(e.name)}»، ولم يُرسل الحذف</span>${link('undo', 'أعده', { req: req.id, slot: e.id }, 'أعد ' + e.name)}</div>`).join('')}${extra ? '<p class="soft">الأسماء أكثر من المقاعد. المكتب يختار.</p>' : ''}${loose(X, req)}
     ${!list.some(e => e.blank) && list.length < LIMITS.members ? btn('another', '＋ أضف اسماً', { cls: 'line', data: { req: req.id }, id: 'o-another-' + req.id }) : ''}
     ${!people && !req.needed && (all.length || shut) ? `<button type="button" class="tick" id="o-closed-${a(req.id)}" data-do="closed" data-req="${a(req.id)}" aria-pressed="${shut}"><i aria-hidden="true"></i><span>اكتملت القائمة</span></button>` : ''}<p class="hint">${people ? 'بلا جوال ولا بريد.' : 'الأسماء فقط، بلا جوال ولا بريد.'}</p>`;
@@ -144,36 +152,29 @@ function section(X, i, s) {
 }
 
 /* ─── الدليل والشريط ─── */
-/* سؤال القسم بكلامه: ماذا يفعل هناك */
-function askOf(g) {
-  const s = g.secs.find(x => x.key === g.sec), q = s?.reqs[0];
-  if (g.reason === 'back') return g.secs.find(x => x.key === g.sec).words;
-  if (g.reason === 'send') return 'راجع ما كتبت، ثم أرسله إلى المكتب.';
-  if (g.reason === 'moved') return q.offer ? `هل يناسبك ${full(q.offer)}؟` : '';
-  if (g.reason === 'week') return 'ما الذي تم، وما القادم؟ سطر واحد يكفي.';
-  if (g.reason === 'done') return g.secs.some(x => x.n) ? 'وصل كل ما طُلب منك إلى المكتب.' : '';
-  if (g.sec === 'dates') return q.offer ? `هل يناسبك ${full(q.offer)}؟` : 'اقترح يوماً إلى ثلاثة، والمكتب يختار.';
-  if (g.sec === 'members') return s.need ? `سجّلت ${s.have} من ${s.need}. اكتب الاسم والجهة وهل وافق.` : '';
-  return { place: 'متى يُعقد، وأين؟', docs: 'من يجهّزها، ومتى تكون جاهزة؟', block: 'هل يمنعك شيء، أو لا عائق؟' }[g.sec] || (s?.wait ? '' : { decision: 'ما القرار؟', tick: 'اضغط إن تم.', list: 'اكتب الأسماء.', date: 'في أي يوم تم؟', text: 'اكتب النص أو الرابط.' }[q?.kind] || '');
-}
-const goLabel = (g) => g.reason === 'send' ? 'أرسل البطاقة' : g.button;
+const nameOf = (X, id) => X.page.cards.find(c => c.id === id)?.name || '';
+/* إرسال لم يصل: اللوحة نفسها هي الإعادة، فلا يبقى ذهبي غيرها */
+const failOf = (X, g, home) => X.fail && (home || X.fail.ids.includes(g.id)) ? X.fail : null;
+export const failLine = (f) => f.unsure ? 'لم نتأكد من وصول إرسالك الأخير' : 'لم يصل إرسالك الأخير';
 export function guideBox(X, g, { home = false } = {}) {
+  const fail = failOf(X, g, home); if (fail) return `<p class="gw">${t(X.page.person)}</p>${home ? `<p class="gc">${t(fail.ids.map(id => nameOf(X, id)).join('، '))}</p>` : ''}<h2 class="gl">${failLine(fail)}</h2><p class="ga">${t(fail.text || 'ما كتبته محفوظ في جهازك. أعد الإرسال حين تعود الشبكة.')}</p>${btn('retry', 'أعد الإرسال', { cls: 'gold' })}`;
   const done = g.reason === 'done', line = g.line.replace(/^المطلوب الآن: /, ''), send = g.reason === 'send' && !home;
-  return `<p class="gw">${t(X.page.person)}، ${done ? 'شكراً لك' : home ? 'ابدأ من هنا' : 'المطلوب منك'}</p>${home ? `<p class="gc">${t(g.card.name)}</p>` : ''}<h2 class="gl">${t(line)}</h2>${askOf(g) ? `<p class="ga">${t(askOf(g))}</p>` : ''}
-    <p class="gd${g.late ? ' late' : ''}">${done ? `التحديث القادم <b>${t(dayText(g.day, { weekday: true }))}</b>` : t(g.when)}</p>${g.button ? btn(send ? 'send' : home ? 'start' : 'fill', home ? g.button : goLabel(g), { cls: 'gold', data: { card: g.id }, 'aria-disabled': send && X.busy ? 'true' : null }) : ''}`;
+  return `<p class="gw">${t(X.page.person)}، ${done ? 'شكراً لك' : home ? 'ابدأ من هنا' : 'المطلوب منك'}</p>${home ? `<p class="gc">${t(g.card.name)}</p>` : ''}<h2 class="gl">${t(line)}</h2>${g.ask ? `<p class="ga">${t(g.ask)}</p>` : ''}
+    <p class="gd${g.late ? ' late' : ''}">${done ? `التحديث القادم <b>${t(dayText(g.day, { weekday: true }))}</b>` : t(g.when)}</p>${g.button ? btn(send ? 'send' : home ? 'start' : 'fill', send ? 'أرسل البطاقة' : g.button, { cls: 'gold', data: { card: g.id }, 'aria-disabled': send && X.busy ? 'true' : null }) : ''}`;
 }
 export function stepsBox(X, g) {
   const num = g.secs.filter(s => s.n), p = progress(g.secs);
-  return `<p class="sp"><b><bdi>${p.done}</bdi> من <bdi>${p.all}</bdi></b> ${p.done === p.all ? 'اكتملت' : 'أقسام مكتملة'}</p><ol class="steps${num.length > 5 ? ' many' : ''}">${num.map(s => `<li><button type="button" class="step k-${s.state === 'back' || s.moved ? 'back' : s.done ? 'done' : s.began ? 'began' : 'empty'}${s.key === g.sec ? ' now' : ''}" data-do="sec" data-key="${a(s.key)}"${s.key === g.sec ? ' aria-current="step"' : ''}><i aria-hidden="true">${s.state === 'back' || s.moved ? '!' : s.done ? '✓' : s.n}</i><span>${t(s.label)}</span><span class="sr">، ${t(s.words)}</span></button></li>`).join('')}</ol>`;
+  return `<p class="sp"><b><bdi>${p.done}</bdi> من <bdi>${p.all}</bdi></b> ${g.full ? 'اكتملت' : g.rest.length ? 'أقسام مكتملة' : 'أقسام مكتملة، وبقي قرار لم يصدر بعد'}</p><ol class="steps${num.length > 5 ? ' many' : ''}">${num.map(s => `<li><button type="button" class="step k-${s.state === 'back' || s.moved ? 'back' : s.done ? 'done' : s.began ? 'began' : 'empty'}${s.key === g.sec ? ' now' : ''}" data-do="sec" data-key="${a(s.key)}"${s.key === g.sec ? ' aria-current="step"' : ''}><i aria-hidden="true">${s.state === 'back' || s.moved ? '!' : s.done ? '✓' : s.n}</i><span>${t(s.label)}</span><span class="sr">، ${t(s.words)}</span></button></li>`).join('')}</ol>`;
 }
 export function barBox(X, g) {
-  const ids = g ? [g.id] : [], any = g ? g.unsent : X.store.unsent().length > 0, fail = X.fail && (!g || X.fail.ids.includes(g.id)) ? X.fail : null;
-  const words = X.busy ? 'نرسل…' : !X.store.saved() ? 'لم يُحفظ في جهازك. لا تغلق الصفحة' : fail ? fail.text || (fail.unsure ? 'لم نتأكد من وصول إرسالك الأخير. ما كتبته محفوظ في جهازك' : 'لم يصل بعد. ما كتبته محفوظ في جهازك') : any ? 'محفوظ في جهازك، ولم يُرسل' : '';
-  const line = words ? `<p class="sl${!X.store.saved() || fail ? ' warn' : ''}">${t(words)}</p>` : '';
+  const ids = g ? [g.id] : [], any = g ? g.unsent : X.store.unsent().length > 0, fail = failOf(X, g, !g);
+  const words = X.busy ? 'نرسل…' : !X.store.saved() ? 'لم يُحفظ في جهازك. لا تغلق الصفحة' : fail ? fail.text || `${failLine(fail)}. ما كتبته محفوظ في جهازك` : any ? 'محفوظ في جهازك، ولم يُرسل' : '';
+  const line = words ? `<p class="sl${!X.store.saved() || fail ? ' warn' : ''}${fail && X.store.saved() ? ' dup' : ''}">${t(words)}</p>` : '';
   if (X.busy) return line;
-  if (fail) return line + btn('retry', 'أعد الإرسال', { cls: 'gold' });
+  if (X.landed) return `<p class="sl ok2">${any ? 'وصل ما أرسلته. وما كتبته بعده محفوظ في جهازك' : 'وصل ما أرسلته'}</p>` + btn('seen', 'اعرض ما وصل', { cls: 'line keep' });
+  if (fail) return `${line}<div class="only">${btn('retry', 'أعد الإرسال', { cls: 'gold' })}</div>`;
   if (!g) return line;
-  const sec = g.secs.find(s => s.key === g.sec), main = g.reason === 'back' ? btn('fill', `صحّح «${t(sec.title)}»`, { cls: 'gold', data: { card: g.id } }) : g.reason === 'send' ? btn('send', 'أرسل البطاقة', { cls: 'gold', data: { card: g.id } }) : ['moved', 'fill'].includes(g.reason) ? btn('fill', `التالي: ${t(sec.label)}`, { cls: 'gold', data: { card: g.id } }) : g.reason === 'week' ? btn('fill', 'اكتب تحديث الأسبوع', { cls: 'gold', data: { card: g.id } }) : '<p class="ok">لا شيء عليك الآن</p>';
+  const main = ['back', 'bad'].includes(g.reason) ? btn('fill', `صحّح «${t(g.title)}»`, { cls: 'gold', data: { card: g.id } }) : g.reason === 'send' ? btn('send', 'أرسل البطاقة', { cls: 'gold', data: { card: g.id } }) : ['moved', 'fill'].includes(g.reason) ? btn('fill', `التالي: ${t(g.label)}`, { cls: 'gold', data: { card: g.id } }) : g.reason === 'week' ? btn('fill', 'اكتب تحديث الأسبوع', { cls: 'gold', data: { card: g.id } }) : '<p class="ok">لا شيء عليك الآن</p>';
   const more = any && g.reason !== 'send' ? btn('send', 'أرسل ما كتبت', { cls: 'line', data: { card: ids[0] } }) : '';
   return `${line}<div class="two">${more}<div class="only">${main}</div></div>`;
 }
@@ -206,7 +207,7 @@ function head(X, card) {
   return `<header class="top"><div class="in">${bar0(X, X.single ? '' : 'بطاقاتي')}<p class="over">${t(cardKind(card))}</p><h1 tabindex="-1">${t(card.name)}</h1></div><dl class="cells c${cells.length + 1}">${cells.map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${t(v)}</dd></div>`).join('')}<div class="gold-cell"><dt>${t(h.dayLabel)}</dt><dd>${t(dayText(h.day, { weekday: true, year: cells.length % 2 === 0 }))}</dd></div></dl></header>`;
 }
 
-const CHIPS = { back: ['back', 'أُعيد إليك'], send: ['device', 'لم تُرسل'], moved: ['back', 'تغيّر اليوم'], week: ['empty', 'تحديث الأسبوع'], done: ['ok', 'لا شيء عليك'] };
+const CHIPS = { back: ['back', 'أُعيد إليك'], bad: ['back', 'يحتاج تصحيحاً'], send: ['device', 'لم تُرسل'], moved: ['back', 'تغيّر اليوم'], week: ['empty', 'تحديث الأسبوع'], done: ['ok', 'لا شيء عليك'] };
 export const weekOnly = (list) => list.filter(g => g.rank === 5 && !g.unsent);
 export const VIEWS = {
   list(X) {
@@ -216,7 +217,7 @@ export const VIEWS = {
     const row = (g) => { const p = progress(g.secs); return `<li><button type="button" class="box cd" id="c-${a(g.id)}" data-do="go" data-v="card" data-card="${a(g.id)}"><span class="ct"><b class="cn">${t(g.card.name)}</b>${chip(CHIPS[g.reason] || (g.begun ? ['device', 'بدأت فيها'] : ['empty', 'لم تبدأ']))}</span>${g.card.portfolio ? `<span class="quiet">${t(/^محفظة/.test(g.card.portfolio) ? g.card.portfolio : 'محفظة ' + g.card.portfolio)}</span>` : ''}
       <span class="cw">${g.reason === 'done' ? 'لا شيء عليك الآن' : t(g.line.replace(/^المطلوب الآن: /, 'المطلوب: '))}${g.when ? `<small class="${g.late ? 'late' : ''}">${t(g.when)}</small>` : ''}</span><span class="pr"><span class="tr" aria-hidden="true">${g.secs.filter(s => s.n).map(s => `<i class="${s.state === 'back' ? 'b' : s.done ? 'd' : ''}"></i>`).join('')}</span><span><bdi>${p.done}</bdi> من <bdi>${p.all}</bdi></span></span></button></li>`; };
     return top(X, 'بطاقاتك', { sub }) + `<main>${noteBox(X)}<section class="box guide" id="guide">${guideBox(X, all[0], { home: true })}</section>${lostBox(X, X.store.lost())}${leftBox(X)}
-      ${unsent ? btn('sendall', `أرسل كل ما لم يُرسل (<bdi>${unsent}</bdi>)`, { cls: 'line solid', 'aria-disabled': X.busy ? 'true' : null }) : ''}
+      ${all.some(g => g.unsent && !X.fail?.ids.includes(g.id)) ? btn('sendall', `أرسل كل ما لم يُرسل (<bdi>${unsent}</bdi>)`, { cls: 'line solid', 'aria-disabled': X.busy ? 'true' : null }) : ''}
       <h2 class="lt">كل بطاقاتك</h2><ul class="cds">${all.map(row).join('')}</ul>
       ${rest.length > 1 && !unsent ? (X.ask === 'rest' ? `<section class="box ask" id="ask"><h2 tabindex="-1">تُسجَّل «لا جديد» في:</h2><ul class="plain">${rest.map(g => `<li>${t(g.card.name)}</li>`).join('')}</ul><div class="acts">${btn('restall', 'نعم، أرسلها', { cls: 'dark small' })}${link('noask', 'إلغاء')}</div></section>` : btn('askrest', `لا جديد في الباقي (<bdi>${rest.length}</bdi>)`, { cls: 'line' })) : ''}${foot(X)}</main><div class="bar" id="bar" role="region" aria-label="الحفظ والإرسال">${barBox(X, null)}</div>`;
   },
@@ -231,12 +232,13 @@ export const VIEWS = {
   },
 
   receipt(X, c) {
-    const r = X.receipts[c.id], all = plan(X), next = all.find(g => !r.cards.some(x => x.id === g.id) && g.rank < 6), many = r.cards.length > 1, left = all.filter(g => r.cards.some(x => x.id === g.id) && g.unsent);
-    const part = (x) => `<section class="box arr"><div class="sh"><span class="num ok" aria-hidden="true">✓</span><h2>${t(x.name)}</h2></div>${x.lines.length ? `<ul class="got">${x.lines.map(l => `<li dir="auto">${t(l)}</li>`).join('')}</ul>` : '<p>سُجّل «لا جديد».</p>'}${(x.lost || []).map(l => `<div class="miss"><p>لم يُسجَّل <b>${t(l.title)}</b>: ${t(LOST_WHY[l.why] ?? LOST_WHY[''])}</p><p class="tx" dir="auto">${t(l.text)}</p>${X.store.lost().some(y => y.id === l.id) ? link('copy', 'انسخه', { id: l.id }, `انسخ ${l.title}`) : ''}</div>`).join('')}</section>`;
-    return top(X, many ? 'وصلت بطاقاتك' : `وصلت بطاقة ${c.name}`, { back: X.single ? '' : 'بطاقاتي', sub: `${dayText(riyadhDay(r.at), { weekday: true })} · ${clockTime(r.at)}` }) + `<main>${noteBox(X)}${r.cards.map(part).join('')}<p class="box reply"><b>يردّ عليك: المكتب.</b> يظهر رده هنا في البطاقة نفسها.</p>
+    const r = X.receipts[c.id], all = plan(X), of = (x) => all.find(g => g.id === x.id), here = r.cards.map(of).filter(Boolean), more = here.filter(g => g.rest.length), open = more.find(g => !g.unsent) || more[0], next = all.find(g => !r.cards.some(x => x.id === g.id) && g.rank < 6), many = r.cards.length > 1, left = here.filter(g => g.unsent), whole = here.every(g => g.full);
+    const count2 = (g) => { const p = progress(g.secs); return `(<bdi>${p.done}</bdi> من <bdi>${p.all}</bdi>)`; };
+    const part = (x) => `<section class="box arr"><div class="sh"><span class="num ok" aria-hidden="true">✓</span><h2>${t(x.name)}</h2></div>${x.lines.length ? `<ul class="got">${x.lines.map(l => `<li dir="auto">${t(l)}</li>`).join('')}</ul>` : '<p>سُجّل «لا جديد».</p>'}${(x.lost || []).map(l => `<div class="miss"><p>لم يُسجَّل <b>${t(l.title)}</b>: ${t(LOST_WHY[l.why] ?? LOST_WHY[''])}</p><p class="tx" dir="auto">${t(l.text)}</p>${X.store.lost().some(y => y.id === l.id) ? link('copy', 'انسخه', { id: l.id }, `انسخ ${l.title}`) : ''}</div>`).join('')}${of(x)?.left && of(x) !== open ? `<p class="soft">${t(of(x).left)} ${count2(of(x))}</p>` : ''}</section>`;
+    return top(X, many ? whole ? 'وصلت بطاقاتك' : 'وصل ما كتبته' : whole ? `وصلت بطاقة ${c.name}` : `وصل ما كتبته في ${c.name}`, { back: X.single ? '' : 'بطاقاتي', sub: `${dayText(riyadhDay(r.at), { weekday: true })} · ${clockTime(r.at)}` }) + `<main>${noteBox(X)}${open ? `<section class="box guide" id="guide">${many ? `<p class="gc">${t(open.card.name)}</p>` : '<p class="gw">لم تكتمل البطاقة بعد</p>'}<h2 class="gl">${t(open.left)} <span class="gn">${count2(open)}</span></h2><p class="gd${open.late ? ' late' : ''}">${t(open.when)}</p>${btn('start', 'أكمل البطاقة', { cls: 'gold', data: { card: open.id } })}</section>` : ''}${r.cards.map(part).join('')}<p class="box reply"><b>يردّ عليك: المكتب.</b> يظهر رده هنا في البطاقة نفسها.</p>
       ${left.length ? `<p class="box soft">في «${t(left[0].card.name)}» ما كتبته ولم يُرسل بعد.</p>` : ''}
-      ${next ? `<section class="box guide"><p class="gw">التالية عليك</p><p class="gc">${t(next.card.name)}</p><h2 class="gl">${t(next.line.replace(/^المطلوب الآن: /, ''))}</h2><p class="gd${next.late ? ' late' : ''}">${t(next.when)}</p>${btn('start', next.button, { cls: 'gold', data: { card: next.id } })}</section>` : ''}
-      ${many ? '' : btn('go', 'عد إلى البطاقة', { cls: 'line', data: { v: 'card', card: c.id } })}${X.single ? '' : btn('go', 'كل بطاقاتك', { cls: many ? 'line' : 'plainb', data: { v: 'list' } })}</main>`;
+      ${next && open ? `<p class="box soft">وبعدها «${t(next.card.name)}»: ${t(next.line.replace(/^المطلوب الآن: /, ''))}.</p>` : ''}${next && !open ? `<section class="box guide"><p class="gw">التالية عليك</p><p class="gc">${t(next.card.name)}</p><h2 class="gl">${t(next.line.replace(/^المطلوب الآن: /, ''))}</h2><p class="gd${next.late ? ' late' : ''}">${t(next.when)}</p>${btn('start', next.button, { cls: 'gold', data: { card: next.id } })}</section>` : ''}
+      ${many || open ? '' : btn('go', 'عد إلى البطاقة', { cls: 'line', data: { v: 'card', card: c.id } })}${X.single ? '' : btn('go', 'كل بطاقاتك', { cls: many ? 'line' : 'plainb', data: { v: 'list' } })}</main>`;
   },
 
   wrong(X) {
