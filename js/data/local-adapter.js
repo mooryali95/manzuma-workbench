@@ -24,7 +24,7 @@ import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { canTaskOrg } from '../task-pf-model.js';   /* N1 */
 import { nameText } from '../person-names-model.js';   /* v6_116 */
-import { localCardsOn, phaseDoneOn, reqLock, runCard, visibleCards } from '../cards-local.js';   /* v6_118 */
+import { localAnswersOn, localCardsOn, phaseDoneOn, reqLock, runCard, visibleCards } from '../cards-local.js';   /* v6_118 */
 import * as LS from './local-sharing.js';   /* v6_115: مرآة المشاركة والانتماء */
 import { sourcesOf } from '../tasks-model.js';
 import { councilOf } from '../trash-model.js';
@@ -235,7 +235,7 @@ export class LocalAdapter extends DataAdapter {
     s.tasks ??= [];     /* v6.10 */
     s.resource_orgs ??= []; s.council_terms ??= []; s.council_orgs ??= [];
     s.annual_plans ??= []; s.annual_targets ??= []; s.annual_links ??= [];
-    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true, graduation: true, tags: true, sharing: LS.localSharingOn(), cards: localCardsOn() };
+    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true, graduation: true, tags: true, sharing: LS.localSharingOn(), cards: localCardsOn(), cardAnswers: localAnswersOn() };
     s.card_people ??= []; s.card_reqs ??= []; s.card_updates ??= []; s.card_entries ??= [];   /* v6_118 */
     s.person_accounts ??= [];
     s.workshops ??= [];
@@ -267,9 +267,10 @@ export class LocalAdapter extends DataAdapter {
     /* v6.70: المحذوف من المخاطر خارج القراءة، والمبالغ تُحجب عمن لا يملك «المالية» (لا تُكتب المحجوبة للتخزين) */
     s.features.ruya = true;
     /* v6.85: اللقطات لا تُحمَّل عند الإقلاع (تُقرأ عند الطلب) */
-    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, card_links: _cl, person_names: _pn, ...live } = s;   /* بيانات التواصل وقرارات الأسماء وروابط البطاقات لا تدخل store.full */
+    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, person_contacts: _pc, card_links: _cl, _cardGateMemo: _gm, person_names: _pn, ...live } = s;   /* بيانات التواصل وقرارات الأسماء وروابط البطاقات وذاكرة مواعيد البوابات لا تدخل store.full */
     if (s.features.sharing) { const c = LS.localCtx(s, localAccess()); live.tasks = s.tasks.filter(t => LS.seesTask(t, c)); } else live.person_accounts = [];
     for (const t of ['card_people', 'card_reqs', 'card_updates', 'card_entries']) live[t] = s.features.cards ? s[t].filter(r => !r.deleted_at) : [];
+    if (!s.features.cardAnswers) live.card_reqs = live.card_reqs.map(({ offer_on: _o, ...r }) => r);   /* قاعدة v6_118: العمود غائب لا فارغ */
     return applyLocalAccess({ ...live, risks: (s.risks || []).filter(r => !r.deleted_at),
       finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []),
       fin_links: (s.fin_links || []).map(r => ({ ...r })),
@@ -1160,6 +1161,7 @@ export class LocalAdapter extends DataAdapter {
       s[k] = [...(s[k] || []), ...restorable(k, snap[k]).filter(r => !have.has(keyOf(r)))];
       counts[k] = restorable(k, snap[k]).length;
     });
+    if (snap.card_skipped?.length) counts.skipped = [...snap.card_skipped];
     writeStore(s);
     return counts;
   }

@@ -1576,8 +1576,9 @@ export class Store {
     if (!parsed || parsed.meta?.app !== 'manzuma-workbench' || !parsed.data) {
       throw new Error('ملف غير صالح — ليس نسخة احتياطية من الورشة');
     }
+    { const f = this.full?.features; if (f?.cardsUnread || f?.cardAnswersUnread) throw new Error('تعذّر التحقق من ملفات البطاقات في القاعدة، فلم يُستعد شيء. حدّث الصفحة ثم أعد المحاولة'); }
     this.markLocalWrite();
-    const counts = await this.adapter.importSnapshot(restoreShape(parsed.data, { sharing: sharingOn(this.full), owner: this.auth ? !!this.auth.isOwner : true, cards: !!this.full?.features?.cards }));
+    const counts = await this.adapter.importSnapshot(restoreShape(parsed.data, { sharing: sharingOn(this.full), owner: this.auth ? !!this.auth.isOwner : true, cards: !!this.full?.features?.cards, answers: !!this.full?.features?.cardAnswers }));
     await this.reload();
     return counts;
   }

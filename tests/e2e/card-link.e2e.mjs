@@ -1,258 +1,208 @@
 /**
- * tests/e2e/card-link.e2e.mjs · صفحة الجوال /card (v6.118)، بأسماء مخترعة وخادم مزيّف بشكل القاعدة.
- * بعرضي 360 و390 (isMobile + hasTouch) وبسياسة CSP الحقيقية من _headers:
- *  الأعضاء (إضافة، تعديل، حذف، مكرر، مُعاد، مؤكد)، المواعيد المقترحة (1–3، مكرر، مضى، خارج الشهر، بعد الاختيار)، القائمة، العلامة، البوابة،
- *  الإرسال مرة واحدة: الرد الضائع بالمفتاح نفسه، والتعديل بعده بمفتاح جديد، ودون اتصال، والرابط الموقوف والمنتهي، والاسم الخبيث، ورفض الجوال،
- *  ولا هدف أصغر من 44، ولا تمرير أفقي، وaxe بلا مخالفات.
- *   node tests/e2e/card-link.e2e.mjs      (playwright وaxe-core؛ PW_CHROMIUM لمتصفح محلي؛ SHOTS=<مجلد> للصور)
+ * tests/e2e/card-link.e2e.mjs · صفحة صاحب البطاقة /card (v6.119)، بأسماء مخترعة وخادم مصغّر بقواعد القاعدة (fixtures/card-world.mjs).
+ * بعرض 320 و360 و390 (لمس) وبسياسة CSP الحقيقية: القائمة والدليل والأقسام، والإيصال لكل بطاقة، واليوم الذي تغيّر، والمجلسان، وقاعدة v6_118، والطباعة بلا رمز.
+ *   node tests/e2e/card-link.e2e.mjs      (playwright وaxe-core؛ CL_PART=look|fill|rev|old|print|fit لقسم وحده)
  */
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { extname, join, normalize, sep } from 'node:path';
-import { chromium } from 'playwright';
-import { addDays, riyadhToday } from '../../js/dates.js';
+import { NAME, TODAY, TOKEN, council, four, launch, project, req } from '../fixtures/card-page.mjs';
 
-const ROOT = normalize(join(import.meta.dirname, '..', '..')), SHOTS = process.env.SHOTS || '', FONTS = process.env.CARD_FONTS || '';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
-const CSP = (await readFile(join(ROOT, '_headers'), 'utf8')).match(/Content-Security-Policy: (.+)/)[1];
-const server = createServer(async (req, res) => {
-  let path = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (path === '/card') path = '/card.html';
-  const base = path.startsWith('/__f/') && FONTS ? FONTS : ROOT, p = normalize(join(base, base === FONTS ? path.slice(5) : path));
-  if (!p.startsWith(base + sep)) { res.writeHead(403).end(); return; }
-  try { res.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream', 'content-security-policy': CSP }).end(await readFile(p)); } catch { res.writeHead(404).end(); }
-});
-await new Promise(r => server.listen(0, 'localhost', r));
-const URL0 = `http://localhost:${server.address().port}/card`, TOKEN = 'a'.repeat(64);
-const AXE = process.env.AXE || createRequire(import.meta.url).resolve('axe-core/axe.min.js');
-const exe = process.env.PW_CHROMIUM || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
-const browser = await chromium.launch(exe ? { executablePath: exe } : {});
-const today = riyadhToday(), plus = (n) => addDays(today, n), first = (iso) => iso.slice(0, 7) + '-01', end = (iso) => addDays(first(addDays(first(iso), 32)), -1);
-const next = addDays(end(today), 1);   /* أول الشهر القادم */
-const ok = (m) => console.log('✓ ' + m);
-
-/* ─── خادم مزيّف: يحفظ كما تحفظ wb_card_write بقدر ما تراه الصفحة ─── */
-const XSS = '<img src=x onerror="window.__x=1">أ';
-function world() {
-  const entry = (n, x) => ({ id: `10000000-0000-4000-8000-0000000000${n}`, mine: true, ...x }), req = (id, kind, title, x = {}) => ({ id, kind, title, gate: 'g1', needed: null, filled: null, fixed: null, closed: null, entries: [], ...x });
-  const gates = (p, names) => names.map((name, i) => { const s = i ? first(addDays(next, 31 * (i - 1) + 3)) : first(today); return { id: p + (i + 1), name, start: s, end: end(s), when: null, status: 'not_started', done_on: null, reported_on: null }; });
-  return { ok: true, person: 'سالم التجريبي', today, until: plus(60) + 'T09:00:00+00:00', cards: [
-    { id: 'k1', name: 'براند النخلة', type: 'brand', role: 'main', portfolio: 'محفظة التأسيس', owner: null, mine_at: null, carries: [{ name: 'مبادرة الواحة', type: 'initiative' }], updates: [], gates: gates('g', ['تجهيز', 'تأسيسي', 'تنفيذي', 'المشروع', 'التشغيل']),
-      reqs: [req('r1', 'members', 'أعضاء المجلس التأسيسي', { needed: 6, filled: 1, fixed: 0, entries: [entry(11, { state: 'confirmed', name: 'ناصر المثال', title: 'رئيس', stage: 'approached', seat: 'invited' }), entry(12, { state: 'returned', name: XSS, title: 'عضو', stage: 'named', reason: 'اكتب الاسم الكامل' }), entry(13, { state: 'proposed', name: 'فهد المثال', title: 'نائب', mine: false })] }),
-        req('r2', 'dates', 'موعد التأسيسي', { gate: 'g2' }), req('r3', 'list', 'قائمة الجهات'), req('r4', 'text', 'وثيقة التأسيس', { gate: 'g3' })] },
-    { id: 'k2', name: 'مشاريع الواحات', type: 'project', role: 'contributor', portfolio: 'محفظة النمو', owner: 'ليلى المثال', mine_at: null, carries: [], updates: [], gates: gates('h', ['الاتفاق', 'البناء']),
-      reqs: [req('s1', 'tick', 'التواصل معها', { gate: 'h1' }), req('s2', 'list', 'تسمية الدولتين', { gate: 'h1', needed: 2, filled: 0 }), req('s3', 'date', 'انعقاد اللقاء', { gate: 'h1' }), req('s4', 'نوع_جديد', 'نوع لا تعرفه الصفحة', { gate: 'h1' })] },
-    { id: 'k3', name: 'مبادرة السدرة', type: 'initiative', role: 'main', portfolio: 'محفظة الرؤية', owner: null, mine_at: new Date().toISOString(), carries: [], updates: [], gates: gates('i', ['الفكرة']), reqs: [] }] };
+const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js'), PART = process.env.CL_PART || '', L = await launch(), on = (p) => !PART || PART === p;
+let n = 0; const ok = (x) => { n++; console.log('✓ ' + x); };
+const text = (pg, s) => pg.locator(s).first().innerText(), wait = (ms) => new Promise(r => setTimeout(r, ms));
+const done = async (r) => { assert.deepEqual(r.net.errors, [], 'بلا أخطاء'); assert.deepEqual(r.net.bad, [], 'لا رمز في عنوان ولا طلب إلى الخارج'); await r.ctx.close(); };
+/* لا قص ولا تمرير أفقي، وأهداف اللمس 44، والحقول 16، والنص 13 فأكثر، والحقل الفارغ من اليمين */
+async function look(pg, name) {
+  const bad = await pg.evaluate(() => {
+    const out = [], W = document.documentElement.clientWidth, seen = (e) => { const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden' && !e.closest('.sr') ? r : null; };
+    if (document.documentElement.scrollWidth > W) out.push('تمرير أفقي ' + document.documentElement.scrollWidth);
+    for (const e of document.querySelectorAll('#app *')) { const r = seen(e); if (!r || e.closest('svg') || e.closest('.steps.many')) continue; if (r.left < -1 || r.right > W + 1) out.push('خارج الشاشة ' + e.className); if (e.matches('.box,.sec,.bar,.cells>div,.opt,.btn,.step,.st,.fold,.tab') && e.scrollWidth > e.clientWidth + 1) out.push('مقصوص ' + e.className + ' ' + e.textContent.slice(0, 20));
+      if (e.matches('button,input,textarea,summary') && (r.height < 43.9 || r.width < 43.9)) out.push(`هدف صغير ${Math.round(r.width)}×${Math.round(r.height)} ${e.textContent.slice(0, 20)}`); if (e.matches('input,textarea') && parseFloat(getComputedStyle(e).fontSize) < 16) out.push('حقل أصغر من 16');
+      if (e.matches('input,textarea') && !e.value && e.type !== 'date' && getComputedStyle(e).direction !== 'rtl') out.push('حقل فارغ من اليسار ' + e.id);
+      if ([...e.childNodes].some(x => x.nodeType === 3 && x.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13) out.push('نص أصغر من 13 ' + e.textContent.slice(0, 20)); }
+    return [...new Set(out)];
+  });
+  assert.deepEqual(bad, [], name);
+  await pg.evaluate(await (await import('node:fs/promises')).readFile(AXE, 'utf8')); const v = await pg.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.map(x => x.id + ': ' + x.nodes.slice(0, 2).map(y => y.html.slice(0, 120)).join(' | '))); assert.deepEqual(v, [], 'axe ' + name);
 }
-function backend(w = world()) {
-  const S = { w, bodies: [], keys: new Set(), mode: 'ok', skip: [], opens: 0 };
-  S.apply = (b) => {
-    if (S.keys.has(b.key)) return { ...w, again: true, skipped: [], sent_at: new Date().toISOString() };
-    S.keys.add(b.key); const at = new Date().toISOString();
-    for (const c of b.cards) {
-      const k = w.cards.find(x => x.id === c.id), n = {}; k.mine_at = at;
-      for (const e of c.entries || []) {
-        const r = k.reqs.find(x => x.id === e.req); n[r.id] ??= { req: r.id, title: r.title, kind: r.kind, n: 0 };
-        if ('closed' in e) { r.closed = e.closed; continue; }
-        const old = r.entries.find(x => x.id === e.id); if (e.remove) { r.entries = r.entries.filter(x => x !== old); continue; }
-        const { req: _, ...v } = e; n[r.id].n++;
-        if (old) Object.assign(old, v, old.state === 'confirmed' ? {} : { state: ['members', 'dates'].includes(r.kind) ? 'proposed' : 'recorded', reason: undefined }); else r.entries.push({ ...v, mine: true, state: ['members', 'dates'].includes(r.kind) ? 'proposed' : 'recorded' });
-      }
-      for (const r of k.reqs) if (r.kind === 'dates' && n[r.id]?.n) r.entries = r.entries.filter(x => x.state !== 'returned');   /* الجديد يحل محل المُعاد */
-      for (const r of k.reqs) if (r.kind === 'list') r.filled = r.entries.filter(x => x.state === 'recorded').length;
-      if (c.gate) k.gates.find(g => g.id === c.gate.id).reported_on = today;
-      if (Object.keys(c).length > 1) k.updates.unshift({ at, mine: true, by: w.person, channel: 'link', nothing: false, done: c.done, next: c.next, no_blocker: !!c.no_blocker, blocker: c.blocker?.text, with: c.blocker?.with, recs: Object.values(n), ...(c.gate ? { gate: k.gates.find(g => g.id === c.gate.id).name, gate_on: c.gate.on, gate_state: 'pending' } : {}) });
-    }
-    return { ...w, again: false, skipped: S.skip, sent_at: at };
+const quietly = async (pg) => { await pg.evaluate(() => document.activeElement.blur()); await wait(500); };
+const golds = (pg) => pg.evaluate(() => [...document.querySelectorAll('.btn.gold')].filter(e => { const r = e.getBoundingClientRect(); return r.height && r.top < innerHeight && r.bottom > 0; }).length);
+
+if (on('look')) for (const width of [320, 360, 390]) {
+  const h = width === 320 ? 568 : 780;
+  let r = await L.open(four(), { width, height: h }), { pg } = r;
+  assert.match(await text(pg, '#guide'), /ابدأ من هنا[\s\S]*براند الواحة[\s\S]*أُعيد إليك: أعضاء المجلس[\s\S]*اكتب الاسم كاملاً[\s\S]*حتى الأربعاء 20 يناير/);
+  const names = await pg.locator('.cn').allInnerTexts(); assert.deepEqual(names, ['براند الواحة', 'مشروع المنصة', 'براند النخلة', 'مبادرة القراءة']);
+  assert.match(await text(pg, '#c-b'), /المطلوب: التاريخ[\s\S]*حتى الأربعاء 13 يناير[\s\S]*0 من 5/); await look(pg, 'القائمة ' + width); assert.equal(await golds(pg), 1);
+  await pg.click('#c-a'); await pg.waitForSelector('#steps'); await look(pg, 'المُعادة ' + width); assert.equal(await golds(pg), 1, 'فعل ذهبي واحد');
+  for (const sel of ['[data-key="week"]', '#s-members', '#s-week']) if (await pg.locator(sel).count()) { await pg.locator(sel).first().scrollIntoViewIfNeeded(); await wait(120); assert.ok(await golds(pg) <= 1, 'ذهبي واحد عند ' + sel); }
+  await pg.click('summary >> text=لاحقاً'); await pg.click('summary >> text=البوابات'); await look(pg, 'المطويات ' + width); await done(r);
+
+  r = await L.open([council('b', 'براند النخلة')], { width, height: h }); pg = r.pg;
+  const inView = await pg.evaluate(() => ['.gw', '.gl', '.gd', '#guide .btn'].map(s => { const b = document.querySelector(s).getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight - (document.querySelector('#bar').offsetHeight || 0); })); assert.deepEqual(inView, [true, true, true, true], 'المطلوب واليوم والزر في الشاشة الأولى');
+  assert.match(await text(pg, '#guide'), new RegExp(`${NAME}، المطلوب منك[\\s\\S]*التاريخ[\\s\\S]*حتى الأربعاء 20 يناير`)); assert.match(await text(pg, 'footer'), /هذا الرابط لك وحدك[\s\S]*يعمل حتى[\s\S]*أبلغ المكتب/); assert.equal(await pg.locator('[data-do="back"]').count(), 0);
+  await look(pg, 'بطاقة واحدة ' + width); await done(r);
+}
+if (on('look')) {
+  ok('القائمة والبطاقة بعرض 320 و360 و390: بلا قص ولا تمرير أفقي، وaxe، وفعل ذهبي واحد، والمطلوب في الشاشة الأولى');
+  const r = await L.open([council('b', 'براند النخلة')], { width: 320, height: 300 }), { pg } = r;
+  await pg.locator('#s-members input').first().evaluate(e => e.focus()); await wait(250);
+  const hit = await pg.evaluate(() => { const e = document.activeElement, b = e.getBoundingClientRect(), x = b.left + b.width / 2; return [document.elementFromPoint(x, b.top + b.height / 2) === e, document.elementFromPoint(x, b.bottom - 2) === e, document.body.classList.contains('typing')]; }); assert.deepEqual(hit, [true, true, true]); await done(r);
+  ok('لوحة المفاتيح مفتوحة (320×300): الشريط سطر واحد ولا يغطي الحقل');
+}
+
+if (on('fill')) {
+  const r = await L.open([council('b', 'براند النخلة'), project('c', 'مشروع المنصة')], { width: 390, height: 780 }), { pg, srv } = r;
+  const name = () => pg.locator('.nm.open input').nth(0), org = () => pg.locator('.nm.open input').nth(1), ans = (x) => pg.locator('.nm.open .opt', { hasText: x }).click();
+  await pg.click('#c-b'); await pg.click('#guide .btn'); await wait(150); assert.equal(await pg.evaluate(() => document.activeElement.dataset.do), 'accept', 'الزر يقف على أول ما ينقص');
+  await pg.click('[data-do="alt"]'); await pg.evaluate(() => document.activeElement.blur()); await wait(450);
+  await pg.fill('#s-place input >> nth=0', '7:00 مساءً'); await pg.evaluate(() => scrollTo(0, 2500)); await wait(200); await pg.click('#bar [data-do="send"]'); await wait(150);
+  assert.match(await text(pg, '#s-dates'), /اختر اليوم البديل، أو اختر «المقترح مناسب»/); assert.equal(r.sends().length, 0); await look(pg, 'خطأ'); ok('«البديل» بلا يوم: رسالته في مكانها، ولا يُرسل');
+  await pg.click('[data-do="accept"]'); assert.match(await text(pg, '[data-state="dates"]'), /محفوظ في جهازك/); assert.equal(await pg.locator('#s-dates .bad').count(), 0);
+  await pg.fill('#s-place input >> nth=1', 'القاعة الكبرى، الرياض');
+  for (let i = 1; i <= 6; i++) { await name().fill('عضو تجريبي ' + i); await org().fill('جهة ' + i); await ans(i === 2 ? 'بانتظار الرد' : 'مؤكد'); if (i < 6) await pg.click('.nm.open [data-do="next"]'); }
+  assert.match(await text(pg, '[data-state="members"]'), /محفوظ في جهازك$/); await pg.click('.nm.open [data-do="next"]');
+  assert.match(await pg.locator('.nm').nth(0).innerText(), /عضو تجريبي 1[\s\S]*جهة 1 · مؤكد/, 'السطر المطوي يعرض الجهة والجواب'); await look(pg, 'مملوءة');
+  await pg.click('.nm >> nth=1 >> button'); await ans('معتذر'); assert.match(await text(pg, '[data-state="members"]'), /5 من 6/); assert.equal(await pg.locator('.nm.blank').count(), 1, 'اعتذار واحد يفتح سطراً واحداً'); await pg.click('.nm.blank button'); await name().fill('عضو بديل'); await ans('مؤكد'); ok('الأعضاء: سطر مفتوح واحد، والمعتذر يفتح مقعداً، والمطوي يعرض الجهة');
+  await pg.fill('#s-docs input >> nth=0', 'مكتب المشروع'); await pg.locator('#s-docs input').nth(0).blur(); await wait(450); assert.match(await text(pg, '#guide'), /العائق[\s\S]*هل يمنعك شيء/, 'العائق قبل «أرسل»'); assert.doesNotMatch(await text(pg, '#guide'), /اكتملت/); assert.equal(await pg.locator('#bar [data-do="send"]:visible').count(), 1, 'وله أن يرسل الآن');
+  await pg.click('#s-block [data-val="yes"]'); assert.equal(await pg.evaluate(() => document.activeElement.dataset.note), 'blocker'); await pg.fill('[data-note="blocker"]', 'خطاب رسمي'); await pg.fill('[data-note="from"]', 'إدارة الجهة');
+  await pg.reload(); await pg.waitForSelector('#steps'); assert.match(await text(pg, '#steps'), /5 من 5/); assert.equal(await pg.inputValue('[data-note="from"]'), 'إدارة الجهة'); assert.match(await text(pg, '#guide'), /اكتملت ولم تُرسل[\s\S]*أرسل البطاقة/); ok('كل ما كُتب باقٍ بعد إعادة الفتح، واللوحة تقول: اكتملت ولم تُرسل');
+  await pg.click('#guide [data-do="send"]'); await pg.waitForSelector('.arr'); const got = await text(pg, 'main');
+  assert.match(await text(pg, 'h1'), /وصلت بطاقة براند النخلة/); assert.match(got, /العائق: خطاب رسمي · إدارة الجهة/); assert.match(got, /يردّ عليك: المكتب/); assert.match(got, /التالية عليك[\s\S]*مشروع المنصة[\s\S]*رابط الخطة/); assert.equal(await pg.locator('text=عدّل ما أرسلت').count(), 0); await look(pg, 'الإيصال');
+  assert.equal(srv.live('bm').length, 7); assert.equal(srv.live('bd')[0].offer, '2027-02-04'); assert.ok(!JSON.stringify(r.net.calls.map(c => ({ ...c, token: '' }))).includes(TOKEN)); ok('الإيصال: ما وصل، ومن يرد، والتالية عليك');
+  await pg.click('.guide [data-do="start"]'); await wait(150); assert.match(await text(pg, 'h1'), /مشروع المنصة/); await pg.goBack(); await wait(100); assert.match(await text(pg, 'h1'), /وصلت بطاقة براند النخلة/); await pg.goForward(); await wait(100); assert.match(await text(pg, 'h1'), /^مشروع المنصة/);
+  await pg.fill('#s-ct textarea', 'https://example.org/plan'); await pg.click('[data-do="tick"]'); await pg.click('#s-block [data-val="no"]'); await pg.click('#bar [data-do="send"]:visible, #guide [data-do="send"]:visible'); await pg.waitForSelector('.arr'); assert.match(await text(pg, 'h1'), /مشروع المنصة/);
+  await pg.goBack(); await wait(100); await pg.goBack(); await wait(100); assert.match(await text(pg, 'h1'), /وصلت بطاقة براند النخلة/, 'كل إيصال لبطاقته'); assert.match(await text(pg, '.arr'), /براند النخلة/); assert.doesNotMatch(await text(pg, '.arr'), /رابط الخطة/, 'وما فيه ما وصل منها وحدها'); ok('الرجوع لا يعرض إيصال بطاقة أخرى');
+  await pg.click('text=عد إلى البطاقة'); await pg.waitForSelector('#s-week'); await pg.fill('[data-note="next"]', 'كتبته بعد الإيصال'); await pg.locator('[data-note="next"]').blur(); await wait(450); assert.equal(await pg.inputValue('[data-note="next"]'), 'كتبته بعد الإيصال'); assert.equal(await pg.inputValue('[data-note="done"]'), ''); assert.match(await text(pg, '#s-block'), /قلته|إن زال/);
+  await done(r);
+
+  /* اليوم المقترح تغيّر بعد جوابه */
+  const q = await L.open([council('b', 'براند النخلة', { d: { offer: '2027-02-11', entries: [{ id: 'bd1', state: 'proposed', on: '2027-02-04', offer: '2027-02-04' }] } })]);
+  assert.match(await text(q.pg, '#guide'), /تغيّر اليوم المقترح[\s\S]*11 فبراير[\s\S]*أجب عنه/); assert.match(await text(q.pg, '#s-dates'), /تغيّر اليوم المقترح. اختر من جديد[\s\S]*4 فبراير/); await look(q.pg, 'اليوم تغيّر');
+  await q.pg.click('[data-do="alt"]'); assert.equal(await q.pg.inputValue('#s-dates input'), '2027-02-04'); await q.pg.click('#bar [data-do="send"]:visible'); await q.pg.waitForSelector('.arr'); assert.deepEqual([q.srv.live('bd')[0].on, q.srv.live('bd')[0].offer], ['2027-02-04', '2027-02-11'], 'الإصرار على يومه جواب جديد'); await done(q); ok('اليوم المقترح تغيّر: يُسأل من جديد، وله أن يصرّ على يومه');
+
+  /* مجلسان: التبويب لا يتبدل وهو يكتب */
+  const two = (x = {}) => council('b', 'براند النخلة', { head: { partner: null }, reqs: [req('bf', 'members', 'أعضاء المجلس الفقهي', { needed: 6, gate: 'g2', ...x })], m: { entries: [1, 2, 3, 4, 5].map(i => ({ id: 'bm' + i, state: 'proposed', name: 'عضو ' + i, stage: 'agreed' })) } });
+  const w = await L.open([two({ entries: [{ id: 'bf1', state: 'returned', name: 'ناقص', stage: 'agreed', reason: 'الاسم كاملاً' }] })]); assert.match(await text(w.pg, '.cells'), /مجلسان: التأسيسي والفقهي/); assert.match(await text(w.pg, '.tab[aria-pressed="true"]'), /الفقهي/, 'يُفتح على ما أُعيد');
+  await w.pg.locator('.nm.open input').nth(0).fill('الاسم الكامل المصحّح'); await w.pg.locator('.nm.open .opt').nth(1).click(); assert.match(await text(w.pg, '.tab[aria-pressed="true"]'), /الفقهي/);
+  await w.pg.click('.tab >> nth=0'); await w.pg.locator('.nm.open input').nth(0).fill('العضو السادس'); await w.pg.locator('.nm.open .opt').nth(0).click(); assert.match(await text(w.pg, '.tab[aria-pressed="true"]'), /التأسيسي[\s\S]*6 من 6/, 'الجواب السادس لا يقلب التبويب'); await look(w.pg, 'مجلسان'); await done(w); ok('مجلسان: لا يتبدل التبويب إلا بضغطته');
+
+  /* سجّله غيره */
+  const o = await L.open([council('b', 'براند النخلة', { p: { entries: [{ id: 'x1', mine: false, state: 'recorded', time: '8:00 مساءً', text: 'قاعة غيره' }] } })]); assert.match(await text(o.pg, '#s-place'), /سجّله غيرك: 8:00 مساءً · قاعة غيره/); await o.pg.click('#s-place [data-do="mine"]'); await o.pg.fill('#s-place input >> nth=1', 'قاعة أخرى'); await o.pg.click('#bar [data-do="send"]:visible'); await o.pg.waitForSelector('.arr'); assert.deepEqual(o.srv.live('bp').map(e => [e.time, e.text]), [['8:00 مساءً', 'قاعة أخرى']]); await done(o);
+  const o2 = await L.open([council('b', 'براند النخلة', { p: { entries: [{ id: 'x1', mine: false, state: 'returned', time: '8:00 مساءً', text: 'قاعة غيره', reason: 'الوقت غير مناسب' }] } })]); assert.match(await text(o2.pg, '#s-place'), /الوقت غير مناسب[\s\S]*سجّله غيرك: 8:00 مساءً/); await o2.pg.click('#s-place [data-do="mine"]'); await o2.pg.fill('#s-place input >> nth=0', ''); await o2.pg.click('#bar [data-do="send"]:visible'); await o2.pg.waitForSelector('.arr'); assert.deepEqual(o2.srv.live('bp').map(e => [e.time, e.text]), [[undefined, 'قاعة غيره']], 'الوقت الممسوح لا يعود من جواب غيره'); await done(o2); ok('جواب غيره يُرى ويُعدَّل بكل حقوله');
+
+  /* لا جديد، والخبيث، والجوال، والمقصود غيره */
+  const z = await L.open([project('c', '<img src=x onerror=alert(1)>', { card: { mine_at: null }, reqs: [] }), project('e', 'ب', { reqs: [] })]); for (const id of ['c', 'e']) { z.srv.write(id, 'المكتب', { id, no_blocker: true }, 'o' + id, 'office'); } await z.pg.reload(); await z.pg.waitForSelector('.cds'); assert.equal(await z.pg.locator('#app img').count(), 0);
+  await z.pg.click('[data-do="askrest"]'); assert.match(await text(z.pg, '#ask'), /تُسجَّل «لا جديد» في/); assert.equal(z.sends().length, 0); await z.pg.click('[data-do="restall"]'); await z.pg.waitForSelector('.arr'); assert.equal(z.sends().length, 1); assert.equal((await text(z.pg, 'main')).split('سُجّل «لا جديد»').length, 3); await done(z); ok('«لا جديد في الباقي» يسمّي البطاقات ويسأل مرة');
+  const p = await L.open([project('c', 'مشروع المنصة')]); await p.pg.fill('[data-note="done"]', 'اتصل 0551234567'); await p.pg.locator('[data-note="done"]').blur(); await wait(450); await p.pg.click('#bar [data-do="send"]:visible'); await wait(150); assert.match(await text(p.pg, '#s-week'), /لا تكتب رقم جوال/); assert.equal(p.sends().length, 0); await p.pg.click('footer .lk'); await p.pg.click('[data-do="wrong"]'); await p.pg.waitForSelector('text=وصل بلاغك'); await done(p);
+  const k = await L.open([project('c', 'مشروع المنصة')]); k.net.link = 'هذا الرابط لم يعد يعمل. كلّم المكتب.'; await k.pg.fill('[data-note="done"]', 'نص لا يضيع'); await k.pg.click('#bar [data-do="send"]:visible'); await k.pg.waitForSelector('text=لم يعد يعمل'); assert.match(await text(k.pg, 'main'), /نص لا يضيع/); await done(k); ok('رقم الجوال يُرفض في مكانه، والرابط الموقوف يُبقي ما كُتب أمامه');
+}
+
+/* ─── مراجعة 704ffd5 ─── */
+const ready = { card: { mine_at: '2027-01-04T08:00:00Z', updates: [{ at: '2027-01-04T08:00:00Z', mine: true, by: NAME, channel: 'link', no_blocker: true }] } }, sendIt = (pg) => pg.locator('#bar [data-do="send"]:visible, #guide [data-do="send"]:visible').first().click();
+if (on('rev')) {
+  for (const two of [false, true]) {   /* إرسال بعض البطاقة (8) */
+    const r = await L.open([council('b', 'براند النخلة'), ...(two ? [project('c', 'مشروع المنصة')] : [])], { width: 320, height: 640 }), { pg } = r; if (two) await pg.click('#c-b'); await pg.click('[data-do="accept"]'); await pg.locator('#s-place input').nth(1).fill('القاعة'); await sendIt(pg); await pg.waitForSelector('.arr');
+    assert.match(await text(pg, 'h1'), /^وصل ما كتبته في براند النخلة$/); assert.match(await text(pg, '#guide'), /بقي في هذه البطاقة: الأعضاء، الوثائق، العائق \(2 من 5\)[\s\S]*حتى الأربعاء 20 يناير[\s\S]*أكمل البطاقة/); assert.equal(await golds(pg), 1); assert.equal(await pg.locator('.btn.gold').count(), 1, 'البطاقة قبل غيرها'); if (two) assert.match(await text(pg, 'main'), /وبعدها «مشروع المنصة»/); await look(pg, 'إيصال ناقص');
+    await pg.click('#guide [data-do="start"]'); await wait(150); assert.match(await text(pg, 'h1'), /^براند النخلة$/); assert.equal(await pg.evaluate(() => document.activeElement.closest('.sec').id), 's-members'); await done(r);
+  }
+  { const r = await L.open([council('b', 'براند النخلة'), project('c', 'مشروع المنصة')]), { pg } = r; await pg.click('#c-b'); await pg.fill('[data-note="done"]', 'خبر أول'); await pg.goBack(); await pg.click('#c-c'); await pg.fill('[data-note="done"]', 'خبر ثان'); await pg.goBack(); await pg.click('[data-do="sendall"]'); await pg.waitForSelector('.arr'); assert.equal(await text(pg, 'h1'), 'وصل ما كتبته'); assert.match(await text(pg, 'main'), /بقي في هذه البطاقة: التاريخ، المكان[\s\S]*بقي في هذه البطاقة: رابط الخطة، [\s\S]*\(0 من 3\)/); assert.equal(await pg.locator('.btn.gold').count(), 1); await look(pg, 'إيصال بطاقتين'); await done(r); }
+  ok('إيصال بعض البطاقة: يقول ما بقي فيها أولاً، لبطاقة ولاثنتين');
+  { /* قرار ينتظر (9، 19) */
+    const r = await L.open([project('c', 'مشروع المنصة', { ...ready, reqs: [req('cx', 'decision', 'اعتماد النموذج', { gate: 'g1' })] })]), { pg, srv } = r; await pg.click('#s-cx [data-val="waiting"]'); assert.doesNotMatch(await text(pg, '#guide'), /اكتمل/); assert.match(await text(pg, '#guide'), /بقي قرار لم يصدر بعد/); assert.match(await text(pg, '#steps'), /1 من 2 أقسام مكتملة، وبقي قرار لم يصدر بعد/); await sendIt(pg); await pg.waitForSelector('.arr'); await pg.click('[data-do="go"][data-v="card"]');
+    assert.match(await text(pg, '#guide'), /لا شيء عليك الآن[\s\S]*بقي قرار لم يصدر بعد/); assert.doesNotMatch(await text(pg, '#guide'), /كل ما طُلب منك/); await done(r);
+    const w = await L.open([project('c', 'مشروع المنصة', { card: { mine_at: '2026-12-20T08:00:00Z', updates: [{ at: '2026-12-20T08:00:00Z', mine: true, channel: 'link', no_blocker: true }] }, reqs: [req('cx', 'decision', 'اعتماد النموذج', { gate: 'g1', entries: [{ id: 'x1', state: 'recorded', choice: 'waiting' }] })] })]); w.srv.page = ((f) => () => ({ ...f(), today: '2027-01-14' }))(w.srv.page); await w.pg.reload(); await w.pg.waitForSelector('#steps');
+    assert.match(await text(w.pg, '#guide'), /هل صدر القرار؟ اعتماد النموذج/); assert.equal(await w.pg.getAttribute('#s-cx [data-val="waiting"]', 'aria-pressed'), 'false'); assert.match(await text(w.pg, '#s-cx [data-val="waiting"]'), /لا يزال لم يُقرَّر/); await look(w.pg, 'لا يزال لم يُقرَّر'); await w.pg.click('#s-cx [data-val="waiting"]'); assert.doesNotMatch(await text(w.pg, '#guide'), /هل صدر القرار/, 'جواب يُغلق سؤال هذا الأسبوع'); assert.equal(await w.pg.getAttribute('#s-cx [data-val="waiting"]', 'aria-pressed'), 'true'); await sendIt(w.pg); await w.pg.waitForSelector('.arr'); assert.equal(w.sends()[0].cards[0].entries[0].choice, 'waiting'); await done(w); ok('قرار لم يصدر: لا يُقال «اكتملت»، و«لا يزال لم يُقرَّر» يُغلق سؤال الأسبوع'); }
+  { /* جواب يُرد (10) */
+    const r = await L.open([council('b', 'براند النخلة', { d: { entries: [{ id: 'd1', state: 'proposed', on: '2027-02-04', offer: '2027-02-04' }] } })]), { pg } = r, at = pg.locator('#s-place input'); await at.nth(0).fill('7:00 مساءً'); await at.nth(1).fill('القاعة 0551234567'); await pg.locator('#s-docs input').nth(0).click(); const y = await pg.evaluate(() => document.activeElement.getBoundingClientRect().top); await wait(500);
+    assert.match(await text(pg, '#s-place .bad'), /لا تكتب رقم جوال أو بريداً في «المكان»/); assert.ok(Math.abs(await pg.evaluate(() => document.activeElement.getBoundingClientRect().top) - y) < 2, 'الحقل الذي انتقل إليه لا يقفز'); await quietly(pg); assert.match(await text(pg, '#guide'), /الوقت والمكان[\s\S]*لا تكتب رقم جوال أو بريداً في «المكان»[\s\S]*صحّحه/); await look(pg, 'جواب يُرد');
+    await pg.click('#guide [data-do="fill"]'); await wait(100); assert.equal(await pg.evaluate(() => document.activeElement.value), 'القاعة 0551234567', 'على الحقل نفسه'); await at.nth(1).fill('القاعة'); await quietly(pg); assert.equal(await pg.locator('.bad').count(), 0); assert.match(await text(pg, '#guide'), /أعضاء المجلس/); await done(r); ok('جواب يُرد: سببه تحته وفي اللوحة، والزر على حقله'); }
+  { /* قائمة بلا عدد (11) */
+    const r = await L.open([project('c', 'مشروع المنصة', { ...ready, reqs: [req('cl', 'list', 'قائمة الجهات', { gate: 'g1', entries: [1, 2, 3].map(i => ({ id: 'l' + i, state: 'recorded', name: 'جهة ' + i })) })] })]), { pg } = r; assert.match(await text(pg, '#guide'), /سجّلت 3 أسماء. أضف غيرها، أو اضغط «اكتملت القائمة»/); await pg.click('#guide [data-do="fill"]'); await wait(100); assert.equal(await pg.evaluate(() => document.activeElement.dataset.do), 'closed'); await pg.keyboard.press('Enter'); await sendIt(pg); await pg.waitForSelector('.arr'); assert.match(await text(pg, 'h1'), /^وصلت بطاقة مشروع المنصة$/); await done(r); ok('قائمة بلا عدد: الدليل يقود إلى «اكتملت القائمة»'); }
+  { /* إرسال لم يصل: ذهبي واحد (13) */
+    const r = await L.open([council('b', 'براند النخلة'), project('c', 'مشروع المنصة')], { width: 360, height: 780 }), { pg, net } = r; await pg.click('#c-b'); await pg.fill('[data-note="done"]', 'خبر'); net.down = true; await sendIt(pg); await pg.waitForSelector('[data-do="retry"]:visible'); const one = async (w) => { for (const y of [0, 900, 9999]) { await pg.evaluate((v) => scrollTo(0, v), y); await wait(150); assert.equal(await golds(pg), 1, `${w} ${y}`); assert.equal(await pg.locator('.btn.gold:visible').evaluateAll(l => l.filter(e => { const b = e.getBoundingClientRect(); return b.top < innerHeight && b.bottom > 0; }).map(e => e.dataset.do).join()), 'retry', w); } await pg.evaluate(() => scrollTo(0, 0)); await wait(150); };
+    await one('البطاقة'); assert.match(await text(pg, '#guide'), /إرسالك الأخير[\s\S]*أعد الإرسال/); await look(pg, 'لم يصل'); await pg.goBack(); await pg.waitForSelector('.cds'); await one('القائمة'); assert.match(await text(pg, '#guide'), /براند النخلة[\s\S]*إرسالك الأخير/); await look(pg, 'لم يصل، القائمة'); net.down = false; await pg.click('#guide [data-do="retry"]'); await pg.waitForSelector('.arr'); await done(r); ok('إرسال لم يصل: «أعد الإرسال» هو الذهبي الوحيد في الشاشتين'); }
+  { /* موعدان (18) */
+    const r = await L.open([council('b', 'براند النخلة', { d: { title: 'موعد التأسيسي', entries: [{ id: 'd1', state: 'proposed', on: '2027-02-04', offer: '2027-02-04' }] }, reqs: [req('bd2', 'dates', 'موعد الفقهي', { offer: '2027-02-18' })] })]), { pg } = r; assert.match(await text(pg, '#guide'), /موعد الفقهي: هل يناسبك الخميس 18 فبراير/); await pg.click('#guide [data-do="fill"]'); await wait(100); assert.equal(await pg.evaluate(() => document.activeElement.dataset.req), 'bd2'); await done(r); ok('موعدان: السؤال والزر على المفتوح');
+    /* كل مجلس بيومه في الرأس، والسطر لا ينكسر داخل يوم */
+    const two = () => [council('b', 'براند النخلة', { d: { title: 'موعد المجلس التأسيسي', gate: 'g2', entries: [{ id: 'd1', state: 'confirmed', on: '2027-02-10' }] }, reqs: [req('bf', 'members', 'أعضاء المجلس الفقهي', { needed: 6 }), req('bd2', 'dates', 'موعد المجلس الفقهي', { offer: '2027-02-18' })] })];
+    for (const width of [320, 390, 1280]) { const w = await L.open(two(), { width }), cell = w.pg.locator('.cells dd', { hasText: 'التأسيسي:' }); assert.equal((await cell.innerText()).replace(/\u00a0/g, ' '), 'التأسيسي: 10 فبراير · الفقهي: 18 فبراير (مقترح)');
+      const lines = await cell.evaluate(el => { const n = el.firstChild, s = n.data, out = []; for (const p of s.split(' ').filter(x => x !== '·')) { const r = document.createRange(), i = s.indexOf(p); r.setStart(n, i); r.setEnd(n, i + p.length); out.push(new Set([...r.getClientRects()].map(b => Math.round(b.top))).size); } return [...out, el.scrollWidth - el.clientWidth]; }); assert.deepEqual(lines, [1, 1, 0], `عند ${width}`); await look(w.pg, 'موعدا مجلسين ' + width);
+      if (width === 1280) { const p = await w.pg.evaluate(() => { dispatchEvent(new Event('beforeprint')); return [...document.querySelectorAll('.paper dl dd')].map(e => e.textContent); }); assert.ok(p.includes(await cell.first().evaluate(e => e.textContent)), 'الورقة بالكلام نفسه'); await w.pg.emulateMedia({ media: 'print' }); await w.pg.setViewportSize({ width: 1123, height: 794 }); assert.deepEqual(await w.pg.evaluate(() => [...document.querySelectorAll('.paper')].map(x => [x.offsetHeight <= innerHeight + 1, [...x.querySelectorAll('dl > div,dl dd')].filter(e => e.scrollWidth > e.clientWidth + 1).length])), [[true, 0]]); }
+      await done(w); }
+    { const w = await L.open([council('b', 'براند النخلة', { d: { title: 'موعد المجلس التأسيسي', offer: null }, reqs: [req('bf', 'members', 'أعضاء المجلس الفقهي', { needed: 6 }), req('bd2', 'dates', 'موعد المجلس الفقهي')] })], { width: 1280 }); await w.pg.evaluate(() => dispatchEvent(new Event('beforeprint'))); await w.pg.emulateMedia({ media: 'print' }); await w.pg.setViewportSize({ width: 1123, height: 794 }); assert.deepEqual(await w.pg.evaluate(() => [...document.querySelectorAll('.paper')].map(x => x.offsetHeight <= innerHeight + 1)), [true], 'وبلا يوم مقترح تبقى صفحة'); await done(w); }
+    ok('موعدا مجلسين: كل مجلس بيومه وحاله في الرأس والورقة، بلا كسر داخل يوم'); }
+  { /* «تم» أُعيد (21)، وسحب ما أُرسل (22) */
+    const c = () => [project('c', 'مشروع المنصة', { ...ready, reqs: [req('cc', 'tick', 'توقيع الاتفاقية', { gate: 'g1', entries: [{ id: 't1', state: 'returned', reason: 'لم نستلم النسخة' }] })] })], r = await L.open(c()), { pg, srv } = r, on = () => pg.getAttribute('[data-do="tick"]', 'aria-pressed'); assert.equal(await on(), 'false'); assert.match(await text(pg, '#s-cc'), /لم نستلم النسخة[\s\S]*اضغط إن تم/); await pg.click('#guide [data-do="fill"]'); await wait(100); assert.equal(await pg.evaluate(() => document.activeElement.dataset.do), 'tick');
+    await pg.click('[data-do="tick"]'); assert.equal(await on(), 'true'); await pg.click('[data-do="tick"]'); assert.equal(await on(), 'false'); assert.equal(await pg.locator('[data-do="send"]').count(), 0, 'تراجع، لا سحب'); await pg.click('[data-do="tick"]'); await sendIt(pg); await pg.waitForSelector('.arr'); assert.deepEqual(srv.live('cc').map(e => e.state), ['recorded']); assert.match(await text(pg, '.arr'), /سُجّل: توقيع الاتفاقية/);
+    await pg.click('[data-do="go"][data-v="card"]'); await pg.click('[data-do="tick"]'); await sendIt(pg); await pg.waitForSelector('.arr'); assert.match(await text(pg, '.arr'), /أُلغي ما سُجّل: توقيع الاتفاقية/); assert.equal(srv.live('cc').length, 0); await done(r); ok('«تم» المُعادة: ضغطة واحدة تجيب عنها، وسحب ما أُرسل يُقال في الإيصال'); }
+  { /* اسم أُعيد إلى غيره (16) */
+    const r = await L.open([council('b', 'براند النخلة', { m: { entries: [{ id: 'm1', mine: false, state: 'returned', name: 'خالد', reason: 'الاسم كاملاً' }] } })]), { pg } = r, s = await text(pg, '#s-members'); assert.match(s, /أُعيد إلى من سجّله/); assert.doesNotMatch(s, /أُعيد إليك/); assert.deepEqual((await pg.locator('#s-members .seat').allInnerTexts()).filter(Boolean), ['2', '3', '4', '5', '6']); assert.match(await text(pg, '.nm.open .nh'), /المقعد 1/); await look(pg, 'اسم أُعيد إلى غيره'); await done(r); ok('اسم أُعيد إلى غيره: يُقال لمن أُعيد، ولا يأخذ رقماً'); }
+}
+
+if (on('old')) {
+  /* قرار قديم بلا اختيار على v6_119 */
+  const d = await L.open([project('c', 'مشروع المنصة', { reqs: [req('cx', 'decision', 'اعتماد النموذج', { gate: 'g1', entries: [{ id: 'x1', state: 'returned', text: 'كلامه القديم', reason: 'اختر' }] })] })]); assert.match(await text(d.pg, '#s-cx'), /كتبت: كلامه القديم/); await d.pg.click('#s-cx .opt >> nth=0'); assert.equal(await d.pg.locator('#s-cx input[type="date"]').count(), 1); assert.equal(await d.pg.locator('#s-cx [data-f="text"]').inputValue(), ''); await d.pg.fill('#s-cx input[type="date"]', '2027-01-04'); await d.pg.click('#s-cx .opt >> nth=2'); assert.equal(await d.pg.locator('#s-cx input[type="date"]').count(), 0); await look(d.pg, 'القرار'); await done(d);
+  /* قاعدة v6_118: لا حقل لا تعرفه */
+  const old = [council('b', 'براند النخلة')].map(c => ({ ...c, reqs: c.reqs.filter(r => !['place', 'docs'].includes(r.kind)).concat(req('bx', 'decision', 'اعتماد النموذج', { gate: null })) })), r = await L.open(old, { old: true }), { pg } = r;
+  assert.match(await text(pg, '.cells'), /مالك تجريبي/); assert.equal(await pg.locator('[data-f="org"]').count(), 0); assert.equal(await pg.locator('#s-members .opt', { hasText: 'معتذر' }).count(), 0); assert.equal(await pg.locator('#s-bx .opt').count(), 0); assert.match(await text(pg, '#s-dates'), /اقترح يوماً إلى ثلاثة في فبراير/);
+  await pg.fill('#s-dates input[type="date"]', '2027-02-09'); await pg.click('[data-do="another"][data-req="bd"]'); await pg.locator('#s-dates input[type="date"]').nth(1).fill('2027-02-10'); await pg.click('#s-block [data-val="yes"]'); assert.equal(await pg.locator('[data-note="from"]').count(), 0); await pg.fill('[data-note="blocker"]', 'خطاب'); await pg.click('[data-do="with"][data-val="office"]'); await pg.click('#bar [data-do="send"]:visible'); await pg.waitForSelector('.arr'); const b = r.sends()[0].cards[0]; assert.deepEqual(b.blocker, { text: 'خطاب', with: 'office' }); assert.deepEqual(b.entries.map(e => Object.keys(e).sort().join()), ['id,on,req', 'id,on,req']); await done(r); ok('قاعدة v6_118: الصفحة تعمل بلا حقول لا تعرفها، والقرار القديم يُعرض «كتبت: …»');
+}
+
+if (on('fit')) {
+  /* الورقة بخط الجهاز أياً كان: صفحة واحدة بلا قص ولا تراكب، وbeforeprint وحده */
+  const ppl = (k, n, name, long) => Array.from({ length: n }, (_, i) => ({ id: k + i, state: 'proposed', name: `${name} ${long ? 'عبدالرحمن بن عبدالعزيز التجريبي الطويل' : 'تجريبي'} ${i + 1}`, org: long ? 'الهيئة العامة للتجارب والأمثلة الطويلة' : 'جهة ' + (i + 1), stage: ['agreed', 'approached', 'declined'][i % 3] }));
+  const fiq = (n = 6, x = {}) => req('bf', 'members', 'أعضاء المجلس الفقهي', { needed: n, ...x }), d2 = (x = {}) => req('bd2', 'dates', 'موعد المجلس الفقهي', x), B = (x) => council('b', 'براند النخلة', x), d1 = 'موعد المجلس التأسيسي';
+  const full = { p: { entries: [{ id: 'p1', state: 'recorded', time: '7:00 مساءً', text: 'القاعة الكبرى، فندق المثال، طريق الملك، الرياض' }] }, o: { entries: [{ id: 'o1', state: 'recorded', text: 'إدارة المجالس والوثائق في المكتب التنفيذي', on: '2027-02-01' }] } };
+  const long = (n) => council('b', 'براند النخلة للتجارب الطويلة والأمثلة', { ...full, head: { who: 'م. سالم بن عبدالله التجريبي الطويل', partner: 'شركة الأمثلة التجريبية المحدودة للاستثمار' }, m: { needed: n, entries: ppl('m', n, 'عضو', true) }, reqs: [fiq(n, { entries: ppl('f', n, 'فقيه', true) })] });
+  const CASES = {
+    'مجلس فارغ': B(), 'مجلس معبّأ': B({ ...full, m: { entries: ppl('m', 6, 'عضو') } }), 'مجلسان': B({ m: { entries: ppl('m', 6, 'عضو') }, reqs: [fiq(6, { entries: ppl('f', 6, 'فقيه') })] }),
+    'موعدان بيومين': B({ d: { title: d1, entries: [{ id: 'd1', state: 'confirmed', on: '2027-02-10' }] }, reqs: [fiq(), d2({ offer: '2027-02-18' })] }), 'موعدان بلا يوم مقترح': B({ d: { title: d1, offer: null }, reqs: [fiq(), d2()] }),
+    'أسماء طويلة': long(6), '12 مقعداً': B({ m: { needed: 12, entries: ppl('m', 12, 'عضو') } }), 'ثلاثة مجالس': B({ m: { needed: 4 }, reqs: [fiq(4), req('bg', 'members', 'أعضاء المجلس الاستشاري', { needed: 4 })] }), 'بطاقة مشروع': project('b', 'مشروع المنصة') };
+  const face = (x) => `@font-face{ font-family:T; src:local('DejaVu Sans'),local('Liberation Sans'),local('Arial'); ${x} } *{ font-family:T !important; }`, TALL = '#paper .paper{ line-height:1.61 !important; }';
+  const FONTS = { 'خط الجهاز': '', 'خطوط لينكس': `*{ font-family:'Liberation Sans','DejaVu Sans' !important; }`, 'أطول 15%': face('ascent-override:118%; descent-override:48%;') + TALL, 'أعرض 8%': face('size-adjust:108%;'), 'أطول وأعرض': face('size-adjust:108%; ascent-override:118%; descent-override:48%;') + TALL };
+  const sheets = async (pg, css) => {
+    await pg.emulateMedia({ media: 'screen' }); await pg.evaluate((x) => { dispatchEvent(new Event('afterprint')); const c = new CSSStyleSheet(); c.replaceSync(x); document.adoptedStyleSheets = [c]; }, css);
+    await pg.evaluate(async () => { await document.fonts.load('16px T', 'ابج').catch(() => {}); });
+    const w = await pg.evaluate(() => { const a = document.documentElement.scrollWidth; dispatchEvent(new Event('beforeprint')); const el = document.querySelector('#paper'); return [a, document.documentElement.scrollWidth, el.className, getComputedStyle(el).display]; }); assert.equal(w[1], w[0], 'لا عرض زائد على الشاشة'); assert.deepEqual(w.slice(2), ['', 'none'], 'الورقة مخفية عن الشاشة وعن القارئ');
+    await pg.emulateMedia({ media: 'print' });
+    const m = await pg.evaluate(() => [...document.querySelectorAll('.paper')].map(p => {
+      const P = p.getBoundingClientRect(), bad = [], say = (w, e) => bad.push(`${w}: ${e.className || e.tagName} ${e.textContent.trim().slice(0, 24)}`), kids = [...p.children];
+      for (const e of p.querySelectorAll('h1,h2,h3,dl > div,dt,dd,.pb,td,th,td span,.ln,.ln b,.ln span,.sq,.pr2,footer')) { const b = e.getBoundingClientRect(); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) say('مقصوص', e); if (b.bottom > P.bottom + 1 || b.left < P.left - 1 || b.right > P.right + 1) say('خارج الورقة', e); }
+      kids.forEach((e, i) => { if (i && e.getBoundingClientRect().top < kids[i - 1].getBoundingClientRect().bottom - 0.5) say('فوق ما قبله', e); });
+      /* الكلام نفسه: لا سطر فوق سطر (نصف الارتفاع الأوسط، فمقاييس الخط أعلى من حروفه) */
+      const t = [], walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const n = walk.currentNode; if (!n.data.trim() || n.parentElement.closest('svg')) continue; const r = document.createRange(); r.selectNodeContents(n); for (const b of r.getClientRects()) if (b.width > 1) t.push({ n, l: b.left + 1, r: b.right - 1, t: b.top + b.height * 0.3, b: b.bottom - b.height * 0.3 }); }
+      t.forEach((a, i) => { for (const b of t.slice(i + 1)) if (a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b) say('كلام فوق كلام', a.n.parentElement); });
+      for (const e of p.querySelectorAll('th')) { const n = e.firstChild; if (n) for (const w of n.data.trim().split(' ')) { const r = document.createRange(), i = n.data.indexOf(w); r.setStart(n, i); r.setEnd(n, i + w.length); if (new Set([...r.getClientRects()].map(b => Math.round(b.top))).size > 1) say('كلمة مكسورة', e); } }
+      const small = [...p.querySelectorAll('.w span,.ln b,.ln span,dd,.sq')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 11.99).length; if (small) bad.push('خط أصغر من 9pt');
+      const one = (q) => p.querySelectorAll(q).length; return { page: [p.dataset.page, one('header h1'), one('dl'), one('footer'), one('.pb') > 0].join(), heads: [...p.querySelectorAll('.pb h2')].map(e => e.textContent.replace(/\d/g, '').trim()), rows: one('tbody tr'), h: p.offsetHeight, bad, k: +p.style.getPropertyValue('--k'), cls: p.className };
+    }));
+    const n = []; for (const o of [{ preferCSSPageSize: true }, { format: 'A4', landscape: true }]) n.push(((await pg.pdf({ ...o, printBackground: true })).toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length); return { m, n };
   };
-  S.route = async (route) => {
-    const b = route.request().postDataJSON(); assert.equal(b.token, TOKEN); assert.ok(!route.request().url().includes(TOKEN)); assert.equal(route.request().headers().referer, undefined, 'لا يُذكر عنوان الصفحة');
-    const send = (status, j) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(j) });
-    if (b.action === 'open') S.opens++;
-    if (S.mode === 'busy') return send(429, { ok: false, code: 'rate', error: 'طلبات كثيرة' });
-    if (S.mode === 'link') return send(404, { ok: false, code: 'link', error: 'هذا الرابط لم يعد يعمل. اطلب رابطاً جديداً من المكتب.' });
-    if (S.mode === 'down') return route.abort('internetdisconnected');
-    if (b.action === 'open') return send(200, w);
-    S.bodies.push(b);
-    if (b.wrong) return send(200, { ok: true });
-    if (S.mode === 'stale') { S.mode = 'ok'; w.cards[0].reqs = w.cards[0].reqs.filter(r => r.id !== 'r3'); return send(422, { ok: false, code: 'stale', error: 'x' }); }
-    if (S.mode === 'refuse') { S.mode = 'ok'; return send(422, { ok: false, code: 'contact', error: 'لا تكتب رقم جوال أو بريداً في «تم»' }); }
-    if (S.wait) await new Promise(go => setTimeout(go, S.wait));
-    const out = S.apply(b); if (S.mode === 'lost') { S.mode = 'down'; return route.abort('connectionreset'); }
-    return send(200, out);
-  };
-  return S;
+  for (const [name, card] of Object.entries(CASES)) {
+    const r = await L.open([card], { width: name === 'مجلسان' ? 390 : 1280, height: 900 });
+    for (const [font, css] of Object.entries(FONTS)) { const { m, n } = await sheets(r.pg, css), at = `${name} · ${font}`; assert.deepEqual([m.length, m.flatMap(x => x.bad), n], [1, [], [1, 1]], at); assert.ok(m[0].h <= 794, `${at}: ${m[0].h}`); if (!css && ['مجلس فارغ', 'مجلسان', 'بطاقة مشروع'].includes(name)) assert.ok(m[0].k >= 0.97 && m[0].cls === 'paper', `${at}: الشكل المعتاد، ${m[0].cls} ${m[0].k}`); }
+    await done(r);
+  }
+  ok('كل ورقة صفحة واحدة بخمسة خطوط، بلا قص ولا تراكب');
+  { /* ما لا يتسع عند أصغر خط: ورقة ثانية برأسها، وكل قسم مرة واحدة */
+    for (const many of [2, 4]) { const c = long(6); for (const q of c.reqs) for (const e of q.entries || []) if (e.name) { e.name += ' بن عبدالله بن محمد بن إبراهيم التجريبي'.repeat(many); e.org += ' وفروعها في مناطق المملكة كافة'.repeat(many); } const r = await L.open([c], { width: 1280, height: 900 }); for (const [font, css] of Object.entries(FONTS)) { const { m, n } = await sheets(r.pg, css); assert.ok(m.length > 1, `${font}: ورقتان`); assert.deepEqual([m.flatMap(x => x.bad), n], [[], [m.length, m.length]], font);
+      assert.deepEqual(m.map(x => x.page), m.map((_, i) => `${i + 1},1,1,1,true`), font); assert.deepEqual([...new Set(m.flatMap(x => x.heads))], ['التاريخ', 'الوقت والمكان', 'أعضاء المجلس', 'الوثائق', 'العائق'], font); assert.equal(m.reduce((a, x) => a + x.rows, 0), 12, font); } await done(r); } ok('ما لا يتسع ينزل إلى ورقة ثانية برأسها، ولا يُقص ولا يتكرر'); }
 }
-
-async function setup(width, S = backend()) {
-  const tag = (n) => `${width}-${n}`;
-  const ctx = await browser.newContext({ viewport: { width, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'ar-SA', timezoneId: 'Asia/Riyadh', serviceWorkers: 'block' });
-  const pg = await ctx.newPage(), errors = [], net = { quiet: false };
-  pg.on('console', m => { if (m.type() === 'error' && !(net.quiet || /Failed to load resource/.test(m.text()))) errors.push(m.text()); }); pg.on('pageerror', e => errors.push(String(e)));
-  pg.setDefaultTimeout(8000);
-  await pg.route('**/functions/v1/card', S.route);
-  const T = (sel) => pg.locator(sel), tap = (name, o = {}) => pg.getByRole('button', { name, ...o }).first().tap(), main = async () => (await T('#app').innerText()).replace(/\s+/g, ' ');
-  const has = async (re) => { for (let i = 0; i < 40; i++) { if (re.test(await main())) return; await pg.waitForTimeout(50); } assert.match(await main(), re); };
-  const check = async (n) => {
-    if (FONTS) await pg.addStyleTag({ url: '/__f/font.css' }).catch(() => {});
-    assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'تمرير أفقي: ' + n);
-    const small = await pg.evaluate(() => [...document.querySelectorAll('button,input,textarea,a')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.height < 43.9 || r.width < 43.9); }).map(e => e.outerHTML.slice(0, 90))); assert.deepEqual(small, [], 'هدف صغير: ' + n);
-    const font = await pg.evaluate(() => [...document.querySelectorAll('input,textarea')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length); assert.equal(font, 0);
-    if (!await pg.evaluate(() => !!window.axe)) await pg.evaluate(await readFile(AXE, 'utf8'));
-    const v = await pg.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] })).violations.map(x => x.id + ': ' + x.nodes.map(y => y.target + ' ' + (y.any[0]?.message || '')).join(' | '))); assert.deepEqual(v, [], n);
-    if (SHOTS) { await pg.evaluate(() => document.fonts.ready); await pg.screenshot({ path: join(SHOTS, tag(n) + '.png'), fullPage: true }); }
-  };
-  const last = () => S.bodies.at(-1), card = (b, id) => b.cards.find(c => c.id === id);
-  return { S, ctx, pg, errors, net, T, tap, main, has, check, last, card };
+if (on('print')) {
+  const people = (k, c) => Array.from({ length: 6 }, (_, i) => ({ id: k + i, state: 'proposed', name: `${c} تجريبي طويل الاسم ${i + 1}`, org: 'جهة ' + (i + 1), stage: ['agreed', 'approached', 'declined'][i % 3] }));
+  const r = await L.open([council('b', 'براند النخلة', { head: { partner: null }, m: { entries: people('bm', 'عضو') }, reqs: [req('bf', 'members', 'أعضاء المجلس الفقهي', { needed: 6, entries: people('bf', 'فقيه') })] })], { width: 1280, height: 900 }), { pg } = r;
+  const pages = async () => { const buf = await pg.pdf({ preferCSSPageSize: true, printBackground: true, displayHeaderFooter: true }); return { n: (buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length, buf }; };
+  await pg.fill('#s-place input >> nth=1', 'قاعة لم تُرسل بعد');
+  /* pg.pdf لا يطلق beforeprint في كل إصدار: نطلقه كما يفعل المتصفح */
+  const seen = await pg.evaluate(() => { dispatchEvent(new Event('beforeprint')); return { url: location.href, title: document.title, text: document.querySelector('#paper').textContent, n: document.querySelectorAll('.paper').length, state: JSON.stringify(history.state) }; });
+  assert.ok(!seen.url.includes('#'), 'لا رمز في العنوان'); assert.equal(seen.title, 'براند النخلة'); assert.ok(!(seen.text + seen.state).includes(TOKEN)); assert.match(seen.text, /قاعة لم تُرسل بعد/); assert.match(seen.text, /المجلس الفقهي/); assert.equal(seen.n, 1);
+  await pg.emulateMedia({ media: 'print' }); await pg.setViewportSize({ width: 1123, height: 794 }); const fit = await pg.evaluate(() => [...document.querySelectorAll('.paper')].map(p => [p.offsetHeight - innerHeight, ...[...p.querySelectorAll('.pb,footer,td,dl > div')].filter(e => e.getBoundingClientRect().bottom > p.getBoundingClientRect().bottom + 1 || e.scrollWidth > e.clientWidth + 2).map(e => e.className || e.tagName)])); assert.deepEqual(fit.map(x => [x[0] <= 1, x.length]), [[true, 1]], JSON.stringify(fit));
+  const { n: count, buf } = await pages(); assert.equal(count, 1, 'مجلسان في صفحة واحدة'); assert.ok(!buf.toString('latin1').includes('card#')); await pg.evaluate(() => dispatchEvent(new Event('afterprint'))); assert.ok(pg.url().endsWith('#' + TOKEN), 'يعود الرمز بعد الطباعة'); await pg.emulateMedia({ media: 'screen' }); ok('الورقة: مجلسان في صفحة واحدة، وما في الجهاز يُطبع، والعنوان بلا رمز ثم يعود');
+  await pg.evaluate(() => { window.print = () => {}; }); await pg.click('[data-do="print"]'); await wait(1200); assert.match(await text(pg, '#note'), /الطباعة لا تعمل من داخل هذا التطبيق. افتح الرابط في المتصفح/); assert.ok(pg.url().endsWith('#' + TOKEN)); await done(r);
+  { /* شعار منظومة نفسه (12)، ومقاعد عيّنها المكتب (14) */
+    const s = await L.open([council('b', 'براند النخلة', { m: { seated: 2, entries: [{ id: 'm1', state: 'proposed', name: 'عضو تجريبي' }] } })], { width: 1280, height: 900 }), got = await s.pg.evaluate(() => { dispatchEvent(new Event('beforeprint')); return { svg: [...document.querySelectorAll('.paper .mk svg')].map(e => e.getAttribute('aria-label')), img: document.querySelectorAll('.paper img').length, rows: [...document.querySelectorAll('.paper tbody tr')].map(e => e.textContent) }; });
+    assert.deepEqual([got.svg, got.img], [['CMO', 'منظومة Manzoma'], 0]); assert.deepEqual(got.rows, ['1عضو تجريبي', '2مقعد عيّنه المكتب', '3مقعد عيّنه المكتب', '4', '5', '6']); await s.pg.evaluate(() => dispatchEvent(new Event('afterprint'))); await done(s); ok('الورقة بشعار منظومة، ومقاعد المكتب لا تُطبع فارغة'); }
+  const s = await L.open([council('b', 'براند النخلة', { m: { needed: 16 } })], { width: 1280, height: 900 }); assert.equal(await s.pg.evaluate(() => { dispatchEvent(new Event('beforeprint')); return document.querySelectorAll('.paper').length; }), 2); assert.match(await s.pg.locator('.paper').nth(0).textContent(), /الوثائق[\s\S]*العائق[\s\S]*تاريخ التعبئة/); await done(s); ok('متصفح لا يطبع: يُقال له، ولا يضيع الرمز؛ وما زاد على 12 في صفحة ثانية');
 }
-for (const width of [390, 360]) {
-  const { S, ctx, pg, errors, net, T, tap, main, has, check, last, card } = await setup(width);
-
-  /* ─── الأولى ─── */
-  await pg.goto(URL0 + '#' + TOKEN); await has(/سالم التجريبي/); await has(/بطاقتان لتحديثهما قبل اجتماع/); await has(/المالك يُسمّى/); await has(/أعاده المكتب: اكتب الاسم الكامل/);
-  assert.equal(await pg.title(), 'بطاقتي · منظومة'); assert.equal(await pg.evaluate(() => navigator.serviceWorker?.controller ?? null), null);
-  await check('01-list'); assert.ok(!(await pg.evaluate(() => JSON.stringify(localStorage))).includes(TOKEN), 'الرمز لا يُحفظ في الجوال');
-
-  /* ─── الأعضاء ─── */
-  await tap(/أعضاء المجلس التأسيسي/); await has(/1 من 6 مقاعد/); assert.equal(await pg.evaluate(() => window.__x), undefined); assert.ok((await main()).includes('<img src=x'), 'الاسم الخبيث نص'); assert.equal(await T('#app img').count(), 0);
-  await check('02-members');
-  assert.equal(await T('li', {}).filter({ hasText: 'ناصر المثال' }).getByRole('button', { name: /عدّل/ }).count(), 0, 'المؤكد لا يُعدَّل'); assert.equal(await T('li').filter({ hasText: 'فهد المثال' }).getByRole('button').count(), 0, 'سطر غيره للقراءة');
-  for (const n of ['سعد الأول', 'ماجد الثاني']) { await T('#f-name').fill(n); await T('#f-title').fill('عضو'); await pg.getByRole('button', { name: 'أضف واكتب التالي' }).tap(); await has(new RegExp(n)); assert.equal(await pg.evaluate(() => document.activeElement.id), 'f-name'); }
-  await T('#f-name').fill('خالد 0501234567'); await tap('أضف واكتب التالي'); await has(/لا تكتب رقم جوال/); await T('#f-name').fill('سعد  الاول'); await tap('أضف واكتب التالي'); await has(/أضفه مرة أخرى/); await tap('لا', { exact: true }); await T('#f-name').fill('');
-  await tap('عدّل ماجد الثاني'); await T('#f-name').fill('ماجد المعدل'); await tap('احفظ التعديل'); await has(/ماجد المعدل/); await tap('احذف سعد الأول'); assert.ok(!(await main()).includes('سعد الأول'));
-  await tap('احذف ' + XSS); await has(/حُذف/); await tap('أعد ' + XSS); await tap('سجّل أن ناصر المثال وافق'); await has(/وافق · لم يُرسل/);
-  await T('#f-name').fill('اسم لم يُضف'); await pg.reload(); await has(/ماجد المعدل/); assert.equal(await T('#f-name').inputValue(), 'اسم لم يُضف', 'المسودة والنموذج يبقيان بعد التحميل');
-  await tap('مرشح'); await check('03-members-draft');
-  await tap('أرسل القائمة'); await has(/وصل تحديثك/); const b1 = last(); assert.deepEqual(b1.cards.map(c => c.id), ['k1'], 'هذه البطاقة وحدها');
-  assert.deepEqual(b1.cards[0].entries.map(e => [e.name, e.title, e.stage].filter(Boolean).join()).sort(), ['agreed', 'اسم لم يُضف,named', 'ماجد المعدل,عضو']); assert.ok(!('next' in b1.cards[0]), 'لا «قادم» لمن أرسل القائمة وحدها'); await check('04-receipt');
-  ok(`${width}: الأعضاء: إضافة وتعديل وحذف ومكرر ورفض جوال وحالة بعد التأكيد واسم خبيث`);
-
-  /* ─── المواعيد المقترحة ─── */
-  await tap('عُد إلى بطاقاتي'); await tap('افتح بطاقة براند النخلة'); await check('05-card'); await tap(/موعد التأسيسي/); await has(/يوم إلى ثلاثة أيام/);
-  const d = (i, v) => T('#d' + i).fill(v), in1 = addDays(next, 9), in2 = addDays(next, 11), far = addDays(next, 70);
-  await tap('أرسل', { exact: true }); await has(/لم تكتب شيئاً/);
-  await d(0, in1); await has(/هـ/); await T('#n0').fill('بعد العصر'); await tap('أضف يوماً آخر'); await d(1, in1); await tap('أرسل', { exact: true }); await has(/اليوم نفسه مكتوب مرتين/);
-  await d(1, plus(-3)); await tap('أرسل', { exact: true }); await has(/مضى/); await d(1, in2); await tap('أضف يوماً آخر'); await d(2, far); await has(/خارج شهر الخطة/); assert.equal(await pg.getByRole('button', { name: 'أضف يوماً آخر' }).count(), 0, 'ثلاثة على الأكثر');
-  await check('06-dates'); const nb = S.bodies.length; await tap('أرسل', { exact: true }); await has(/وصل تحديثك/); assert.equal(S.bodies.length, nb + 1); assert.deepEqual(card(last(), 'k1').entries.map(e => [e.on, e.text]), [[in1, 'بعد العصر'], [in2, ''], [far, '']]); await has(/بانتظار المكتب/);
-  const R2 = S.w.cards[0].reqs[1]; const id1 = R2.entries[0].id;
-  await tap('عُد إلى بطاقاتي'); await tap('افتح بطاقة براند النخلة'); await tap(/موعد التأسيسي/); await T('#n0').fill('صباحاً'); await tap('احذف اليوم الثالث'); await tap('أرسل', { exact: true }); await has(/وصل تحديثك/); assert.deepEqual(card(last(), 'k1').entries.map(e => [e.id === id1, e.text, e.remove]), [[true, 'صباحاً', undefined], [false, undefined, true]], 'التعديل على السطر نفسه');
-  /* أعادها المكتب، ثم اختار */
-  R2.entries.forEach(e => { e.state = 'returned'; e.reason = 'كلها قبل السفر'; }); await pg.goto('about:blank'); await pg.goto(URL0 + '#' + TOKEN); await has(/أعاده المكتب: كلها قبل السفر/);
-  R2.entries[0].state = 'confirmed'; R2.entries[1].state = 'unchosen'; S.w.cards[0].gates[1].end = in1; await pg.reload(); await tap('افتح بطاقة براند النخلة'); await tap(/موعد التأسيسي/); await has(/اختار المكتب/); await has(/ثُبّت موعداً لبوابة/); await has(/لم تُختر/); assert.equal(await pg.getByRole('button', { name: 'أرسل' }).count(), 0); await check('07-dates-chosen');
-  ok(`${width}: المواعيد: 1–3، مكرر، مضى، خارج الشهر، تعديل، إعادة، اختيار`);
-
-  /* ─── القائمة، والعلامة، واليوم، والنوع المجهول ─── */
-  await pg.goBack(); await tap(/قائمة الجهات/); await T('#f-name').fill('جهة أولى'); await T('#f-text').fill('تواصل قديم'); await tap('أضف واكتب التالي'); await tap('اكتملت القائمة'); await check('08-list'); await tap('أرسل القائمة'); await has(/اكتملت القائمة: 1/); assert.deepEqual(card(last(), 'k1').entries.map(e => [e.name, e.text, e.closed]), [['جهة أولى', 'تواصل قديم', undefined], [undefined, undefined, true]]);
-  await tap('عُد إلى بطاقاتي'); await T('.tick').filter({ hasText: 'التواصل معها' }).tap(); await has(/لم يُرسل/);
-  await tap(/نوع لا تعرفه الصفحة/); await T('#v').fill('جواب نصي'); await pg.goBack(); await tap(/انعقاد اللقاء/); await T('#v').fill(plus(-1)); await check('09-date'); await pg.goBack(); await has(/أرسل الكل/); await check('10-list-draft');
-  ok(`${width}: القائمة والعلامة واليوم، والنوع المجهول نص`);
-
-  /* ─── أرسل الكل: يسمّي ما يُسجَّل «لا جديد»، ولا يمس ما حُدّث ─── */
-  S.w.cards[0].mine_at = null; await pg.reload(); await tap(/أرسل الكل/); await has(/تُسجَّل «لا جديد» براند النخلة/); await has(/فلا تتغير مبادرة السدرة/); await check('11-confirm');
-  /* الرد الضائع: وصل في الخادم وانقطع الرد */
-  net.quiet = true; S.mode = 'lost'; await tap('أرسل', { exact: true }); await has(/لم يُرسل\. ما كتبته محفوظ في جوالك/); await check('12-failed'); const k1 = last().key; assert.deepEqual(last().cards.map(c => [c.id, Object.keys(c).length]), [['k1', 1], ['k2', 2]]);
-  await tap('أعد الإرسال'); await has(/أعد الإرسال/); await pg.reload(); await has(/لا اتصال الآن/); assert.ok(!(await main()).includes('سالم'), 'لا اسم بلا فتح'); S.mode = 'ok'; await tap('أعد المحاولة'); await has(/لم يُرسل\. ما كتبته/);
-  const ups = S.w.cards[1].updates.length; await tap('أعد الإرسال'); await has(/وصل تحديثك/); assert.equal(last().key, k1, 'الجسم نفسه بمفتاحه'); assert.equal(S.w.cards[1].updates.length, ups, 'لم يُحفظ مرتين'); net.quiet = false;
-  ok(`${width}: الرد الضائع يُعاد بالمفتاح نفسه بعد تحميل الصفحة ولا يُحفظ مرتين`);
-
-  /* ─── التحديث، والبوابة، والتعديل بعد رد ضائع ─── */
-  await tap('عُد إلى بطاقاتي'); await has(/حدّثت كل بطاقاتك/); await tap('اكتب تحديث براند النخلة'); assert.equal(await T('#next').inputValue(), 'أعضاء المجلس التأسيسي'); await T('#done').fill('أُرسلت الدعوة'); await tap('يوجد عائق'); await tap('أرسل التحديث'); await has(/اكتب العائق/); await T('#blocker').fill('لا مالك'); await tap('مدير المحفظة');
-  await tap(/أُغلقت بوابة «تجهيز»؟/); await T('#gate_on').fill(plus(2)); await tap('أرسل التحديث'); await has(/لا يكون بعد اليوم/); await T('#gate_on').fill(today); await T('#evidence').fill('محضر الاجتماع'); await check('13-update');
-  net.quiet = true; S.mode = 'lost'; await tap('أرسل التحديث'); await has(/لم يُرسل/); S.mode = 'ok'; const k2 = last().key; await T('#done').fill('أُرسلت الدعوة ووصلت'); await tap('أعد الإرسال'); await has(/وصل تحديثك/); net.quiet = false; assert.notEqual(last().key, k2, 'تغيّر النص فتغيّر المفتاح'); assert.equal(card(last(), 'k1').done, 'أُرسلت الدعوة ووصلت'); assert.deepEqual(card(last(), 'k1').gate, { id: 'g1', on: today, evidence: 'محضر الاجتماع' }); assert.deepEqual(card(last(), 'k1').blocker, { text: 'لا مالك', with: 'manager' }); await has(/بانتظار تأكيد المكتب/);
-  await tap(/عدّل ما أرسلت/); assert.equal(await T('#done').inputValue(), 'أُرسلت الدعوة ووصلت'); const n0 = S.bodies.length; await tap('أرسل التحديث'); await has(/لم تكتب شيئاً/); assert.equal(S.bodies.length, n0, 'ما لم يتغير لا يُرسل ثانية'); await T('#done').fill('أُرسلت ووصلت كلها'); await tap('أرسل التحديث'); await has(/وصل تحديثك/); assert.equal(S.bodies.length, n0 + 1);
-  ok(`${width}: التحديث والعائق وبلاغ البوابة، والتعديل بعد رد ضائع بمفتاح جديد`);
-
-  /* ─── رفض الخادم، والتغيّر عند المكتب ─── */
-  await tap('عُد إلى بطاقاتي'); await tap('اكتب تحديث براند النخلة'); await T('#done').fill('اتصل ٠٥٠١٢٣٤٥٦٧'); await tap('أرسل التحديث'); await has(/لا تكتب رقم جوال أو بريداً في «تم»/); assert.equal(S.bodies.length, n0 + 1, 'لا يصل إلى الخادم'); await T('#done').fill('سليم'); S.mode = 'refuse'; await tap('أرسل التحديث'); await has(/لا تكتب رقم جوال/); assert.equal(await T('#done').inputValue(), 'سليم');
-  await pg.goBack(); await tap('افتح بطاقة براند النخلة'); await tap(/قائمة الجهات/); await T('#f-name').fill('جهة ثانية'); await tap('أضف واكتب التالي'); S.mode = 'stale'; await tap(/أرسل القائمة/); await has(/سقط من مسودتك سطر واحد/); await tap(/اكتب تحديث براند النخلة/); assert.equal(await T('#done').inputValue(), 'سليم', 'بقي ما له مكان');
-  await tap('أرسل التحديث'); await has(/وصل تحديثك/);
-
-  /* ─── اكتملت القائمة: المقاعد كلها مؤكدة، وما زاد يختار منه المكتب ─── */
-  const full = S.w.cards[0].reqs[0], was = { ...full }; Object.assign(full, { filled: 6, fixed: 6, entries: Array.from({ length: 6 }, (_, i) => ({ id: `20000000-0000-4000-8000-00000000000${i}`, mine: true, state: 'confirmed', name: `عضو المثال ${'أبجدهو'[i]}`, title: 'عضو', stage: 'agreed', seat: 'accepted' })) });
-  await pg.reload(); await tap('افتح بطاقة براند النخلة'); await has(/اكتملت الأسماء/); await tap(/أعضاء المجلس التأسيسي/); await has(/6 من 6 مقاعد/); assert.equal(await T('.seats .f').count(), 6); await check('17-members-full');
-  await T('#f-name').fill('اسم زائد'); await tap('أضف واكتب التالي'); await has(/الأسماء أكثر من المقاعد\. المكتب يختار/); await tap('أرسل القائمة'); await has(/وصل تحديثك/); assert.deepEqual(card(last(), 'k1').entries.map(e => e.name), ['اسم زائد']);
-  Object.assign(full, was); ok(`${width}: القائمة المكتملة: 6 من 6، والاسم الزائد يصل والمكتب يختار`);
-
-  /* ─── لست فلاناً، والموقوف والمنتهي (جواب واحد) ─── */
-  await tap('عُد إلى بطاقاتي'); await tap(/لست سالم التجريبي/); await check('14-wrong'); await tap(/لست المقصود/); await has(/وصل بلاغك/); assert.equal(last().wrong, true); await pg.goBack();
-  await tap('اكتب تحديث مشاريع الواحات'); await T('#done').fill('نص لم يصل'); S.mode = 'link'; await tap('أرسل التحديث'); await has(/هذا الرابط لم يعد يعمل/); assert.ok(!/سالم|النخلة|الواحات/.test(await main())); assert.equal(await pg.getByRole('button', { name: 'انسخ ما كتبت' }).count(), 1); await check('15-stopped');
-  await pg.reload(); await has(/هذا الرابط لم يعد يعمل/); assert.ok(!/سالم|النخلة/.test(await main()));
-  await pg.goto('about:blank'); await pg.goto(URL0); await has(/افتح الرابط كما وصلك من المكتب/); await check('16-nohash');
-  assert.deepEqual(errors, [], 'أخطاء في الصفحة'); ok(`${width}: الرفض والتغيّر والموقوف وبلا رمز، بلا أخطاء ولا مخالفة CSP`);
-  await ctx.close();
-}
-/* ─── ما كشفته المراجعة: كلٌّ في صفحة جديدة ─── */
-for (const width of [390, 360]) {
-  const fresh = async (fn, run) => { const S = backend(); fn?.(S.w); const x = await setup(width, S); await x.pg.goto(URL0 + '#' + TOKEN); await x.has(/سالم التجريبي/); await run({ ...x, S, k1: S.w.cards[0], k2: S.w.cards[1] }); assert.deepEqual(x.errors, []); await x.ctx.close(); };
-  const id = (n) => `30000000-0000-4000-8000-00000000000${n}`;
-
-  await fresh(null, async ({ S, pg, T, tap, main, has, last, card }) => {   /* اسم كُتب ولم يُضف، ثم أُرسل من شاشة أخرى */
-    await tap('سجّل الأسماء'); await T('#f-name').fill('جهة أولى'); await tap('أضف واكتب التالي'); await T('#f-name').fill('جهة ثانية'); await pg.goBack(); await tap(/أرسل الكل/); await has(/يُرسل ما كتبته براند النخلة/); await tap('أرسل', { exact: true }); await has(/وصل تحديثك/);
-    assert.deepEqual(card(last(), 'k1').entries.map(e => e.name), ['جهة أولى', 'جهة ثانية']);
-    await tap('عُد إلى بطاقاتي'); await tap('افتح بطاقة براند النخلة'); await tap(/قائمة الجهات/); await T('#f-name').fill('جهة ثالثة'); await tap('عدّل جهة أولى'); await has(/جهة ثالثة/); assert.equal(await T('#f-name').inputValue(), 'جهة أولى', 'فتح «عدّل» لا يمحو ما كُتب');
-    await pg.goBack(); await tap('اكتب التحديث'); await tap('أرسل التحديث'); await has(/وصل تحديثك/); assert.deepEqual(card(last(), 'k1').entries.map(e => e.name), ['جهة ثالثة'], '«عدّل» بلا تغيير ليس كتابة');
-    await tap('عُد إلى بطاقاتي'); await tap('افتح بطاقة براند النخلة'); await tap(/قائمة الجهات/); await T('#f-name').fill('رقمه 0501234567'); await pg.goBack(); await pg.goBack(); const n = S.bodies.length; await tap(/أرسل الكل/); await has(/لا تكتب رقم جوال/); assert.equal(await T('#f-name').inputValue(), 'رقمه 0501234567'); assert.equal(S.bodies.length, n); assert.match(await main(), /قائمة الجهات/);
-  });
-  await fresh((w) => { w.cards[0].reqs[1].entries = []; }, async ({ pg, T, tap, has, last, card, k1 }) => {   /* يوم مُسوّد اختاره المكتب من غيره */
-    const on = addDays(next, 9); await tap('اقترح الأيام'); await T('#d0').fill(on); k1.reqs[1].entries = [{ id: id(1), state: 'confirmed', on, mine: false }];
-    await pg.reload(); await has(/اختار المكتب/); await pg.goBack(); await tap('اكتب تحديث براند النخلة'); await T('#done').fill('أُرسلت الدعوة'); await tap('أرسل التحديث'); await has(/وصل تحديثك/); assert.equal(card(last(), 'k1').done, 'أُرسلت الدعوة');
-  });
-  const three = (mine) => [1, 2, 3].map(i => ({ id: id(i), state: 'returned', reason: 'كلها قبل السفر', on: addDays(next, 7 + i), mine }));
-  await fresh((w) => { w.cards[0].reqs[1].entries = three(true); }, async ({ T, tap, main, has, check, last, card }) => {   /* أُعيدت الثلاثة */
-    await tap('اقترح الأيام'); await has(/ما لا تعدّله يسقط حين ترسل/); await T('#d0').fill(addDays(next, 15)); await tap('أضف يوماً آخر'); await has(/اليوم الثاني/); await T('#d3').fill(addDays(next, 16)); await check('18-dates-returned'); await tap('أرسل', { exact: true }); await has(/وصل تحديثك/); assert.equal(card(last(), 'k1').entries.length, 2);
-    await tap('عُد إلى بطاقاتي'); assert.ok(!(await main()).includes('كلها قبل السفر')); await has(/بانتظار المكتب: موعد التأسيسي/);
-  });
-  await fresh((w) => { w.cards[0].reqs[1].entries = three(false); }, async ({ T, tap, has, last, card }) => {   /* وأيام شريكه المُعادة لا تحبسه */
-    await tap('اقترح الأيام'); await has(/أعادها المكتب/); await T('#d0').fill(addDays(next, 15)); await tap('أرسل', { exact: true }); await has(/وصل تحديثك/); assert.equal(card(last(), 'k1').entries.length, 1);
-  });
-  await fresh(null, async ({ S, pg, T, tap, has, last, card, net }) => {   /* الكتابة أثناء الإرسال، والبلاغ المرسل، و«عدّل ما أرسلت» المتروك */
-    await tap('اكتب تحديث براند النخلة'); await T('#done').fill('تم الأسبوع الأول'); await tap(/أُغلقت بوابة/); S.wait = 900; await tap('أرسل التحديث'); await has(/نرسل…/); assert.equal(await pg.evaluate(() => document.querySelector('main').inert), true); await pg.evaluate(() => document.querySelector('#done').focus()); await pg.keyboard.type('ضائع'); assert.equal(await T('#done').inputValue(), 'تم الأسبوع الأول'); await has(/وصل تحديثك/); S.wait = 0;
-    await tap(/عدّل ما أرسلت/); await has(/البلاغ وصل\. لإلغائه كلّم المكتب/); assert.equal(await pg.getByRole('button', { name: 'ألغِ بلاغ الإغلاق' }).count(), 0); await pg.goBack(); await tap('عُد إلى بطاقاتي');
-    await tap('سجّل الأسماء'); await T('#f-name').fill('جهة لاحقة'); await tap('أرسل القائمة'); await has(/وصل تحديثك/); assert.deepEqual(Object.keys(card(last(), 'k1')), ['id', 'entries'], 'القديم لا يُرسل مع الجديد');
-    await tap('عُد إلى بطاقاتي'); await tap('اكتب تحديث مشاريع الواحات'); await tap(/أُغلقت بوابة/); assert.equal(await pg.getByRole('button', { name: 'ألغِ بلاغ الإغلاق' }).count(), 1, 'ما لم يُرسل يُلغى');
-    /* لصق طويل يبقى كله ويُرفض بكلامه */
-    await T('#done').fill('ب'.repeat(350)); assert.equal((await T('#done').inputValue()).length, 350); await tap('أرسل التحديث'); await has(/أطول من 300 حرفاً/); await T('#done').fill('قصير');
-    /* عودة الشبكة لا تسحب المؤشر، والشريط بعد الفشل لا يغطي آخر الصفحة */
-    net.quiet = true; S.mode = 'down'; await tap('أرسل التحديث'); await has(/لم يُرسل/); assert.equal(await pg.evaluate(() => document.querySelector('main').inert), false); await T('#done').focus(); await pg.evaluate(() => dispatchEvent(new Event('online'))); assert.equal(await pg.evaluate(() => document.activeElement.id), 'done');
-    await pg.goBack(); await has(/لم يُرسل/); assert.ok(await pg.evaluate(() => { scrollTo(0, document.body.scrollHeight); const b = document.querySelector('footer button'), q = b.getBoundingClientRect(); return document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2) === b; }), 'الشريط يغطي «لست فلاناً»'); net.quiet = false;
-  });
-  await fresh((w) => { const [a, b] = w.cards; a.gates[0].status = 'completed'; a.updates = [{ at: new Date().toISOString(), mine: true, by: 'x', channel: 'link', recs: [], gate: 'تجهيز', gate_state: 'returned', gate_reason: 'أرسل المحضر' }]; b.reqs[0].entries = [{ id: id(1), state: 'recorded', mine: false }]; }, async ({ S, pg, T, tap, main, has, check }) => {
-    assert.ok(!(await main()).includes('لم تُغلق بوابة'), 'البوابة أُغلقت بعدها'); await tap('افتح بطاقة مشاريع الواحات'); await has(/التواصل معها سجّله غيرك/); assert.equal(await pg.locator('button.tick').count(), 0); await check('19-tick-other');
-    /* يوم حدث: لا قادم، ويُكتب من لوحة المفاتيح */
-    await tap(/انعقاد اللقاء/); await T('#v').fill(plus(3)); await tap('أرسل', { exact: true }); await has(/اليوم لم يأتِ بعد/); assert.equal(S.bodies.length, 0);
-    await T('#v').fill(''); await T('#v').focus(); await pg.keyboard.type('12122026'); const got = await T('#v').inputValue(); await has(/هـ/);
-    await pg.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<input id="plain" type="date" aria-label="x">'); document.querySelector('#plain').focus(); }); await pg.keyboard.type('12122026'); assert.equal(got, await T('#plain').inputValue(), 'الخانة تُكتب كما تُكتب أي خانة تاريخ'); assert.equal(got, '2026-12-12');
-  });
-  /* ─── العودة إلى الصفحة: ما تغيّر عند المكتب يظهر، ولا يضيع ما كُتب ─── */
-  const later = (pg) => ({ on: () => pg.clock.install({ time: new Date() }), back: async (sec) => { await pg.clock.fastForward(sec * 1000); await pg.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); dispatchEvent(new PageTransitionEvent('pageshow')); }); await pg.waitForTimeout(250); } });
-  const answer = (w, reply) => { const k = w.cards[0], u = k.updates[0] || (k.updates.unshift({ at: new Date().toISOString(), mine: true, by: w.person, channel: 'link', nothing: true, recs: [] }), k.updates[0]); u.reply = reply; u.reply_at = new Date(Date.now() + 3600e3).toISOString(); };
-  await fresh(null, async ({ S, pg, T, tap, main, has, net }) => {
-    const L = later(pg); await L.on(); answer(S.w, 'رد في القائمة'); await L.back(30); assert.equal(S.opens, 1, 'لا قراءة قبل دقيقة'); assert.ok(!(await main()).includes('رد في القائمة'));
-    await L.back(31); await has(/رد في القائمة/); assert.equal(S.opens, 2, 'قراءة واحدة لكل عودة');
-    await tap('افتح بطاقة براند النخلة'); answer(S.w, 'رد في البطاقة'); await L.back(61); await has(/رد في البطاقة/); await pg.goBack();
-    await tap('اكتب تحديث براند النخلة'); await T('#done').fill('تم اليوم'); await tap('أرسل التحديث'); await has(/وصل تحديثك/); answer(S.w, 'رد في الإيصال'); await L.back(61); await has(/وصل تحديثك.*رد في الإيصال/);
-    /* تعذّر الشبكة وكثرة الطلبات لا يغيّران شيئاً */
-    net.quiet = true; const was = await main(), n = S.opens; for (const mode of ['down', 'busy']) { S.mode = mode; await L.back(61); assert.equal(await main(), was); } assert.ok(S.opens > n); S.mode = 'ok'; net.quiet = false;
-  });
-  await fresh(null, async ({ S, pg, T, tap, main, has }) => {   /* المؤشر في حقل، ثم فيه ما لم يُرسل، ثم سقط مكانه */
-    const L = later(pg); await L.on(); await tap('اكتب تحديث براند النخلة'); await T('#done').focus(); S.w.cards[0].name = 'براند النخلة الجديد'; await L.back(61); assert.equal(S.opens, 2); assert.equal(await pg.evaluate(() => document.activeElement.id), 'done'); assert.ok(!(await main()).includes('النخلة الجديد'));
-    await pg.evaluate(() => document.activeElement.blur()); await pg.clock.runFor(500); await has(/براند النخلة الجديد/);
-    await T('#done').fill('نص لم يُرسل'); await pg.evaluate(() => document.activeElement.blur()); S.w.cards[0].name = 'براند ثالث'; await L.back(61); await pg.clock.runFor(500); assert.equal(await T('#done').inputValue(), 'نص لم يُرسل'); assert.ok(!(await main()).includes('براند ثالث'), 'لا رسم فوق ما لم يُرسل');
-    await pg.goBack(); await has(/براند ثالث/); await has(/فيها ما لم يُرسل/);
-    S.w.cards = S.w.cards.slice(1); await L.back(61); await has(/فسقط من مسودتك سطر واحد/); assert.ok(!(await main()).includes('براند ثالث'));
-  });
-  await fresh(null, async ({ S, pg, T, tap, main, has }) => {   /* «عدّل ما أرسلت» بلا تغيير، والمكتب أكد البوابة */
-    const L = later(pg); await L.on(); await tap('اكتب تحديث براند النخلة'); await T('#done').fill('تم اليوم'); await tap(/أُغلقت بوابة/); await tap('أرسل التحديث'); await has(/وصل تحديثك/); await tap(/عدّل ما أرسلت/); const n = S.bodies.length;
-    S.w.cards[0].gates[0].status = 'completed'; await L.back(61); await pg.clock.runFor(500); assert.ok(!(await main()).includes('فسقط من مسودتك')); assert.equal(await T('#done').inputValue(), 'تم اليوم'); assert.equal(await T('#gate_on').count(), 0, 'القراءة وصلت');
-    await tap('أرسل التحديث'); await has(/لم تكتب شيئاً بعد/); assert.equal(S.bodies.length, n, 'لا يُرسل مرتين'); await pg.goBack(); await tap('عُد إلى بطاقاتي'); await has(/سالم التجريبي/); assert.ok(!(await main()).includes('فيها ما لم يُرسل'));
-  });
-  await fresh(null, async ({ S, pg, T, tap, main, has, net }) => {   /* أُوقف الرابط وفي الصفحة ما لم يُرسل */
-    const L = later(pg); await L.on(); net.quiet = true; await tap('اكتب تحديث براند النخلة'); await T('#done').fill('لا يضيع'); S.mode = 'link'; await L.back(61); await has(/هذا الرابط لم يعد يعمل/); assert.equal(await T('#done').inputValue(), 'لا يضيع'); assert.equal(await pg.evaluate(() => document.activeElement.id), 'done');
-    await T('#done').fill(''); await L.back(61); await has(/هذا الرابط لم يعد يعمل/); assert.equal(await T('#done').count(), 0); assert.ok(!/النخلة/.test(await main()));
-  });
-  ok(`${width}: العودة إلى الصفحة: رد المكتب في القائمة والبطاقة والإيصال، ولا قراءة قبل دقيقة، ولا يضيع ما كُتب`);
-  ok(`${width}: ما كشفته المراجعة: اسم لم يُضف، ويوم اختير، وأيام أُعيدت، والكتابة أثناء الإرسال، والبلاغ المرسل، واللصق الطويل، والشريط`);
-}
-await browser.close(); server.close(); console.log('تم');
+await L.close(); console.log(`card-link: ${n} (${TODAY})`);

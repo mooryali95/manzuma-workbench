@@ -20,7 +20,7 @@ jobs:
       - name: الاختبارات
         run: node --test 'tests/*.test.mjs'
       - name: اختبار الترحيلات والصلاحيات في PostgreSQL معزول
-        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3 && node tests/sql/governance.mjs && node tests/sql/plan-deck.mjs && node tests/sql/activity-log.mjs && node tests/sql/people-sharing.mjs && node tests/sql/person-names.mjs && node tests/sql/plan-cards.mjs
+        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3 && node tests/sql/governance.mjs && node tests/sql/plan-deck.mjs && node tests/sql/activity-log.mjs && node tests/sql/people-sharing.mjs && node tests/sql/person-names.mjs && node tests/sql/plan-cards.mjs && CARDS_119=1 node tests/sql/plan-cards.mjs && node tests/sql/card-answers.mjs && node tests/sql/card-gates.mjs && node tests/sql/card-contract.mjs
   quality:
     # WP9: بوابات الجودة — ميزانية الفحص (lint ratchet)، سجل الترحيلات، النسخ التوأم
     runs-on: ubuntu-latest
@@ -316,6 +316,9 @@ jobs:
       - name: "صفحة الجوال «بطاقاتي»: رسّام لكل نوع، والمسودة، والإرسال (e2e، خطة 2027)"
         if: matrix.group == 'consistency'
         run: node tests/e2e/card-link.e2e.mjs
+      - name: "مسودات «بطاقاتي»: ما على الشاشة هو ما يصل، وتبويبان، والصفحة القديمة (e2e، خطة 2027)"
+        if: matrix.group == 'consistency'
+        run: node tests/e2e/card-drafts.e2e.mjs
       - name: فحص الإتاحة (axe، WCAG A/AA) وعرض 390px
         if: matrix.group == 'consistency'
         run: node tests/e2e/a11y.e2e.mjs

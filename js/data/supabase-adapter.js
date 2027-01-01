@@ -221,6 +221,7 @@ export class SupabaseAdapter extends DataAdapter {
     const deckP = go(c.from('wb_items').select('ref_code').limit(1));   /* المرحلة 1 (v6_109): الرمز الثابت وحالة المستهدف وبطاقة العلامة */
     const libP = go(c.from('wb_items').select('imported_from').limit(1));   /* H0 (v6_96): أصل المستورد من الأرشيف */
     const tagsP = go(c.from('wb_items').select('tags').limit(1));   /* C3 (v6_113): الوسوم الحرة */
+    const answersP = go(c.from('wb_items').select('card_return_on').limit(1));   /* v6_119: من العمود نفسه، ولو لم يكن في القاعدة عمل واحد */
     const gradP = go(c.from('wb_orgs').select('born_from_item_id, born_relation, born_at').limit(1));   /* N3 (v6_111): تخرّج المنتج إلى كيان */
     const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
     const shareP = this._readSharing(() => c.from('wb_tasks').select('id,follow_council_id,follow_work,share_person_id,phase_id').limit(1),
@@ -309,6 +310,10 @@ export class SupabaseAdapter extends DataAdapter {
     const seatsR = await seatsP;
     const cards = await cardsP, cardsBad = cards.filter(([, r]) => r.error);
     features.cards = !cardsBad.length;
+    const answersR = await answersP;
+    features.cardAnswers = features.cards && !answersR.error;
+    /* العمود الغائب يعني أن v6_119 لم يُطبَّق؛ وتعذّر السؤال لا يعني شيئاً: الأعمدة الجديدة لا تُستعمل، ولا تُستعاد نسخة حتى يُعرف */
+    features.cardAnswersUnread = !!answersR.error && !['42703', 'PGRST204'].includes(String(answersR.error.code));
     /* الجدول الغائب يعني أن الترحيل لم يُطبَّق؛ وفشل القراءة شيء آخر يُقال باسمه */
     features.cardsUnread = cardsBad.some(([, r]) => !['42P01', 'PGRST205'].includes(String(r.error.code)));
     const affLogR = await affLogP;
@@ -1405,6 +1410,7 @@ export class SupabaseAdapter extends DataAdapter {
       }
       counts[NEW_TBL[t]] = n;
     } else if (has(t)) await up(NEW_TBL[t], restorable(t, snap[t]), 'id', INSERT_ONLY.has(t));   /* السجل: on conflict do nothing */
+    if (snap.card_skipped?.length) (counts.skipped ||= []).push(...snap.card_skipped);   /* restoreShape: ما يحتاج v6_119 */
     if (f.cards && snap.card_updates?.length) await this.cardCall('heal');   /* علامة «أُبلغ بإغلاقها» من بلاغها وحده */
     return counts;
   }

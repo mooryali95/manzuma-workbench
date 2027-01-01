@@ -21,7 +21,7 @@ import { parseBoardScoped } from '../filters.js';   /* R6: جدول «كل ال�
 import { viewAccess } from './cockpit.js';
 import { canWriteCouncil } from '../queue-actions.js';
 import { workRows, editPlan, BULK_ACTIONS, bulkActionsFor, actionFits, STATUS_AR, EDIT_STATUSES } from '../works-table-model.js';
-import { activeFilter } from '../context-model.js';   /* T5: مرشّح السياق (xc/xk/xt/xs والفترة) للمؤرشفة كالحية */
+import { finishedFilter } from '../context-model.js';   /* T5: مرشّح السياق (xc/xk/xt/xs والفترة) للمؤرشفة والمنجزة */
 import { isOwnerOf } from './entity-groups.js';
 import { execEdit } from '../works-table-actions.js';
 import { bulkBarHtml, bindBulkBar } from './bulk-bar.js';
@@ -75,7 +75,7 @@ export function closedWorksAt(store, params = {}) {
   try { if (store.orgsEnabled) level = resolveLevel('board', effectiveParams(params), full); } catch { level = null; }
   const f = parseBoardScoped(params);
   const cs = f._cFromO ? [] : f.c.map(String), pfs = f.pf.map(String);
-  return visibleWorks(full, viewAccess(store), { level: level || undefined }).filter(w => {
+  return visibleWorks(full, viewAccess(store), { level: level || undefined, filter: finishedFilter() || undefined }).filter(w => {
     if (!isDoneWork(w)) return false;   /* D1: المغلق والمكتمل معاً */
     if (f.tg?.length && !matchesTags(w, f.tg)) return false;
     if (!cs.length && !pfs.length) return true;
@@ -96,7 +96,7 @@ export function archivedWorksAt(store, params = {}) {
   const f = parseBoardScoped(params);
   const cs = f._cFromO ? [] : f.c.map(String), pfs = f.pf.map(String);
   const seeC = typeof access?.canSeeCouncil === 'function' ? access.canSeeCouncil : null;
-  const ctx = activeFilter();   /* السياق النشط نفسه الذي يحصر الحية (visibleWorks) */
+  const ctx = finishedFilter();   /* سياق «المكتملة» نفسه: السياق الذي يحصر الحية ومعه يوم الإغلاق */
   const archived = archivedIn(full);
   return applyLevel(unarchivedScope(full), level || TOP).works.filter(w => {
     if (!w || w.deleted_at || !archived(w)) return false;
