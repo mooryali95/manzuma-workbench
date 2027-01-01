@@ -126,6 +126,12 @@ test('العائق: لا يُرسل الجواب نفسه ثانية، وما ك
 
 test('الجهاز لا يحفظ: يبقى في الذاكرة ويُقال', () => { const srv = world(), D = device(srv); D.full = true; const s = D.fresh(); assert.equal(s.put('k1', R(s, 'p'), '', { text: 'القاعة' }).saved, false); assert.equal(s.saved(), false); s.note('k1', 'done', 'خبر'); assert.equal(Object.values(s.rows('k1'))[0].text, 'القاعة'); ok(srv, s, ['k1']); assert.deepEqual(s.unsent(), []); });
 
+test('«عدّله» على جواب غيره (A5): ما مسحه يُمسح ولا يعود من سطر غيره، ويوم مضى لم يغيّره يمر (A6)', () => {
+  const srv = world(), D = device(srv), put = (e) => srv.write('k1', 'غيره', { id: 'k1', entries: [e] }, 'o' + e.id, 'link'); put({ id: 'z1', req: 'p', time: '8', text: 'قاعة غيره' }); put({ id: 'z2', req: 'o', text: 'مكتب غيره', on: '2027-02-01' }); srv.entries('o')[0].on = '2027-01-02';
+  let s = D.fresh(); s.put('k1', R(s, 'p'), '', { copy: true, time: '8', text: 'قاعة غيره' }); s.put('k1', R(s, 'p'), '', { time: '' }); s.put('k1', R(s, 'o'), '', { copy: true, text: 'مكتب غيره', on: '2027-01-02' }); s.put('k1', R(s, 'o'), '', { text: 'مكتبي' }); s = D.fresh();
+  const b = ok(srv, s, ['k1']); assert.ok(b.body.cards[0].entries.every(e => !('copy' in e))); assert.deepEqual(srv.live('p').map(e => [e.time, e.text]), [[undefined, 'قاعة غيره']]); assert.deepEqual(srv.live('o').map(e => [e.on, e.text]), [['2027-01-02', 'مكتبي']]); assert.deepEqual(s.unsent(), []); assert.deepEqual(s.lost(), []);
+});
+
 /* ─── سجل الصفحة السابقة ─── */
 const old118 = (x) => JSON.stringify({ drafts: {}, forms: {}, last: null, fail: null, ...x });
 test('سجل v6.118: المسودات والنموذج المفتوح تنتقل مرة، ويُحذف السجل بعد الحفظ وحده', () => {
