@@ -1,0 +1,316 @@
+/**
+ * card-store.js (v6.119) · مسودة صاحب البطاقة في جهازه: لا يضيع نص كتبه، ولا يُرسل مرتين.
+ * نقي: بلا صفحة ولا شبكة. read/write على سجل واحد في الجهاز، ولا تُرسل شيئاً بنفسها.
+ *
+ * السجل: { v:2, who, cards, rows:{ "بطاقة|مطلوب|خانة": { id, val, at, known, of } }, upd:{ "بطاقة|حقل": { val, at, of } }, cut:{ مفتاح: at }, seen:{ بطاقة: mine_at }, try, lost }
+ *   val ما كتبه وحده (والباقي في المحفوظ) · known رآه الخادم بهذا المعرّف · of ما يلزم لتسميته إن ذهب مطلوبه · cut ما خرج، فلا تعيده نافذة أقدم.
+ *   try { key, body, ats, base, at, fly: متى خرج كل طلب لم ينته, sure: عُرف أنها لم تصل } · seen آخر تحديث حُسم، فلا تُقاس محاولة جديدة على صفحة قديمة.
+ *
+ * المخرج الواحد: drop(key, why). sent وصل وعُرض، cleared مسحه، same هو المحفوظ نفسه: يُحذف؛
+ * وما عداها (confirmed chosen closed taken gone card '') يُنسخ نصه إلى lost أولاً، ولا يُحذف من lost إلا بيده.
+ */
+import { BLOCKER_WITH, CHOICES, STAGES, blockerAnswer, cardBody, cleanText, dayText, kindOf, newDraft, sameAnswer, wireRow } from './card-rules.js';
+
+const QUIET = ['sent', 'cleared', 'same'], TRY = '#try', FLIGHT = 30000;   /* أقصى عمر لطلب لم يعد ردّه: مهلة الصفحة 25 ثانية */
+const MAX = { entries: 40, cards: 30, cut: 400 };
+const fresh = () => ({ v: 2, who: '', cards: [], rows: {}, upd: {}, cut: {}, seen: {}, try: null, lost: [] });
+const parse = (raw) => { try { const x = JSON.parse(raw || 'null'); return x?.v === 2 && x.rows && x.upd ? { ...fresh(), ...x } : null; } catch { return null; } };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const ms = (x) => (x ? Date.parse(x) || 0 : 0);
+const onlyId = (b) => Object.keys(b).length === 1;
+const MANY = ['members', 'dates', 'list'];
+export const slotFor = (req, id) => MANY.includes(req.kind) ? id : '';   /* ما له جواب واحد خانته '' */
+const bare = (kind, x) => kind === 'members' ? !cleanText(x.name) && !cleanText(x.org) : kind === 'tick' ? false : ['on', 'text', 'time', 'name', 'choice'].every(f => !cleanText(x[f]));
+/* ما كتبه بكلامه، للنسخ ولقائمة «لم يصل» */
+export function textOf(kind, val, label = '') {
+  if (val.remove) return label ? `حذف: ${label}` : 'حذف ما سُجّل';
+  const who = kind === 'members' || kind === 'list' ? val.name || label : val.name;
+  if ('closed' in val) return val.closed ? 'اكتملت القائمة' : 'لم تكتمل القائمة';
+  if (kind === 'tick') return 'تم';
+  const on = val.on ? dayText(val.on, { weekday: true, year: true }) : '';
+  const parts = kind === 'members' ? [who, val.title, val.org, val.stage && val.stage !== 'named' ? STAGES[val.stage] : ''] : [who, CHOICES[val.choice], val.time, on, val.text];
+  return parts.map(cleanText).filter(Boolean).join(' · ');
+}
+export const NOTE_TITLES = { done: 'تم', next: 'القادم', block: 'العائق', gate: 'إغلاق البوابة' };
+export function noteText(field, v) {
+  if (field === 'block') return v.block === 'no' ? 'لا عائق' : [v.blocker, v.from || BLOCKER_WITH[v.with]].map(cleanText).filter(Boolean).join(' · ');
+  if (field === 'gate') return [v.on && dayText(v.on, { year: true }), v.evidence].map(cleanText).filter(Boolean).join(' · ');
+  return cleanText(v);
+}
+
+export function createStore({ read, write, now = () => Date.now(), uuid = () => crypto.randomUUID(), old = () => null, others = () => [], erase = () => {} }) {
+  let S = fresh(), page = null, mine0 = 0, saved = true, converted = false;
+
+  /* ─── القراءة والدمج: الأحدث لكل مفتاح، وما خرج لا يعود ─── */
+  function blend(a, b) {
+    const cut = { ...a.cut }; for (const [k, at] of Object.entries(b.cut || {})) cut[k] = Math.max(cut[k] || 0, at);
+    const pick = (x, y) => { const out = {}; for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) { const v = !y[k] || (x[k] && x[k].at >= y[k].at) ? x[k] : y[k]; if (!(cut[k] >= v.at)) out[k] = v; } return out; };
+    const seen = { ...a.seen }; for (const [k, at] of Object.entries(b.seen || {})) if (ms(at) > ms(seen[k])) seen[k] = at;
+    const t = !b.try || (a.try && a.try.at >= b.try.at) ? a.try : b.try, lost = [...new Map([...b.lost, ...a.lost].map(x => [x.id, x])).values()].filter(x => !cut['lost|' + x.id]).sort((x, y) => x.at - y.at);
+    return { ...a, who: a.who || b.who, cards: a.cards.length ? a.cards : b.cards, rows: pick(a.rows, b.rows), upd: pick(a.upd, b.upd), cut, seen, try: t && !(cut[TRY] >= t.at) ? t : null, lost };
+  }
+  const load = () => { const x = parse(read()); if (x) S = blend(x, S); };
+  const tick = () => { let m = 0; for (const o of [S.rows, S.upd]) for (const k in o) m = Math.max(m, o[k].at); for (const k in S.cut) m = Math.max(m, S.cut[k]); return Math.max(now(), m + 1, (S.try?.at || 0) + 1); };
+  const blank = (x) => !Object.keys(x.rows).length && !Object.keys(x.upd).length && !x.try && !x.lost.length;
+  function save() {
+    const raw = read(), x = parse(raw);
+    if (!x && blank(S)) { saved = true; return true; }   /* فتح الصفحة لا يكتب شيئاً */
+    const cuts = Object.entries(S.cut); if (cuts.length > MAX.cut) S.cut = Object.fromEntries(cuts.sort((a, b) => b[1] - a[1]).slice(0, MAX.cut));
+    if (page) { S.who = page.person || ''; S.cards = page.cards.map(c => c.id); }
+    const next = JSON.stringify(S);
+    saved = next === raw || write(next) !== false; return saved;
+  }
+
+  /* ─── الأسماء والبحث ─── */
+  const keyOf = (card, req, slot) => `${card}|${req}|${slot}`, split = (k) => { const [card, mid, ...rest] = k.split('|'); return { card, mid, slot: rest.join('|') }; };
+  const cardBy = (id, p = page) => p?.cards.find(c => c.id === id) || null;
+  const reqBy = (card, id, p = page) => cardBy(card, p)?.reqs.find(r => r.id === id) || null;
+  const entryBy = (req, id) => (req?.entries || []).find(e => e.id === id && e.state !== 'withdrawn') || null;
+  const inFlight = (key) => !!S.try && !S.try.sure && Object.hasOwn(S.try.ats, key);
+
+  /* ─── المخرج الواحد ─── */
+  function drop(key, why) {
+    const row = S.rows[key], note = S.upd[key], x = row || note; if (!x) return;
+    const { card, mid } = split(key);
+    if (!QUIET.includes(why)) {
+      const text = row ? textOf(x.of.kind, x.val, x.of.label) : noteText(mid, x.val);
+      if (text) S.lost.push({ id: uuid(), card, name: x.of.card, title: x.of.title, text, why, at: tick() });
+    }
+    delete S.rows[key]; delete S.upd[key]; S.cut[key] = Math.max(tick(), x.at);
+  }
+
+  /* ─── الكتابة ─── */
+  const named = (e) => e?.name || (e?.on ? dayText(e.on, { weekday: true }) : cleanText(e?.text).slice(0, 80));
+  const about = (card, req, stored) => ({ kind: req.kind, title: req.title, card: cardBy(card)?.name || '', label: named(stored) });
+  function put(cardRef, req, slot, patch) {
+    load();
+    const card = cardRef?.id ?? cardRef, key = keyOf(card, req.id, slot), cur = S.rows[key];
+    if (slot === 'closed') { set(key, { id: 'closed', val: { closed: !!patch.closed }, of: about(card, req, null) }, req, null); return { id: 'closed', saved: save() }; }
+    const own = (req.entries || []).filter(e => e.mine !== false && ['recorded', 'returned'].includes(e.state)).at(-1), id = cur?.id || (slot === '' ? own?.id || uuid() : slot), stored = entryBy(req, id);
+    if (patch.remove) return clear(card, req, slot);
+    const base = cur && !cur.val.remove ? cur.val : {}, val = { ...base, ...patch };
+    if (req.kind === 'decision' && patch.choice && !Object.hasOwn(patch, 'on') && patch.choice !== (base.choice ?? stored?.choice)) val.on = '';
+    const full = { ...stored, ...val };
+    if (bare(req.kind, full) && (stored || !full.stage || full.stage === 'named')) { leave(key, id, !!stored || !!cur?.known, { ...about(card, req, stored), label: named(stored) || cur?.of.label || '' }); return { id, saved: save() }; }
+    set(key, { id, val, known: !!stored || !!cur?.known, of: about(card, req, stored) }, req, stored);
+    return { id, saved: save() };
+  }
+  const insists = (req, val) => req.kind === 'tick' || 'offer' in val || 'choice' in val;   /* فعل صريح على سطر أُعيد جواب جديد ولو كان بالقيمة نفسها */
+  const settled = (req, val, stored) => sameAnswer(req, val, stored) && !(stored?.state === 'returned' && insists(req, val));
+  function set(key, x, req, stored) {
+    const cur = S.rows[key];
+    if (!inFlight(key) && settled(req, x.val, stored)) { drop(key, 'same'); return; }
+    if (cur && cur.id === x.id && same(cur.val, x.val)) return;
+    S.rows[key] = { known: false, ...x, at: tick() };
+  }
+  /* مسحه: ما عند المكتب، أو ما قد يكون وصل، يُطلب حذفه؛ وما لم يخرج من الجهاز يُحذف هنا */
+  function leave(key, id, there, of) {
+    const cur = S.rows[key];
+    if (there || inFlight(key)) { if (!cur?.val.remove) S.rows[key] = { id, val: { remove: true }, known: there, of: { ...of }, at: tick() }; } else drop(key, 'cleared');
+  }
+  function clear(cardRef, req, slot) {
+    load();
+    const card = cardRef?.id ?? cardRef, key = keyOf(card, req.id, slot), cur = S.rows[key];
+    if (slot === 'closed') { if (inFlight(key)) set(key, { id: 'closed', val: { closed: !!req.closed }, of: about(card, req, null) }, req, null); else drop(key, 'cleared'); return { id: 'closed', saved: save() }; }
+    const own = (req.entries || []).filter(e => e.mine !== false && ['recorded', 'returned'].includes(e.state)).at(-1), id = cur?.id || (slot === '' ? own?.id : slot), stored = entryBy(req, id);
+    if (id) leave(key, id, !!stored || !!cur?.known, { ...about(card, req, stored), label: named(stored) || cur?.of.label || cur?.val.name || '' });
+    return { id, saved: save() };
+  }
+  /* تراجع عما لم يُرسل وحده: يعود المحفوظ كما هو */
+  function undo(cardRef, req, slot) {
+    load(); const key = keyOf(cardRef?.id ?? cardRef, req.id, slot), cur = S.rows[key]; if (!cur) return { saved };
+    const stored = entryBy(req, cur.id);
+    if (!inFlight(key)) drop(key, 'cleared');
+    else if (stored) S.rows[key] = { ...cur, val: { ...Object.fromEntries(kindOf(req.kind).fields.map(f => [f, stored[f] ?? ''])) }, at: tick() };
+    else leave(key, cur.id, false, cur.of);
+    return { saved: save() };
+  }
+  const sameBlock = (card, v) => { const u = blockerAnswer(cardBy(card)?.updates); return !!u && (v.block === 'no' ? !!u.no_blocker : cleanText(v.blocker) === cleanText(u.blocker) && cleanText(v.from) === cleanText(u.from) && (v.with || '') === (u.with || '')); };
+  function note(cardRef, field, value) {
+    load();
+    const card = cardRef?.id ?? cardRef, key = `${card}|${field}`, cur = S.upd[key];
+    const none = value == null || (typeof value === 'string' ? !cleanText(value) : field === 'block' && !value.block);
+    if (none) drop(key, 'cleared');
+    else if (field === 'block' && !inFlight(key) && sameBlock(card, value)) drop(key, 'same');
+    else if (!cur || !same(cur.val, value)) S.upd[key] = { val: value, at: tick(), of: { card: cardBy(card)?.name || '', title: NOTE_TITLES[field] } };
+    return { saved: save() };
+  }
+
+  /* ─── القراءة للصفحة ─── */
+  const rows = (card) => Object.fromEntries(Object.entries(S.rows).filter(([k]) => split(k).card === card).map(([k, r]) => { const { mid, slot } = split(k); return [slot === 'closed' ? `closed:${mid}` : r.id, { req: mid, slot, ...r.val }]; }));
+  function upd(card) {
+    const g = (f) => S.upd[`${card}|${f}`]?.val, b = g('block'), gate = g('gate') || null, done = g('done') || '', next = g('next') ?? null;
+    return !b && !gate && !done && next == null ? null : { done, next, block: b?.block || null, blocker: b?.blocker || '', from: b?.from || '', with: b?.with || '', gate };
+  }
+  const mine = (id) => [...Object.keys(S.rows), ...Object.keys(S.upd)].filter(k => split(k).card === id);
+  const unsent = () => (page?.cards || []).map(c => c.id).filter(id => mine(id).length);
+
+  /* ─── الإرسال ─── */
+  function begin(ids, { nothing = false } = {}) {
+    load();
+    if (S.try && !S.try.sure) { const t = S.try; S.try = { ...t, fly: [...t.fly, mine0 = tick()], at: tick() }; save(); return { key: t.key, body: t.body }; }   /* لم يُحسم: القديم بمفتاحه أولاً */
+    const ats = {}, cards = [];
+    for (const c of (page?.cards || []).filter(x => ids.includes(x.id)).slice(0, MAX.cards)) {
+      const keys = mine(c.id);
+      if (!keys.length) { if (nothing) cards.push({ id: c.id }); continue; }
+      const sent = keys.filter(k => S.rows[k]).sort((a, b) => S.rows[a].at - S.rows[b].at).slice(0, MAX.entries), got = {}, entries = [];
+      for (const k of sent) { const r = S.rows[k], req = reqBy(c.id, split(k).mid); if (!req) continue; entries.push(wireRow(req, { ...r.val, ...(r.id === 'closed' ? {} : { id: r.id }) }, entryBy(req, r.id))); got[k] = r.at; }
+      for (const k of keys) if (S.upd[k] && !(S.upd[k].val.block === 'yes' && !cleanText(S.upd[k].val.blocker))) got[k] = S.upd[k].at;
+      const b = { ...cardBody(c.id, { ...newDraft(), ...upd(c.id), entries: {} }), ...(entries.length ? { entries } : {}) };
+      if (onlyId(b)) continue;
+      cards.push(b); Object.assign(ats, got);
+    }
+    if (!cards.length) return null;
+    const again = S.try && same(S.try.body.cards, cards), key = again ? S.try.key : uuid();
+    S.try = { key, body: { key, cards }, ats, base: again ? S.try.base : Object.fromEntries(cards.map(b => [b.id, [cardBy(b.id)?.mine_at || '', S.seen[b.id] || ''].sort((x, y) => ms(y) - ms(x))[0]])), at: tick(), fly: [mine0 = tick()], sure: false };
+    save(); return { key, body: S.try.body };
+  }
+  const trying = () => (S.try ? { key: S.try.key, ids: S.try.body.cards.map(c => c.id), sure: !!S.try.sure } : null);
+  /* ردّ الخادم: صفحة كاملة ومعها skipped. false = حسمته نافذة أخرى، والصفحة تُعتمد على كل حال */
+  function landed(key, reply) {
+    load(); const ours = S.try?.key === key;
+    adopt(reply, ours ? { skipped: reply.skipped || [], again: !!reply.again } : null); return ours;
+  }
+  /* رفضه الخادم: لم يُحفظ منه شيء. أو لم يعد رد: قد يكون وصل. false = ليست محاولتنا، فاقرأ الصفحة */
+  function failed(key, code) {
+    load(); if (S.try?.key !== key) return false;
+    S.try = { ...S.try, fly: S.try.fly.filter(x => x !== mine0), sure: !['net', 'server'].includes(code), at: tick() }; save(); return true;
+  }
+
+  /* ─── هل وصلت المحاولة؟ true · false · null لا نعرف ─── */
+  function arrived(t, p) {
+    const sent = t.body.cards.map(b => ({ b, c: cardBy(b.id, p) })).filter(x => x.c), full = sent.filter(x => !onlyId(x.b)), base = (id) => t.base?.[id];
+    if (!sent.length) return false;
+    if (!full.length) return sent.some(x => base(x.b.id) != null && ms(x.c.mine_at) > ms(base(x.b.id)));
+    const ups = (c) => (c.updates || []).filter(u => u.mine);
+    if (full.some(x => ups(x.c).some(u => u.key && u.key === t.key))) return true;
+    if (full.some(x => !('head' in x.c) && ups(x.c).some((u, i) => (base(x.b.id) == null ? i === 0 : ms(u.at) > ms(base(x.b.id))) && matches(x.b, u, x.c)))) return true;
+    return full.some(x => base(x.b.id) != null && (x.c.updates || []).length >= 6 && x.c.updates.slice(0, 6).every(u => ms(u.at) > ms(base(x.b.id)))) ? null : false;
+  }
+  /* قاعدة قبل v6_119: الملاحظات نفسها، وسجلها من مطلوبات أُرسلت (وما تركه الخادم لا يُسجَّل) */
+  function matches(b, u, c) {
+    const eq = (x, y) => cleanText(x) === cleanText(y), reqs = new Set((b.entries || []).map(e => e.req)), recs = (u.recs || []).map(r => r.req), g = b.gate;
+    if (!eq(b.done, u.done) || !eq(b.next, u.next) || !eq(b.blocker?.text, u.blocker) || !!b.no_blocker !== !!u.no_blocker) return false;
+    if (g ? !(u.gate ? g.on === u.gate_on && eq(g.evidence, u.evidence) : c.gates.find(x => x.id === g.id)?.status === 'completed') : !!u.gate) return false;
+    return recs.every(r => reqs.has(r)) && (!!(b.done || b.next || b.blocker || b.no_blocker || (g && u.gate)) || recs.length > 0);
+  }
+  /* بلاغ بوابة أكدها المكتب قبل وصوله: وصل التحديث ولم يُسجَّل البلاغ */
+  function gateFate(t, card, v, reply) {
+    const skip = (reply?.skipped || []).find(x => x.gate === v.id); if (skip) return skip.why ?? '';
+    const c = cardBy(card), there = (c?.updates || []).some(x => x.mine && (!x.key || x.key === t.key) && x.gate && x.gate_on === v.on && cleanText(x.evidence) === cleanText(v.evidence));
+    return !(reply && !reply.again) && !there && c?.gates.find(g => g.id === v.id)?.status === 'completed' ? 'closed' : 'sent';
+  }
+  /* skipped = ردّ وصل الآن؛ وبلاه تُسأل الصفحة */
+  function settle(reply) {
+    const t = S.try; if (!t) return;
+    const yes = reply ? true : arrived(t, page);
+    if (yes === null) return;
+    if (!yes) { if (!t.sure && t.fly.every(x => now() - x > FLIGHT)) S.try = { ...t, sure: true, at: tick() }; return; }   /* طلب في الطريق لا يُحكم عليه بأنه لم يصل */
+    for (const [key, at] of Object.entries(t.ats)) {
+      const r = S.rows[key], n = S.upd[key], { card, mid } = split(key);
+      if (n) { if (n.at === at) drop(key, mid === 'gate' ? gateFate(t, card, n.val, reply) : 'sent'); continue; }
+      if (!r) continue;
+      const req = reqBy(card, mid), there = entryBy(req, r.id); r.known = r.id !== 'closed';
+      if (r.at !== at || !req) continue;
+      if (r.val.remove ? !there : sameAnswer(req, r.val, there)) { drop(key, 'sent'); continue; }
+      const skip = (reply?.skipped || []).find(x => x.entry === r.id);
+      if (skip) { const other = (req.entries || []).some(e => e.mine === false && e.state === 'recorded'); drop(key, skip.why ?? (there?.state === 'confirmed' ? 'confirmed' : hasDay(req) ? 'chosen' : other && !there ? 'taken' : '')); } else if (!there && !MANY.includes(req.kind) && (req.entries || []).some(e => e.mine === false && e.state === 'recorded')) drop(key, 'taken');
+    }
+    for (const b of t.body.cards) { const at = cardBy(b.id)?.mine_at; if (ms(at) > ms(S.seen[b.id])) S.seen[b.id] = at; }
+    S.try = null; S.cut[TRY] = Math.max(tick(), t.at);
+  }
+  const hasDay = (req) => req.kind === 'dates' && (req.entries || []).some(e => e.state === 'confirmed');
+
+  /* ─── كل قراءة للصفحة ─── */
+  function adopt(p, reply = null) {
+    load(); page = p;
+    if (!converted) { converted = true; convert(); }
+    settle(reply); reconcile(); save();
+  }
+  const full = (req, val) => !!cleanText(req.kind === 'dates' ? val.on : val.name);   /* تعديل على سطر سُحب: بلا اسمه أو يومه لا يقوم وحده */
+  function reconcile() {
+    const held = new Set(S.try && !S.try.sure ? Object.keys(S.try.ats) : []);
+    for (const key of Object.keys(S.rows)) {
+      if (held.has(key)) continue;
+      const r = S.rows[key], { card, mid } = split(key), c = cardBy(card), req = reqBy(card, mid), there = entryBy(req, r.id), off = r.val.remove || 'closed' in r.val;
+      if (!c || !req) { drop(key, off ? 'same' : c ? 'gone' : 'card'); continue; }
+      if (r.id === 'closed') { if (sameAnswer(req, r.val, null)) drop(key, 'same'); continue; }
+      if (r.val.remove && !there) { drop(key, 'same'); continue; }
+      if (hasDay(req)) { drop(key, sameAnswer(req, r.val, there) ? 'same' : 'chosen'); continue; }
+      if (!there) { if (r.known && MANY.includes(req.kind) && !full(req, r.val)) drop(key, ''); else if (r.known) S.rows[key] = { ...r, id: uuid(), known: false }; continue; }   /* سُحب سطره أو حلّ غيره محله: ما كتبه يبقى سطراً جديداً */
+      if (!r.known) r.known = true;
+      if (settled(req, r.val, there)) { drop(key, 'same'); continue; }
+      if (there.state === 'confirmed') {
+        const { name, title, ...rest } = r.val, moved = (v, w) => v !== undefined && cleanText(v) !== cleanText(w);
+        if (r.val.remove || moved(name, there.name) || moved(title, there.title)) drop(key, 'confirmed'); else if (name !== undefined || title !== undefined) S.rows[key] = { ...r, val: rest, at: tick() };
+      }
+    }
+    for (const key of Object.keys(S.upd)) {
+      if (held.has(key)) continue;
+      const { card, mid } = split(key), c = cardBy(card), v = S.upd[key].val;
+      if (!c) { drop(key, 'card'); continue; }
+      if (mid === 'gate') { const g = (c.gates || []).find(x => x.id === v.id); if (!g || g.status === 'completed') drop(key, g ? 'closed' : 'gone'); }
+      if (mid === 'block' && sameBlock(card, v)) drop(key, 'same');
+    }
+  }
+
+  /* ─── سجل الصفحة السابقة (v6.118) بالرابط نفسه: يُحوَّل مرة، ويُحذف بعد حفظ ناجح ─── */
+  function convert() {
+    let o = null; try { o = JSON.parse(old() || 'null'); } catch { /* سجل تالف */ }
+    if (!o?.drafts) return;
+    const last = o.last?.body?.cards || [], ats = {}, found = (id) => { for (const c of page.cards) for (const r of c.reqs) if (r.id === id) return { c, r }; return null; };
+    const add = (card, rid, id, val) => {
+      const req = reqBy(card, rid) || { id: rid, kind: 'name' in val ? 'members' : 'text', title: 'مطلوب سابق', entries: [] }, slot = 'closed' in val ? 'closed' : slotFor(req, id), key = keyOf(card, rid, slot);
+      if (S.rows[key] || (!val.remove && !('closed' in val) && !('stage' in val && !('name' in val)) && bare(req.kind, val))) return;
+      S.rows[key] = { id: slot === 'closed' ? 'closed' : id, val, known: !!entryBy(req, id), of: about(card, req, entryBy(req, id)), at: tick() };
+      const b = last.find(x => x.id === card)?.entries?.find(x => x.id === id); if (b) { const { id: _, req: __, ...v } = b; if (same(v, val)) ats[key] = S.rows[key].at; }
+    };
+    const say = (card, field, val, sent) => { const key = `${card}|${field}`; if (S.upd[key]) return; S.upd[key] = { val, at: tick(), of: { card: cardBy(card)?.name || '', title: NOTE_TITLES[field] } }; if (sent) ats[key] = S.upd[key].at; };
+    for (const [card, d] of Object.entries(o.drafts)) {
+      if (d.from && JSON.stringify(cardBody(card, { ...d, from: '' })) === d.from) continue;   /* «عدّل ما أرسلت» بلا تغيير: وصل من قبل */
+      const b = last.find(x => x.id === card) || {};
+      if (cleanText(d.done)) say(card, 'done', d.done, cleanText(d.done) === b.done);
+      if (d.next != null && cleanText(d.next)) say(card, 'next', d.next, cleanText(d.next) === b.next);
+      if (d.block === 'no' || (d.block === 'yes' && cleanText(d.blocker))) say(card, 'block', { block: d.block, blocker: d.blocker || '', from: '', with: d.with || '' }, d.block === 'no' ? !!b.no_blocker : cleanText(d.blocker) === b.blocker?.text);
+      if (d.gate) say(card, 'gate', { id: d.gate.id, on: d.gate.on, evidence: d.gate.evidence || '' }, b.gate?.id === d.gate.id && b.gate.on === d.gate.on);
+      for (const [id, { req, ...val }] of Object.entries(d.entries || {})) add(card, req, id, val);
+    }
+    for (const [rid, f] of Object.entries(o.forms || {})) {
+      const at = found(rid); if (!cleanText(f.name) || (!at && !page.cards.length)) continue;
+      const people = at ? at.r.kind === 'members' : true, id = f.id || uuid(), card = at?.c.id || page.cards[0].id, key = keyOf(card, rid, at ? slotFor(at.r, id) : id); delete S.rows[key];   /* النموذج المفتوح أحدث من سطره */
+      add(card, rid, id, { name: f.name, ...(people ? { title: f.title || '', stage: f.stage || '' } : { text: f.text || '' }) });
+    }
+    if (o.last?.key && last.length && !S.try) S.try = { key: o.last.key, body: o.last.body, ats, base: null, at: tick(), fly: [], sure: false };
+    if (save()) erase('');
+  }
+
+  /* ─── ما كتبه في رابطه السابق ─── */
+  function previous() {
+    if (!page) return null;
+    for (const { key, raw } of others()) { const x = parse(raw); if (x && x.who && x.who === page.person && x.cards.some(id => cardBy(id)) && (Object.keys(x.rows).length || Object.keys(x.upd).length || x.lost.length)) return { key, x }; }
+    return null;
+  }
+  const words = (x) => [...Object.values(x.rows).map(r => `${r.of.card} · ${r.of.title}: ${textOf(r.of.kind, r.val, r.of.label)}`), ...Object.entries(x.upd).map(([k, n]) => `${n.of.card} · ${n.of.title}: ${noteText(split(k).mid, n.val)}`), ...x.lost.map(l => `${l.name} · ${l.title}: ${l.text}`)];
+  const left = () => { const p = previous(); return p ? { cards: [...new Set([...[...Object.values(p.x.rows), ...Object.values(p.x.upd)].map(r => r.of.card), ...p.x.lost.map(l => l.name)])], text: words(p.x).join('\n') } : null; };
+  function take() {
+    load(); const p = previous(); if (!p || (S.try && !S.try.sure)) return false;
+    const here = S; S = p.x; settle(null); const from = S; S = here;
+    const ats = {};
+    for (const part of ['rows', 'upd']) for (const [k, v] of Object.entries(from[part]).sort((a, b) => a[1].at - b[1].at)) if (!S[part][k]) { const at = tick(); if (from.try?.ats[k] === v.at) ats[k] = at; S[part][k] = { ...v, at }; }
+    if (from.try && !from.try.sure) S.try = { ...from.try, ats, at: tick() };
+    S.lost.push(...from.lost);
+    if (!save()) return false;
+    erase(p.key); reconcile(); return save();
+  }
+
+  load();
+  return {
+    put, clear, undo, note, rows, upd, unsent, begin, landed, failed, trying, adopt, left, take,
+    merge(raw) { const x = parse(raw); if (!x) return; S = blend(x, S); },
+    lost: () => S.lost.map(x => ({ ...x })),
+    forget(id) { load(); S.lost = S.lost.filter(x => x.id !== id); S.cut['lost|' + id] = tick(); save(); },
+    text: () => words(S).join('\n'),
+    saved: () => saved,
+    page: () => page,
+  };
+}

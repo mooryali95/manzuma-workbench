@@ -321,7 +321,7 @@ function labels(titles, used) {
   return wide.map(x => { let y = x, n = 2; while (seen.includes(y)) y = `${x} (${n++})`; seen.push(y); return y; });
 }
 function reqState(req, rows, today) {
-  const draft = { entries: rows }, all = reqRows(req, draft), k = kindOf(req.kind), touched = Object.values(rows).some(e => e.req === req.id);
+  const draft = { entries: rows }, all = reqRows(req, draft), touched = Object.values(rows).some(e => e.req === req.id);
   const back = (req.entries || []).filter(e => e.state === 'returned' && e.mine !== false && !(req.kind === 'dates' ? touched : rows[e.id]));
   const fine = (e) => !e.local || !rowError(req, e, today);
   const live = (e) => (['recorded', 'proposed', 'confirmed'].includes(e.state) || (e.local && e.state !== 'unchosen')) && fine(e);
