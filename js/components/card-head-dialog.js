@@ -32,7 +32,7 @@ export function openCardHead(store, id, { ask: from = null, after = () => {} } =
   const more = headOn(store.full);
   /* typed: الحقل ← ما كُتب · seen: ما كان محفوظاً عند أول كتابة · now: ما صار إليه بعدها · told: ما عُرض عليه منه · title: اسم خانته · disp: ما هو معروض في الحقل الآن
      lost: ما لم يعد له مكان، بنصه · moves: المطلوب ← اليوم الجديد تحت «غيّر الموعد» · tell: الطلب الذي يُبلَّغ · answer: { id, text, err } · acts: ما فُعل في الحال */
-  const st = { typed: {}, seen: {}, now: {}, told: {}, title: {}, err: {}, lost: [], moves: {}, open: null, add: null, tell: from ? S(from.id) : '', busy: '', fail: '', leave: null, gone: null, goneErr: false, goneOpen: false, answer: null, acts: [], sig: '', disp: {} };
+  const st = { typed: {}, seen: {}, now: {}, told: {}, title: {}, err: {}, lost: [], moves: {}, open: null, add: null, tell: from ? S(from.id) : '', busy: '', fail: '', leave: null, gone: null, goneErr: false, goneOpen: false, answer: null, acts: [], sig: '', disp: {}, names: {} };
   const { m, close, ask } = shell('wm-modal ch-modal', 'ch-h', { dirty: () => pending().length > 0, busy: () => {
     if (st.busy) return true;
     if (st.leave) { st.leave = null; render(); return true; }
@@ -79,21 +79,24 @@ export function openCardHead(store, id, { ask: from = null, after = () => {} } =
       /* ضاع الجواب ووصلت الإضافة: ما غيّره بعدها يُنقل إلى خانته أو يُقال */
       const q = a.kind === 'members' ? card.reqs.find(r => r.id === a.ids[1]) : made, same = S(made.row.council_id) === (a.council === NEW ? '' : a.council), key = q && q.kind === 'dates' ? 'o:' + q.id : '';
       const title = a.kind === 'members' ? (a.council === NEW ? (made.title === `أعضاء ${a.name.trim()}`.slice(0, LIMITS.name).trim() ? '' : a.name.trim()) : same ? '' : fixCouncilName((store.full.councils || []).find(c => S(c.id) === a.council)?.name_ar) || 'مجلس آخر') : a.title.trim() !== S(made.title) ? a.title.trim() : '';
-      const more2 = [title && `«${title}»`, a.gate !== S(made.gate) && `المرحلة «${card.gates.find(g => g.id === a.gate)?.name || 'بلا مرحلة'}»`].filter(Boolean);
-      if (key && S(a.day) !== S(q.row.offer_on)) { st.typed[key] = a.day; st.seen[key] = raw(key); st.title[key] = q.title; }
-      if (a.kind === 'members' && !made.hidden && same && Number(a.seats) !== Number(made.needed)) { const k = 's:' + made.id; st.typed[k] = a.seats; st.seen[k] = raw(k); st.title[k] = made.title; }
+      let moved = false; const more2 = [title && `«${title}»`, a.gate !== S(made.gate) && `المرحلة «${card.gates.find(g => g.id === a.gate)?.name || 'بلا مرحلة'}»`].filter(Boolean);
+      if (key && S(a.day) !== S(q.row.offer_on)) { st.typed[key] = a.day; st.seen[key] = raw(key); st.title[key] = q.title; moved = true; }
+      if (a.kind === 'members' && !made.hidden && same && Number(a.seats) !== Number(made.needed)) { const k = 's:' + made.id; st.typed[k] = a.seats; st.seen[k] = raw(k); st.title[k] = made.title; moved = true; }
       if (a.kind === 'members' && !q && a.date) more2.push(`موعد انعقاده${a.day ? ` ${full(a.day)}` : ''}`);
-      drop(`أُضيف «${made.title}» من محاولتك السابقة.${more2.length ? ` ولم يُحفظ ما غيّرته بعدها: ${more2.join('، ')}.` : ''}`);
-      st.acts.push(() => card.reqs.some(r => r.id === made.id)); st.add = null;
+      /* ما وصل هو ما أُرسل: رسالته تكفي */
+      if (!a.ok || more2.length || moved) drop(`أُضيف «${made.title}» من محاولتك السابقة.${more2.length ? ` ولم يُحفظ ما غيّرته بعدها: ${more2.join('، ')}.` : moved ? ' وما غيّرته بعدها في خانته، ولم يُحفظ بعد.' : ''}`);
+      if (!a.ok) st.acts.push(() => card.reqs.some(r => r.id === made.id)); st.add = null;
     }
     const open = new Set(wait().map(x => S(x.id)));
     if (st.tell && !open.has(st.tell)) st.tell = '';
-    if (st.answer && !open.has(st.answer.id)) { if (st.answer.text !== SAID) drop(`لم يُرسل ردك «${st.answer.text.trim()}»: رُدّ على هذا الطلب من قبل.`); st.answer = null; }
+    if (st.answer && !open.has(st.answer.id)) { if (st.answer.text !== SAID && !arrived(st.answer.id, st.answer.text)) drop(`لم يُرسل ردك «${st.answer.text.trim()}»: رُدّ على هذا الطلب من قبل.`); st.answer = null; }
   }
+  /* هل وصل ردنا نفسه وضاع جوابه؟ */
+  const arrived = (id, text) => (card.asks || []).some(a => S(a.id) === id && S(a.reply).trim() === text.trim());
   const nowHtml = (key) => (st.now[key] ? `<p class="ch-now" role="status">صار الآن: <b>${esc(st.now[key])}</b></p>` : '');
-  const lostHtml = () => st.lost.filter((x, i) => !x.told || i >= st.lost.length - 3).map(x => `<p>${esc(x.text)}</p>`).join('');
+  const lostHtml = () => st.lost.filter((x, i) => !x.told || !x.stop || i >= st.lost.length - 3).map(x => `<p>${esc(x.text)}</p>`).join('');
   const input = (key, label, type, { hint = '', max = '', min = '', notes = [] } = {}) => {
-    const fid = 'ch-' + key.replace(':', '-'), err = st.err[key]; st.disp[key] = raw(key);
+    const fid = 'ch-' + key.replace(':', '-'), err = st.err[key]; st.disp[key] = raw(key); if (key[1] === ':') st.names[key] = S(reqOf(key)?.title);
     return `<div class="ch-f${err ? ' is-miss' : ''}"><label for="${attr(fid)}">${esc(label)}</label>
       <input id="${attr(fid)}" data-ch="${attr(key)}" type="${type}"${type === 'number' ? ' inputmode="numeric" min="1" max="30"' : ''}${max && type === 'text' ? ` maxlength="${max}"` : ''}${min ? ` min="${min}"` : ''} value="${attr(val(key))}"${err ? ' aria-invalid="true"' : ''} aria-describedby="${attr(fid)}-n">
       <div id="${attr(fid)}-n">${err ? `<p class="wm-err" role="alert">${esc(err)}</p>` : ''}<div data-ch-now="${attr(key)}">${nowHtml(key)}</div>${[hint, ...notes].filter(Boolean).map(t => `<p class="ch-n">${t}</p>`).join('')}</div></div>`;
@@ -192,7 +195,9 @@ export function openCardHead(store, id, { ask: from = null, after = () => {} } =
 
   const LEFT = { fields: 'لديك تعديل لم يُحفظ.', add: 'ما كتبته في الإضافة لم يُحفظ.', move: 'اليوم الجديد لم يُحفظ.', answer: 'الرد الذي كتبته لم يُرسل.' };
   const leftText = () => { const p = pending(); return p.length > 1 ? 'لديك أكثر من تعديل لم يُحفظ.' : LEFT[p[0]] || LEFT.fields; };
+  /* كل رسم يقرأ الحال أولاً: حقل اختفى مكانه لا يختفي ما كُتب فيه صامتاً، أياً كانت الضغطة التي أعادت الرسم */
   function render(to = '') {
+    sync();
     const lock = m.querySelector('.mode-lock-note'), a = document.activeElement, was = m.contains(a) ? a.id || '' : '', top = m.querySelector('.modal-body')?.scrollTop || 0, busy = !!st.busy;
     st.goneOpen = m.querySelector('.ch-gone')?.open ?? st.goneOpen;
     const other = !S(val('partner')).trim() && card.reqs.filter(r => r.kind === 'members').length > 1 ? headOf({ ...card, head: { ...card.head, partner: null } }, today).partner : '';
@@ -277,8 +282,9 @@ export function openCardHead(store, id, { ask: from = null, after = () => {} } =
     st.busy = 'save'; render();
     let ok = true, sent = true;
     try { if (wrote) ok = await editHead(store, card, patch, seen, redraw); } catch { ok = null; }
+    if (!ok) { sync(); ok = !dirty().length && !untold(); }   /* ضاع الجواب ووصل الحفظ: كل ما كتبه محفوظ كما كتبه */
     if (ok && wrote) for (const key of dirty()) forget(key);
-    if (ok && tell) { try { sent = await replyTo(store, card, tell, text, redraw); } catch { sent = null; } }
+    if (ok && tell) { try { sent = await replyTo(store, card, tell, text, redraw); } catch { sent = null; } if (!sent) { card = read() || card; sent = arrived(to, text); } }
     st.busy = ''; lastUndos(1);
     if (ok && sent) { close(); after(); return; }
     if (!m.isConnected) return;
@@ -321,10 +327,10 @@ export function openCardHead(store, id, { ask: from = null, after = () => {} } =
     if (d.chDo) return DO[d.chDo]?.(d);
   });
   m.addEventListener('submit', (ev) => { ev.preventDefault(); if (st.busy || m.dataset.modeLock) return; sync(); if (!st.add || untold()) return render(); const rows = addRows(); if (!rows) return render('.ch-ask [aria-invalid], .ch-ask .is-miss select');
-    run('add', () => addReqs(store, card, rows, redraw), (ok) => { if (ok) { st.add = null; return `[data-ch-req="${CSS.escape(rows[0].id)}"] input`; } return ''; }, () => card.reqs.some(r => r.id === rows[0].id)); });
+    run('add', () => addReqs(store, card, rows, redraw), (ok) => { if (ok && st.add) { st.add.ok = true; return `[data-ch-req="${CSS.escape(rows[0].id)}"] input`; } return ''; }, () => card.reqs.some(r => r.id === rows[0].id)); });
   m.addEventListener('input', (ev) => {
     const t = ev.target, d = t.dataset;
-    if (d.ch) { if (!(d.ch in st.seen)) { st.seen[d.ch] = st.disp[d.ch]; st.title[d.ch] = S(reqOf(d.ch)?.title); } st.typed[d.ch] = t.value; if (S(t.value).trim() === shown(d.ch)) { const now = st.now[d.ch]; forget(d.ch); if (now) { const el = m.querySelector(`[data-ch-now="${CSS.escape(d.ch)}"]`); if (el) el.innerHTML = ''; } } }
+    if (d.ch) { if (!(d.ch in st.seen)) { st.seen[d.ch] = st.disp[d.ch]; st.title[d.ch] = st.names[d.ch] || ''; } st.typed[d.ch] = t.value; if (S(t.value).trim() === shown(d.ch)) { const now = st.now[d.ch]; forget(d.ch); if (now) { const el = m.querySelector(`[data-ch-now="${CSS.escape(d.ch)}"]`); if (el) el.innerHTML = ''; } } }
     else if (d.chMove) { if (st.moves[d.chMove]) st.moves[d.chMove].day = t.value; } else if ('chAnswer' in d) { if (st.answer) { st.answer.text = t.value; if (st.answer.err) { st.answer.err = ''; t.removeAttribute('aria-invalid'); t.closest('.ch-f').classList.remove('is-miss'); m.querySelector('#ch-answer-n').innerHTML = ''; } } }
     else if (d.chA && t.type !== 'checkbox' && t.tagName !== 'SELECT') { st.add[d.chA] = t.value; st.add.touched = true; if (d.chA === 'seats') st.add.own = true; }
   });
