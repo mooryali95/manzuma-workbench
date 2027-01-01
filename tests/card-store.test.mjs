@@ -132,6 +132,13 @@ test('«عدّله» على جواب غيره (A5): ما مسحه يُمسح و�
   const b = ok(srv, s, ['k1']); assert.ok(b.body.cards[0].entries.every(e => !('copy' in e))); assert.deepEqual(srv.live('p').map(e => [e.time, e.text]), [[undefined, 'قاعة غيره']]); assert.deepEqual(srv.live('o').map(e => [e.on, e.text]), [['2027-01-02', 'مكتبي']]); assert.deepEqual(s.unsent(), []); assert.deepEqual(s.lost(), []);
 });
 
+test('كتب أثناء الإرسال فوق ما لم يُسجَّل: الأحدث يبقى للإرسال بسطر جديد، ولا يُحسب على الرد القديم', () => {
+  const srv = world(), D = device(srv), s = D.fresh(); s.put('k1', R(s, 'p'), '', { text: 'القاعة الأولى' }); ok(srv, s, ['k1']);
+  s.put('k1', R(s, 'p'), '', { text: 'القاعة الثانية' }); const b = s.begin(['k1']); s.put('k1', R(s, 'p'), '', { text: 'القاعة الثالثة' });
+  srv.write('k1', 'غيره', { id: 'k1', entries: [{ id: 'z9', req: 'p', text: 'قاعة غيره' }] }, 'kz', 'link'); const r = srv.send(b.body); assert.equal(r.skipped.length, 1); s.landed(b.key, r);
+  assert.deepEqual(s.lost(), []); assert.deepEqual(s.unsent(), ['k1']); ok(srv, s, ['k1']); assert.deepEqual(srv.live('p').map(e => e.text), ['القاعة الثالثة']);
+});
+
 /* ─── سجل الصفحة السابقة ─── */
 const old118 = (x) => JSON.stringify({ drafts: {}, forms: {}, last: null, fail: null, ...x });
 test('سجل v6.118: المسودات والنموذج المفتوح تنتقل مرة، ويُحذف السجل بعد الحفظ وحده', () => {
